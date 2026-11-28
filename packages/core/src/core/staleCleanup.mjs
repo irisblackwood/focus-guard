@@ -43,8 +43,20 @@ const TEMP_ENTRY_RE = /^focus-guard-.*(\.json|-AUDIT\.log|\.tmp)$/;
 // 判据仍是**数量**不是年龄：年龄管不住写入量（§1.5②-补 已论证）。后缀白名单是防误删的——
 // `fg-` 只有 3 个字符，不像 `focus-guard-` 那样独特，A2 红队（`focus-guard-notes.json` 被误删）
 // 就是这个坑。加上「1 小时内写的不碰」和「不超限一个都不删」，误伤面收窄到可接受。
-const FG_SCRATCH_RE = /^(?:focus-guard|fg)-.*\.(?:log|json|md|mjs|tmp)$/;
+// 2026-11-28：拆成「文件 / 目录」两个命名空间。
+//
+// 原实现一条正则 + `if (!st.isFile()) continue`，把目录整类排除在外，理由是
+// 「目录数量比文件少两个量级」。**这条判断没实测过，而且是错的**：
+// 测试里 158 个 `mkdtempSync` 创建点，115 个测试文件里 37 个不自清——
+// 实测只跑 3 个不自清的测试（lite-mode / prefix-stability / shell-and-retry），
+// 就留下 8 个目录，每个装着 AUDIT.log / workspace.json；而 `capScratchRoot` 返回 0。
+// 根因是 `mkdtempSync` 造的目录名**没有后缀**，与文件共用「必须以 .log/.json 结尾」
+// 的正则，天然匹配不上——不是数量少，是判据根本不覆盖。
+const FG_SCRATCH_FILE_RE = /^(?:focus-guard|fg|fg-t)-.*\.(?:log|json|md|mjs|cjs|tmp|txt|jsonl)$/;
+// 目录：前缀 + 无点的随机尾（mkdtemp 生成 6 位）。**必须无点**，否则会与同名文件混淆。
+const FG_SCRATCH_DIR_RE = /^(?:focus-guard|fg|fg-t)-[A-Za-z0-9][A-Za-z0-9_-]{3,}$/;
 const FG_SCRATCH_CAP = 200; // 手动跑一遍全量约留 100 个，200 留一倍余量
+const FG_SCRATCH_DIR_CAP = 50; // 一次全量约 30 个目录，50 留余量；目录里还有文件，比单文件贵
 
 /** 上限淘汰的年龄下界：这个窗口内写过的状态文件可能属于活会话，不淘汰（R3）。 */
 const EVICT_FLOOR_MS = 3600e3;
@@ -134,13 +146,17 @@ function purgeLegacyRoot() {
  * 与 `purgeLegacyRoot` 的分工：那条是**一次性迁移**（清完落标记，永不再扫）；
  * 这条是**常驻判据**，**不受 `.legacy-purged` 影响**——泄漏源会持续产生，一次性迁移治不了。
  *
- * 只删文件、不删目录：`rmSync(force)` 对非空目录会失败，加 `recursive` 又可能连带删掉
- * 别人的目录树。目录数量比文件少两个量级，先不动。
- * 1 小时内写过的不碰（`EVICT_FLOOR_MS`）：手动跑测试可能正在写，删了会让当次断言假红。
+ * 2026-11-28：**目录也清**。原先「只删文件、不删目录」的两条理由都不成立：
+ *   ① 「目录数量比文件少两个量级」——实测 158 个创建点、37 个测试不自清，跑 3 个文件就留 8 个目录；
+ *   ② 「recursive 可能连带删掉别人的目录树」——判据已由名字前缀限定在 `focus-guard-`/`fg-`/`fg-t-`，
+ *      再叠加 1 小时年龄下界，误删面与文件同一量级。目录里装着 AUDIT.log，比空目录更该清。
  *
- * `root` / `cap` 可注入仅为可测——生产调用不带参。
+ * 文件与目录**分别计上限**：目录里还有内容，单个目录的成本远高于单个文件，
+ * 混在一个 cap 里会让文件把目录的位置挤掉（或反之），两类泄漏都无法收敛。
+ *
+ * `root` / `cap` / `dirCap` 可注入仅为可测——生产调用不带参。
  */
-export function capScratchRoot(root = tmpdir(), cap = FG_SCRATCH_CAP) {
+export function capScratchRoot(root = tmpdir(), cap = FG_SCRATCH_CAP, dirCap = FG_SCRATCH_DIR_CAP) {
   if (process.env.FG_STATE_DIR) return 0; // 测试沙箱：整个 tmpdir 都是临时的，跑完整体删
   if (root === stateDir()) return 0;
   let names;
@@ -149,16 +165,25 @@ export function capScratchRoot(root = tmpdir(), cap = FG_SCRATCH_CAP) {
   } catch {
     return 0;
   }
-  const items = [];
+  const files = [];
+  const dirs = [];
   for (const f of names) {
-    if (!FG_SCRATCH_RE.test(f)) continue;
     const fp = join(root, f);
+    let st;
     try {
-      const st = statSync(fp);
-      if (!st.isFile()) continue;
-      items.push({ fp, mt: st.mtimeMs });
-    } catch {}
+      st = lstatSync(fp); // lstat：符号链接按自身处理，绝不跟随进目标目录
+    } catch {
+      continue;
+    }
+    const isDir = st.isDirectory();
+    if (!(isDir ? FG_SCRATCH_DIR_RE : FG_SCRATCH_FILE_RE).test(f)) continue;
+    (isDir ? dirs : files).push({ fp, mt: st.mtimeMs, isDir });
   }
+  return evictOldest(files, cap) + evictOldest(dirs, dirCap);
+}
+
+/** 超上限时按 mtime 删最旧的；1 小时内写过的一律不碰（可能在跑的测试）。 */
+function evictOldest(items, cap) {
   let over = items.length - cap;
   if (over <= 0) return 0; // 没超限：一个都不碰
   items.sort((a, b) => a.mt - b.mt); // 最旧在前
@@ -168,7 +193,7 @@ export function capScratchRoot(root = tmpdir(), cap = FG_SCRATCH_CAP) {
     if (over <= 0) break;
     if (it.mt > evictBefore) continue;
     try {
-      rmSync(it.fp, { force: true });
+      rmSync(it.fp, { force: true, recursive: it.isDir });
       n++;
       over--;
     } catch {}
