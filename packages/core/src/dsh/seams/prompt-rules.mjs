@@ -11,7 +11,8 @@
 import { SESSION_RULES } from '../../core/constants.mjs'
 import { pendingPatternStubs } from '../../core/patterns.mjs'
 import { probeShells } from '../../core/env.mjs'
-import { projDirOf } from './shared.mjs'
+import { loadState, saveState, statePath } from '../../core/state.mjs'
+import { projDirOf, sidOf } from './shared.mjs'
 
 export function systemPromptRulesListener({ warn } = {}) {
   return async (assembly, context, next) => {
@@ -23,6 +24,7 @@ export function systemPromptRulesListener({ warn } = {}) {
       return withRulesSection(downstream, [
         ['focus-guard-env', execNotice()],
         ['focus-guard-patterns', patternsNotice(context)],
+        ['focus-guard-scratch', scratchNotice(context)],
       ])
     } catch (error) {
       if (typeof warn === 'function') warn('常驻规则注入异常（不阻塞）:', (error && error.message) || error)
@@ -94,6 +96,35 @@ function patternsNotice(context) {
       `【经验库】.ai/PATTERNS.md 有 ${n} 条「教训」未回填。` +
       '收尾前把它写成「以后遇到 X 必须先做 Y」——骨架不算经验，未清不算结项。'
     )
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * 临时资源清理失败的整改要求（2026-11-28）。
+ *
+ * 为什么要有这一段：清理器原来把失败全吞进 `catch {}`，于是「删不掉」与「没有可删」
+ * 在外部完全同形——三次失效（旧位置误删 / 测试产物不清 / 目录漏清）全靠人翻 `%TEMP%`
+ * 才发现。失败现在由 `session-start` 写进 `state.scratchAlert`，这里取出并**报告一次**。
+ *
+ * 只报一次是有意的：同一条失败每步复述，模型会当背景噪声忽略；而它下次会话启动
+ * 若仍失败，会重新写入——所以「持续失败」照样会被看见，只是不刷屏。
+ *
+ * 不作判定：清理不了是环境问题（文件被占用）还是判据问题（名字对不上），
+ * 上下文只有模型有——例如它刚跑过测试、或知道某个进程还没退。
+ */
+function scratchNotice(context) {
+  try {
+    const sid = sidOf(context && context.agent)
+    if (!sid) return ''
+    const file = statePath(sid)
+    const st = loadState(file)
+    if (!st || !st.scratchAlert) return ''
+    const line = String(st.scratchAlert)
+    st.scratchAlert = null
+    saveState(file, st)
+    return line
   } catch {
     return ''
   }

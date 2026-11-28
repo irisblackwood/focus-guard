@@ -161,7 +161,7 @@ export const MODULES = [
     id: 'cleanup',
     name: '清理与备份',
     note: '陈旧产物清理、备份、首跑清扫——不显眼，脏了才发现',
-    paths: ['packages/core/src/core/staleCleanup.mjs', 'packages/core/src/core/backup.mjs', 'packages/core/tools/first-run-sweep.mjs'],
+    paths: ['packages/core/src/core/scratch.mjs', 'packages/core/src/core/backup.mjs', 'packages/core/tools/first-run-sweep.mjs'],
   },
   {
     id: 'prefix',

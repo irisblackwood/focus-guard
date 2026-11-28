@@ -135,9 +135,9 @@ export function saveState(path, state) {
   }
 }
 
-// 陈旧状态清理已抽到 `staleCleanup.mjs`（2026-11-01）：本文件因红队补丁跨过 400 行门槛，
-// 而清理逻辑与状态读写没有共享状态，独立成文件即可（切法同 `tempPath.mjs`）。
-export { cleanStaleTemp } from "./staleCleanup.mjs";
+// 临时资源调度在 `scratch.mjs`（2026-11-28 由 `staleCleanup.mjs` 重写：契约表 + 纯函数规划）。
+// 这里继续 re-export，调用方零改动。
+export { cleanStaleTemp, sweep, scratchAlert } from "./scratch.mjs";
 
 export function normalize(p) {
   return String(p || "").replace(/\\/g, "/");

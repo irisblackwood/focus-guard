@@ -24,7 +24,9 @@ import {
   ensureCaseFile,
   loadCaseRecords,
   fmtTime,
+  cleanStaleTemp,
 } from '../../core/state.mjs'
+import { scratchAlert } from '../../core/scratch.mjs'
 import { noteFail } from '../../core/audit.mjs'
 import { detectEnv, probeShells, quickShellId } from '../../core/env.mjs'
 import { bridgeNotice } from '../bridgeCheck.mjs'
@@ -92,6 +94,18 @@ export function sessionStartListener({ warn } = {}) {
 
       detectEnvInto(state, projDir)
       if (projDir) prepareProject({ sid, projDir, state })
+
+      // ── 临时资源统一调度（2026-11-28）─────────────────────────────────
+      // 此前 `cleanStaleTemp` 只挂在 ZCode 通道的 `hooks/guard.mjs`。ZCode 已退役，
+      // 于是**面向大众的这条通道从来没清理过**——补丁打了三次，一次都没在这条路上跑。
+      // 现在它是这里的固定一步：同步执行（一次 readdir + 每项一次 lstat），失败不阻塞，
+      // 但必须让模型看见：写进 state，由 `prompt-rules` 的下一步注入一次。
+      try {
+        const report = cleanStaleTemp(sid)
+        state.scratchAlert = scratchAlert(report) || null
+      } catch (error) {
+        warn('临时资源调度异常（不阻塞）:', (error && error.message) || error)
+      }
 
       // 官方桥版本核验（2026-11-22）：桥由官方仓库维护，适配层只支持已验证区间；
       // 区间外报警并给升级/回退命令，不静默跑（只 warn，不阻断）。

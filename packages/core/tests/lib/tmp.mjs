@@ -22,6 +22,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { SCRATCH_TMP_PREFIX as P } from "../../src/core/scratch.mjs";
 
 const created = [];
 let hooked = false;
@@ -49,7 +50,7 @@ function normTag(tag) {
 /** 造一个临时目录，进程退出即删。 */
 export function tmpDir(tag = "x") {
   arm();
-  const d = mkdtempSync(join(tmpdir(), `fg-t-${normTag(tag)}-`));
+  const d = mkdtempSync(join(tmpdir(), `${P}${normTag(tag)}-`));
   created.push(d);
   return d;
 }
@@ -60,7 +61,7 @@ export function tmpDir(tag = "x") {
  */
 export function tmpFile(tag = "x", ext = "tmp") {
   arm();
-  const p = join(tmpdir(), `fg-t-${normTag(tag)}-${process.pid}-${(seq++).toString(36)}.${ext}`);
+  const p = join(tmpdir(), `${P}${normTag(tag)}-${process.pid}-${(seq++).toString(36)}.${ext}`);
   created.push(p);
   return p;
 }

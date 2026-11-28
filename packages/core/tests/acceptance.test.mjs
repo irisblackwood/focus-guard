@@ -1430,7 +1430,7 @@ describe("工程自检（防版本与文档漂移）", () => {
     const unmEnd = rules.indexOf("> 本表只列", unmStart);
     assert.ok(unmStart > 0 && unmEnd > unmStart, "未机械化清单章节缺失或边界变了，无法机械校验");
     const unmList = rules.slice(unmStart, unmEnd);
-    assert.ok(!unmList.includes("第六十一条"), "第六十一条已机械化（staleCleanup + AUDIT_MAX_AGE_MS），不得留在未机械化清单");
+    assert.ok(!unmList.includes("第六十一条"), "第六十一条已机械化（scratch + AUDIT_MAX_AGE_MS），不得留在未机械化清单");
     assert.ok(unmList.includes("第九十二条"), "清单必须列第九十二条（未机械化）——防止清单被清空后断言恒绿");
     // 每个清单条款都必须能在法条正文找到（编号漂移即红）
     const bodyStart = rules.indexOf("## 第一部分");
@@ -1442,8 +1442,8 @@ describe("工程自检（防版本与文档漂移）", () => {
     // 索引必须同时给出第六十一条的两处实现，而不是只留一行字
     const idxText = rules.slice(rules.indexOf("### 实现位置索引"), rules.indexOf("## 第四部分"));
     assert.ok(
-      idxText.includes("第六十一条") && idxText.includes("staleCleanup") && idxText.includes("AUDIT_MAX_AGE_MS"),
-      "第六十一条的实现索引须同时指向 staleCleanup 与 AUDIT_MAX_AGE_MS",
+      idxText.includes("第六十一条") && idxText.includes("scratch.mjs") && idxText.includes("AUDIT_MAX_AGE_MS"),
+      "第六十一条的实现索引须同时指向 scratch.mjs 与 AUDIT_MAX_AGE_MS",
     );
     // 注入体量不得残留旧实测值（411 字；393 字是拼接 FUSE_PHRASE 前的错误统计）
     assert.ok(!rules.includes("393 字"), "RULES 常驻注入实测值未同步（应为 411 字）");

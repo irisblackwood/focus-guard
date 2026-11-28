@@ -271,12 +271,66 @@
   |---|---|---|
   | 产生 | 测试自己 | 158 个 `mkdtempSync` 点，37 个测试不自清 → 由兜底覆盖 |
   | 覆盖 | `saveState` | 随机名中间文件 + rename，**原子且不覆盖**；测试的 `FG_AUDIT_FILE` 用固定名，有意覆盖以免堆积 |
-  | 清理 | `cleanStaleTemp` | 唯一调度点 `hooks/guard.mjs:106`，三条判据都收在 `staleCleanup.mjs` |
+  | 清理 | `cleanStaleTemp` | 调度点只有 `hooks/guard.mjs:106`——**那是 ZCode 通道，DSH 主通道没接**（见下一条） |
 
 - **钉住**：`tests/stale-scratch-cap.test.mjs` 3 例——文件超限按 mtime 删最旧 / 目录超限删最旧
   且连带内容（含 1 小时内与命名豁免）/ `tests/lib/tmp.mjs` 造的名字必须被兜底正则认得。
   旧实现 **1 红 2 绿**，新实现 3 绿。测试 852 全绿。
 
+### 临时资源改为统一调度（2026-11-28）
+
+> 上一条修了「目录清不掉」，但没回答「谁在调这个清理器」。查下来答案是：**只有退役的
+> ZCode 通道在调**——面向大众的 DSH 通道从来没执行过一次。补丁打了三次，一次都没在这条
+> 路上跑过。所以这次不是补判据，是换调度形态。
+
+- **病根有两层**
+  - **形态**：`purgeStaleIn` / `purgeLegacyRoot` / `capScratchRoot` 三个函数各自遍历目录、
+    各自写判据、各自 `catch {}`。同一批名字最多被 stat 三遍，而失败全被吞掉——
+    「删不掉」与「没有可删」在外部完全同形，三次失效因此全靠人翻 `%TEMP%` 才发现。
+  - **接线**：`cleanStaleTemp` 的唯一调用点是 `hooks/guard.mjs`（ZCode 通道，已封存退役）。
+    `src/dsh/seams/session-start.mjs` 明确写着「去掉 … cleanStaleTemp 之外的 ZCode 注册表核验」，
+    于是这条**主通道**自始没接清理。功能「开发完成」是真的，但只在一条没人走的路上生效。
+
+- **改法**：`core/scratch.mjs` 取代 `staleCleanup.mjs`，形态换成
+  **契约表 → 扫描 → 规划 → 执行 → 报告**：
+  - `ZONES` 表是调度器的全部配置（区域 × 规则：`kind` / `ttlMs` / `cap` / `expireAll` /
+    `onceMark` / `protectSelf`）。新增一类临时资源 = 加一行，不改调度逻辑。
+  - `planRule(items, rule, now, protect)` 是**纯函数**，只决定删哪些，不碰文件系统。
+  - `applyPlan` 是**唯一删除点**（`rmSync` 只在这里），所以「删了什么」永远等于「规划说删什么」。
+  - 失败逐条进 `report.failures`，带 `zone/rule/phase/code/path`。
+
+- **失败上报模型**（不再吞）：`session-start` 把 `scratchAlert(report)` 写进
+  `state.scratchAlert`，`prompt-rules` 的下一步注入一次并清空。文案直接给可执行判据——
+  `EPERM/EBUSY` 是被占用，反复出现同一路径则是判据与命名不符，**该改 ZONES 表而不是重试**。
+  只报一次是有意的：同一条失败每步复述会变成背景噪声；而下次会话启动仍失败会重新写入，
+  持续失败照样可见。干净时是空串，零注入成本（同 `focus-guard-patterns` 的取舍）。
+
+- **命名成为契约**：`SCRATCH_TMP_PREFIX` 与两条正则由产生端直接引用，
+  `tests/lib/tmp.mjs` 不再自己写一份 `fg-t-`。产生端与清理端共用一个常量，才有「我造的一定认得」。
+
+- **单一调度点的闸门**：`tests/scratch-scheduler.test.mjs` 扫全 `src`，断言
+  `rmSync(... recursive)` **只许出现在 `scratch.mjs`**。其余 `rmSync(force)` 都是就地清
+  自己刚写的中间文件（原子写的 `.tmp`、审计轮转、备份保留数），路径是当场构造的，不是扫出来的。
+
+- **一处自查纠正（两件）**
+  - 原用例里「1 小时内不删」其实**没被锁住**——匹配数减去 cap 恰好等于可删的老项数，
+    去掉年龄下界照样全绿（变异测试逼出来的）。补了「新项不占淘汰名额」用例
+    （`cap=0`、1 老 3 新）之后，三处关键判据各自能红：年龄下界 / 自我保护 / 目录递归。
+  - `scratch-file` / `scratch-dir` 原先只有 `cap`、没有 `ttlMs`，而审计文案写着「≤7天过期」——
+    **上限被当成了清理机制**。目录上限 50 意味着「49 个残留」永远合法，实测一批测试产物
+    在 `%TEMP%` 里躺了一周多没人动。补上 TTL 后同一路径 8 天前的残留当场清掉（实测
+    `planned=4 removed=4`，1 小时内新目录保留）。判据固化在契约层：**常驻规则必须带 TTL**，
+    cap 只是失控时的兜底——新增规则漏写 TTL 会直接红。
+
+- **没动的**：`hooks/guard.mjs` 是已封存副本（v3.0.4，版本独立、不随主版本更新），
+  按既有约定整份等统一重构，本次只退不改。它的 `cleanStaleTemp(sid)` 调用签名未变，
+  继续工作，只是不上报失败——退役通道的取舍，记在这里而不是留个 TODO。
+
+- **钉住**：`tests/scratch-scheduler.test.mjs` 11 例（TTL 不看上限 / 超限删最旧且软上限 /
+  新项不占名额 / 自我保护豁免 / 目录连带内容删且类型不符跳过 / 失败进 failures 并生成告警 /
+  干净时零注入 / 单一调度点 / 每条常驻规则必须有 TTL / 告警只注入一次 / 命名契约）。
+  三处判据变异各自 1 红；「清空告警」那行去掉后注入用例也红（接线断了不会静默）。
+  测试 **860** 全绿。
 
 ## 3.5.3 · 2026-11-26
 

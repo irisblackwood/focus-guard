@@ -393,7 +393,7 @@
 | 第八十六条 因果链 | `packages/core/src/core/audit-writer.mjs` |
 | 第九十三条 动笔前澄清 | `packages/core/src/dsh/guard/writing-gate.mjs`（`writingGateStage`） |
 | 第九十四条 改动面声明 | `packages/core/src/dsh/guard/authz.mjs`（`valueGateStage`） |
-| 第六十一条 临时数据清理 | `packages/core/src/core/staleCleanup.mjs`（`cleanStaleTemp`，2.5.3 清状态/临时目录）+ `packages/core/src/core/audit-writer.mjs`（`AUDIT_MAX_AGE_MS`，审计日志年龄上限，2026-11-03 补） |
+| 第六十一条 临时数据清理 | `packages/core/src/core/scratch.mjs`（`cleanStaleTemp` → `sweep`，2.5.3 清状态/临时目录；2026-11-28 由 `staleCleanup.mjs` 重写为契约表 + 纯函数规划）+ `packages/core/src/core/audit-writer.mjs`（`AUDIT_MAX_AGE_MS`，审计日志年龄上限，2026-11-03 补） |
 
 **抽查记录（2026-10-31 建，2026-11-20 复核）**：原抽查的五条（`evidence.mjs`、`postProgress.mjs`、`wholeFile.mjs`、`hardCheck.mjs`、`audit-writer.mjs`）当日逐字一致；今日复核三条已漂到无关行，见上方修订说明。**结论：一次性抽查管不住持续漂移，所以撤掉行号而不是重校行号。**
 
