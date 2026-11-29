@@ -101,6 +101,7 @@ export const MODULES = [
     paths: [
       'packages/core/src/core/audit-writer.mjs',
       'packages/core/src/core/audit.mjs',
+      'packages/core/src/core/auditActions.mjs',
       'packages/core/src/dsh/audit.mjs',
       'packages/core/src/dsh/policy-audit.mjs',
       'packages/core/tools/lib/case-tool.mjs',
