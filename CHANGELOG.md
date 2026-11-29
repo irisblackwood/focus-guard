@@ -332,6 +332,42 @@
   三处判据变异各自 1 红；「清空告警」那行去掉后注入用例也红（接线断了不会静默）。
   测试 **860** 全绿。
 
+### 索引这一层：一张登记表 + 一条落后闸（2026-11-29）
+
+- feat(tools): `index:stale` 进 `gate:fast`
+  - **病根**：仓里四份索引（`knowledge.json` / `brain-index.json` / 积木 `INDEX.md` /
+    `docs/INDEX.md`）各自会落后；没有任何一条闸问过「索引落后于源了吗」。
+    `knowledge --check` 只答「索引和源**一致**吗」，前提是人先想起来跑它——
+    而人想不起来。实测代价：`knowledge.json` 停在 10-31 整整 29 天，期间 src 实际 9 份
+    却记 8 份、README 1087 字却记 791 字，无人发现。
+  - **判据用文件 mtime，不用索引内部的 `generated` 字段**：四份格式不同，
+    字段名有 `generated`、有 `updatedAt`、有压根没有——mtime 是它们唯一的共性。
+  - **三种不测**：产物未生成（新克隆的私有面）、源全不存在、`sources: null` 的手写件
+    （`docs/INDEX.md` 由 D2 判据守）。逼一条从没生成过的索引「落后」，
+    只会教人学会忽略红——和永远绿的闸是同一种病。
+  - **首跑抓到两条，一真一假**：`brain-index.json` 落后 1 天（AUDIT.log 里有 6 条 11-29
+    的记录没进脑）——真的，重建即清。积木 `INDEX.md` 判落后 41 分钟——**假红**，
+    同目录的 `book*.html` 比它新。后者改成本目录只认 `B###-*.md`，并写成测试。
+  - **目录不看自身 mtime**：只取递归文件。归档 `library/index.json` 那天，
+    删文件会改目录 mtime，差点让 `knowledge` 也判落后。
+
+- feat(tools): `lib/index-registry.mjs` —— 全仓唯一手写的「有哪些索引」清单
+  - **为什么不合并成一个索引文件**：四份的差别不在格式，在**更新方式**
+    （全量重算 / 增量游标 / 渲染 / 手写）。塞进一个文件等于让三个写者抢一个 inode：
+    `npm run knowledge` 全量重写时会把 `brain` 的游标一起冲掉。能统一的是外层，
+    不是存储——所以落成「一张表 + 一条闸」，而不是「一个 JSON」。
+  - 表自身也有契约，`tests/index-stale.test.mjs` 锁死：id/path 不许重复、
+    `producedBy` 指向的文件必须存在、`rebuild`/`gate` 点名的 npm 脚本必须注册过、
+    标了 `hand` 就必须另有闸（否则它成了没人管的东西）。
+  - 「什么算一块积木」收成一条 `BLOCK_RE`（`lib/parse-block.mjs`），
+    `knowledge` 的源过滤与落后检查共用——此前是两份正则副本，改命名规则必漏一处。
+
+- refactor(tools): 积木的第二套索引退场
+  - 积木索引工具收窄成 `lib/parse-block.mjs`：它原先还负责落一份 `index.json`，那半已撤。
+    那份产物是 `knowledge.json` 的严格子集，**29 天无人读取**。
+    产物按归档区命名规范移入 `.ai/archive/`，不删——「两套索引并存」那段的证据得留着。
+  - `library:index` 脚本随之删除。索引从五份降到四份。
+
 ## 3.5.3 · 2026-11-26
 
 > 版本号依据：兼容声明挪位 + 自检加固 + 攒批收口，按补丁号递增。

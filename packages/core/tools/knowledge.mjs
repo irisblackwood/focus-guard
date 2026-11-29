@@ -48,14 +48,20 @@
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { parseBlock } from './library-index.mjs'
+import { parseBlock, BLOCK_RE } from './lib/parse-block.mjs'
 import { diffKeys, runIndexTool } from './lib/index-io.mjs'
 
 const OUT = '.ai/output/knowledge.json'
-const SOURCES = [
+/**
+ * 索引源。`ns` 是命名空间前缀、`test` 是文件名过滤。
+ *
+ * 导出是为了让 `lib/index-registry.mjs` 的落后检查**借用同一份**——
+ * 「哪些目录算这个索引的源」只能有一个答案，抄一份就迟早对不上。
+ */
+export const SOURCES = [
   { ns: 'src', dir: 'docs/vault-notes', test: /\.md$/ },
   { ns: 'note', dir: '.ai/notes', test: /\.md$/ },
-  { ns: 'block', dir: '.ai/output/library', test: /^B\d{3}-.+\.md$/ },
+  { ns: 'block', dir: '.ai/output/library', test: BLOCK_RE },
   { ns: 'hist', dir: '.ai/archive/library', test: /\.md$/ },
 ]
 
@@ -71,7 +77,7 @@ function walk(dir, test, prefix = '') {
   return out.sort()
 }
 
-/** 单个文件 → 索引项。block 走 library-index 的 parseBlock，不另写一套解析。 */
+/** 单个文件 → 索引项。block 走 lib/parse-block 的 parseBlock，不另写一套解析。 */
 export function entryOf(ns, dir, rel) {
   const abs = join(dir, rel)
   const chars = readFileSync(abs, 'utf8').length
