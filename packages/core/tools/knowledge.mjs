@@ -16,6 +16,19 @@
  * 跟 schema:verify 空转 8 天是同一个形状（2026-10-29 抓到的病）。
  * 所以 `--check` 只作为「快照没被手改」的取证工具，**不进 npm run check**。
  *
+ * ## 但活源得进闸（2026-11-29 补）
+ *
+ * 上一段矫枉过正：它把「hist 不该进」推成了「整个 check 都不进」。代价是实测到的——
+ * 2026-10-31 生成后整整一个月没人跑，src 实际 9 份、索引记 8 份，README 1087 字、记 791 字。
+ * 一条能报的问题，因为不在闸里，就一直躺着。
+ *
+ * 所以拆成两个入口，判据不同：
+ *   `--check`       全源比对（含 hist）。取证用，不进闸。
+ *   `--check-live`  只比 src / note / block。进 `gate:fast`；无基线时跳过（clone 后未生成）。
+ *
+ * 分开的理由：hist 冻结 → 永远绿，是坏闸；活源会动 → 会红，才是闸。
+ * 一个闸门「永远绿」和「永远红」等价，都等于没有。
+ *
  * ## 四个源（2026-10-31 按归档 README 纠正）
  *
  *   src    docs/vault-notes/               外部原文（8 份，**唯一可信源**）
@@ -97,7 +110,37 @@ export function diffKnowledge(expected, actual) {
   return diffKeys(expected, actual, KEY, 'entries')
 }
 
+/**
+ * 活源＝会变的三个。`hist` 是冻结归档，比它要么恒绿要么恒红，两种都不是信号。
+ * 用白名单而不是黑名单：将来新增冻结源时，默认不进闸比默认进闸安全。
+ */
+const LIVE_NS = new Set(['src', 'note', 'block'])
+
+/** 只比活源。无基线时退 0——clone 下来还没跑过 `npm run knowledge` 的机器不该被这道闸拦。 */
+function checkLive() {
+  if (!existsSync(OUT)) {
+    console.log('[knowledge] 无私有索引基线（未生成过），跳过')
+    return 0
+  }
+  const live = buildKnowledge().entries.filter((e) => LIVE_NS.has(e.ns))
+  const base = (JSON.parse(readFileSync(OUT, 'utf8')).entries || []).filter((e) => LIVE_NS.has(e.ns))
+  const { missing, extra } = diffKeys({ entries: live }, { entries: base }, KEY, 'entries')
+  if (missing.length || extra.length) {
+    console.error(
+      `[knowledge] 活源漂移：磁盘侧新增 ${missing.length} 条、索引侧多余 ${extra.length} 条`
+    )
+    for (const k of [...missing, ...extra].slice(0, 10)) console.error(`  ${k}`)
+    console.error('  修法：npm run knowledge（重建索引后重跑本闸）')
+    return 1
+  }
+  console.log(`[knowledge] 活源零漂移（src/note/block 共 ${live.length} 条；归档不计）`)
+  return 0
+}
+
 function main() {
+  if (process.argv.slice(2).includes('--check-live')) {
+    process.exit(checkLive())
+  }
   runIndexTool({
     argv: process.argv.slice(2),
     build: buildKnowledge,
