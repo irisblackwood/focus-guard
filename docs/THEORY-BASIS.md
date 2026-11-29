@@ -148,8 +148,8 @@
 
 > 起因是一个具体问题：沉淀下来的记忆为什么总是长成操作手册。
 >
-> 查下来不是「管理不善」，是**这一步在现有方法里普遍欠治理**——2026 年那篇 ICML 论文给它起的名字是
-> insight governance，并给出一个更难看的实证：**同一批积累的经验，有治理环就提升，没有就掉到零样本以下。**
+> 查下来不是「管理不善」，是**这一步在现有方法里普遍欠治理**——2026 年那篇 ICML RLxF Workshop 的论文
+> 给它起的名字是 insight governance，并给出一个更难看的实证：**同一批积累的经验，有治理环就提升，没有就掉到零样本以下。**
 
 ### 五种做法与各自的实证结论
 
@@ -159,7 +159,12 @@
 | 写文字规则 | ExpeL（Zhao 等 2024，AAAI） | ① 从**成功/失败成对**的经历里提 insight，比人手写的有效；② **把反思一并掺进去会掉点**，原因是反思会产出幻觉；③ insight 会撑爆上下文，需要检索治理 | 「感悟」不能直接进法典；一条洞察至少要有一对成功/失败作底 |
 | 写流程 | AWM（Wang 等 2024） | workflow 从**多条可用轨迹**里归纳，不是从单次描述编；分布差越大增益越明显 | 巩固需要重放次数：N=1 不足以成规则 |
 | 写可执行技能 | Voyager（Wang 等 2023，TMLR） | 技能库载体是**代码**，不是文字；成功且自验证通过才入库，按描述检索 | 能做成闸门或测试的，就别留成条文——这是程序记忆在本仓唯一能落地的地方 |
-| 治理 | 2606.17591（Cui 等 2026，ICML） | 保留-遗忘困境；四要求 R1 结果评估 / R2 持久证据 / R3 非单调生命周期 / R4 组合治理；现有方法在「提取」上投得多、在「治理」上几乎没投 | 这是直接答案，见下 |
+| 治理 | 2606.17591（Cui 等 2026，ICML 2026 RLxF Workshop） | 保留-遗忘困境；四要求 R1 结果评估 / R2 持久证据 / R3 非单调生命周期 / R4 组合治理；现有方法在「提取」上投得多、在「治理」上几乎没投 | 这是直接答案，见下 |
+
+> **档位不齐**：上表五行都是摘要级，但 ExpeL 那行有三条结论，只有第三条（insight 撑爆上下文）在摘要里查得到。
+> 「成功/失败成对」与「掺入反思反而掉点」属**二手转述**，正文 Table 3 未读。它恰好是全节最反直觉、
+> 也最影响做法的一条——按证据分档，**它现在的位置比它该有的强度高**。要么补读，要么在引用时降调，
+> 不能既当硬结论用、又只有二手来源。其余四行与摘要一致。
 
 ### 那条困境
 
@@ -248,14 +253,16 @@
 ### 补读：记忆与规则（5 条，2026-11-29）
 
 > 为 §四·五 而查。**这五条全部未读全文 PDF**，深度见末列，按同一档位计，不与 §七·一 的 8 篇同列。
+> 逐条元数据与摘要原文另存 `docs/vault-notes/LITERATURE-AGENT-MEMORY.md`（该目录正文不入库，仓库里只有文件清单）——
+> 本表只留结论与档位，核一句原文要顺着那边走，不靠重新搜一遍。
 
 | 文献 | 关键结论 | 读到 |
 |---|---|---|
 | Sumers, Yao, Narasimhan & Griffiths，《Cognitive Architectures for Language Agents》，arXiv:2309.02427，TMLR 2024 | 记忆分工作 / 情景 / 语义 / 程序四类，三组件（记忆、动作空间、决策过程）正交；程序记忆在语言 Agent 里落到提示词硬指令或可执行代码 | 摘要 + 二手转述 |
-| Zhao 等，《ExpeL: LLM Agents Are Experiential Learners》，arXiv:2308.10144，AAAI 2024 | insight 从成功/失败**成对**的经历中提取；消融显示掺入反思反而掉点（幻觉污染）；人手写的 insight 不如学到的；insight 会撑爆上下文 | 原文节选（Table 3 与「局限」段） |
+| Zhao 等，《ExpeL: LLM Agents Are Experiential Learners》，arXiv:2308.10144，AAAI 2024 | insight 从成功/失败**成对**的经历中提取；消融显示掺入反思反而掉点（幻觉污染）；人手写的 insight 不如学到的；insight 会撑爆上下文 | **二手转述**——摘要只写「提取 insight、经验越多越强」，成对与掉点两条都不在摘要里；Table 3 未读 |
 | Wang, Mao, Fried & Neubig，《Agent Workflow Memory》，arXiv:2409.07429，2024 | workflow 从**多条可用轨迹**归纳；在线归纳可跨任务 / 站点 / 领域泛化，分布差越大增益越大 | 摘要 + 原文首页 |
 | Wang 等，《Voyager: An Open-Ended Embodied Agent with Large Language Models》，arXiv:2305.16291，TMLR | 技能库以**可执行代码**为载体，成功且自验证通过才入库；检索按描述嵌入，技能可组合 | 摘要 + 二手转述 |
-| Cui 等，《Closing the Feedback Loop: From Experience Extraction to Insight Governance in Verbal Reinforcement Learning》，arXiv:2606.17591，ICML 2026 | 保留-遗忘困境；四要求 R1–R4；规则 / 证据 / 技能三层；缺治理环时经验累积使性能**低于零样本** | 摘要 + 二手对照表 |
+| Cui 等，《Closing the Feedback Loop: From Experience Extraction to Insight Governance in Verbal Reinforcement Learning》，arXiv:2606.17591，**ICML 2026 RLxF Workshop**（非主会） | 保留-遗忘困境；四要求 R1–R4；规则 / 证据 / 技能三层；缺治理环时经验累积使性能**低于零样本** | 摘要 + 二手对照表；R1–R4 的具体判据正文未见 |
 
 ## 八、理论地位
 

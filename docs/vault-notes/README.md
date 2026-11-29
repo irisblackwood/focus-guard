@@ -17,8 +17,13 @@
 | `vendors/OpenAI.md` | OpenAI 提示词研读 |
 | `vendors/Others.md` | 其他厂商研读 |
 | `vendors/xAI.md` | xAI 提示词研读 |
+| `LITERATURE-AGENT-MEMORY.md` | Agent 记忆与规则 5 篇外部文献登记（arXiv 元数据 + 摘要原文，摘要级） |
 
-以上 7 份已按 `##` 节拆为积木并入本地图书馆 `.ai/library/`（16 份研读源共 103 块），
+以上前 7 份已按 `##` 节拆为积木并入本地图书馆 `.ai/library/`（16 份研读源共 103 块），
 其中本批对应索引中的两组：`研读精华（FG3）` 与 `厂商研读（FG3）`。
 
 > 重建：`npm run library -- --src <私有明文库目录> --out .ai/library`
+
+第 8 份（`LITERATURE-AGENT-MEMORY.md`）**不切积木**，因为它不是研读精华而是**检索登记**：
+用途是「这句结论哪来的、怎么核回去」，按 `##` 切碎后恰好丢掉唯一有用的东西——逐条的一对一对应。
+它由 arXiv Atom API 直接生成，重生成走 `.ai/scripts/gen-lit-notes.mjs`，不手工编辑。
