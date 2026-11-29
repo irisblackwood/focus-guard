@@ -19,7 +19,7 @@
 | [`docs/MODULES.md`](../docs/MODULES.md) | 权威 | 3.5.4 | 2026-11-29 | 0 | 0 |
 | [`docs/README.md`](../docs/README.md) | 权威 | 3.5.4 | 2026-11-27 | 2 | 0 |
 | [`INSTALL.md`](../INSTALL.md) | 权威 | 3.5.3 | 2026-11-26 | 3 | 0 |
-| [`packages/core/docs/ARCH-MAP.md`](../packages/core/docs/ARCH-MAP.md) | 权威 | 3.5.4 | 2026-11-28 | 1 | 0 |
+| [`packages/core/docs/ARCH-MAP.md`](../packages/core/docs/ARCH-MAP.md) | 权威 | 3.5.4 | 2026-11-29 | 0 | 0 |
 | [`packages/core/docs/BENCH.md`](../packages/core/docs/BENCH.md) | 权威 | 3.5.3 | 2026-11-28 | 1 | 0 |
 | [`packages/core/docs/MEMORY-HYBRID.md`](../packages/core/docs/MEMORY-HYBRID.md) | 权威 | 3.5.3 | 2026-11-24 | 5 | 0 |
 | [`packages/core/docs/PROFILE-TUNING.md`](../packages/core/docs/PROFILE-TUNING.md) | 权威 | 3.5.3 | 2026-11-24 | 5 | 0 |
@@ -37,7 +37,7 @@
 | [`packages/core/docs/LEGISLATION-LAW.md`](../packages/core/docs/LEGISLATION-LAW.md) | 参考 | 3.3.0 | 2026-10-28 | 32 | — |
 | [`packages/core/tests/fixtures/real-calls/README.md`](../packages/core/tests/fixtures/real-calls/README.md) | 参考 | 3.3.0 | 2026-10-28 | 32 | — |
 | [`packages/extended/bridges/README.md`](../packages/extended/bridges/README.md) | 参考 | 3.3.0 | 2026-10-28 | 32 | — |
-| [`docs/THEORY-BASIS.md`](../docs/THEORY-BASIS.md) | 参考 | 3.4.0 | 2026-11-11 | 18 | — |
+| [`docs/THEORY-BASIS.md`](../docs/THEORY-BASIS.md) | 参考 | 3.4.0 | 2026-11-29 | 0 | — |
 | [`packages/core/docs/BRAIN-VIZ.md`](../packages/core/docs/BRAIN-VIZ.md) | 参考 | 3.5.3 | 2026-11-19 | 10 | — |
 | [`packages/core/docs/MEMORY-4.5-PLAN.md`](../packages/core/docs/MEMORY-4.5-PLAN.md) | 参考 | 3.5.3 | 2026-11-26 | 3 | — |
 | [`packages/core/docs/MEMORY-RECALL-EVAL.md`](../packages/core/docs/MEMORY-RECALL-EVAL.md) | 参考 | 3.5.3 | 2026-11-26 | 3 | — |
@@ -59,7 +59,7 @@ docs/INDEX.md|权威|3.5.4|2026-11-27
 docs/MODULES.md|权威|3.5.4|2026-11-29
 docs/README.md|权威|3.5.4|2026-11-27
 INSTALL.md|权威|3.5.3|2026-11-26
-packages/core/docs/ARCH-MAP.md|权威|3.5.4|2026-11-28
+packages/core/docs/ARCH-MAP.md|权威|3.5.4|2026-11-29
 packages/core/docs/BENCH.md|权威|3.5.3|2026-11-28
 packages/core/docs/MEMORY-HYBRID.md|权威|3.5.3|2026-11-24
 packages/core/docs/PROFILE-TUNING.md|权威|3.5.3|2026-11-24
@@ -77,7 +77,7 @@ packages/core/docs/HOOK-ORDERING.md|参考|3.3.0|2026-10-29
 packages/core/docs/LEGISLATION-LAW.md|参考|3.3.0|2026-10-28
 packages/core/tests/fixtures/real-calls/README.md|参考|3.3.0|2026-10-28
 packages/extended/bridges/README.md|参考|3.3.0|2026-10-28
-docs/THEORY-BASIS.md|参考|3.4.0|2026-11-11
+docs/THEORY-BASIS.md|参考|3.4.0|2026-11-29
 packages/core/docs/BRAIN-VIZ.md|参考|3.5.3|2026-11-19
 packages/core/docs/MEMORY-4.5-PLAN.md|参考|3.5.3|2026-11-26
 packages/core/docs/MEMORY-RECALL-EVAL.md|参考|3.5.3|2026-11-26
