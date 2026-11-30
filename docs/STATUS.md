@@ -29,8 +29,8 @@
 | [`packages/core/docs/VERSION-PLAN.md`](../packages/core/docs/VERSION-PLAN.md) | 权威 | 3.5.4 | 2026-11-30 | 0 | 0 |
 | [`packages/core/docs/WRITING-STYLE.md`](../packages/core/docs/WRITING-STYLE.md) | 权威 | 3.5.3 | 2026-11-30 | 0 | 0 |
 | [`packages/core/skills/focus-plan/SKILL.md`](../packages/core/skills/focus-plan/SKILL.md) | 权威 | 3.5.3 | 2026-11-26 | 4 | 0 |
-| [`packages/core/skills/focus-rules/SKILL.md`](../packages/core/skills/focus-rules/SKILL.md) | 权威 | 3.5.3 | 2026-11-26 | 4 | 0 |
-| [`packages/core/skills/focus-thinking/SKILL.md`](../packages/core/skills/focus-thinking/SKILL.md) | 权威 | 3.5.3 | 2026-11-26 | 4 | 0 |
+| [`packages/core/skills/focus-rules/SKILL.md`](../packages/core/skills/focus-rules/SKILL.md) | 权威 | 3.5.3 | 2026-11-30 | 0 | 0 |
+| [`packages/core/skills/focus-thinking/SKILL.md`](../packages/core/skills/focus-thinking/SKILL.md) | 权威 | 3.5.3 | 2026-11-30 | 0 | 0 |
 | [`README.md`](../README.md) | 权威 | 3.5.3 | 2026-11-30 | 0 | 0 |
 | [`CONTRIBUTING.md`](../CONTRIBUTING.md) | 参考 | 3.3.0 | 2026-10-28 | 33 | — |
 | [`packages/core/docs/HOOK-ORDERING.md`](../packages/core/docs/HOOK-ORDERING.md) | 参考 | 3.3.0 | 2026-10-29 | 32 | — |
@@ -69,8 +69,8 @@ packages/core/docs/THREAT-MODEL.md|权威|3.5.3|2026-11-30
 packages/core/docs/VERSION-PLAN.md|权威|3.5.4|2026-11-30
 packages/core/docs/WRITING-STYLE.md|权威|3.5.3|2026-11-30
 packages/core/skills/focus-plan/SKILL.md|权威|3.5.3|2026-11-26
-packages/core/skills/focus-rules/SKILL.md|权威|3.5.3|2026-11-26
-packages/core/skills/focus-thinking/SKILL.md|权威|3.5.3|2026-11-26
+packages/core/skills/focus-rules/SKILL.md|权威|3.5.3|2026-11-30
+packages/core/skills/focus-thinking/SKILL.md|权威|3.5.3|2026-11-30
 README.md|权威|3.5.3|2026-11-30
 CONTRIBUTING.md|参考|3.3.0|2026-10-28
 packages/core/docs/HOOK-ORDERING.md|参考|3.3.0|2026-10-29

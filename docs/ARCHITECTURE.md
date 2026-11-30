@@ -1,6 +1,6 @@
 # 架构与机制（ARCHITECTURE）
 
-> **状态**：权威 · 适用版本 3.5.3 · 最后核对 2026-11-28
+> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-11-30
 >
 > 3.4 D1：从 README 迁出的机制正文（触发层/处罚/预算/卷宗/监察/审批/资格/委派/运行面/配置/工作原理/测试/双包/边界）。
 > README 只保留入口；这里回答「怎么运作」。法条原文仍以 RULES.md 为准。
@@ -124,7 +124,7 @@
 
 ### 正面指引（告诉 AI 怎么干活）
 
-负面清单管下限，正面指引给标准动作（法条第十五章之一，74–79 条；运行时镜像 [packages/core/skills/focus-rules/SKILL.md](../packages/core/skills/focus-rules/SKILL.md) §10）：
+负面清单管下限，正面指引给标准动作（法条第十五章之一，74–79 条；运行时镜像 [packages/core/skills/focus-rules/SKILL.md](../packages/core/skills/focus-rules/SKILL.md) 10 节）：
 
 | 树杈 | 标准动作 | 机械化 |
 |---|---|---|
@@ -148,7 +148,7 @@
 | 动笔闸 | `guard/writing-gate.mjs:83`（判据 `:34`） | 模糊开发任务（开发动词+模糊标记+无验收词）首次动笔 deny 一次，要求先加载方法论技能——**首选本包自带的 `focus-plan`**，`brainstorming`/`writing-plans` 与名字带 plan/design/spec 的技能同样认；同条重试与已加载均放行 |
 | 风险启发式分级 | `guard/risk.mjs:37`（`destructiveApiWeight`） | 破坏性 API 按目标给权：系统路径/递归 0.9（必拦）、TEMP 0.2、其他 0.4；重定向 0.15 |
 | 压缩监察 | `packages/core/src/dsh/compactionWatch.mjs:239`、`:364` | 只观察 `compaction/{start,end,prune}` 与 `agent/request-error` 撞窗并留痕（`action=compaction*`），**不写 surface、不 cancel 回合**——压缩归 DSH 内置栈 |
-| 审计拦截理由 | `packages/core/src/dsh/audit.mjs:120` | `auditDeny(exec, cmd, {trigger, level})`：`redline:<name>` / `env-substitute` / `gate:fg_apply` / `evidence-gate` / `whole-file:lines` / `risk:<category>` 等，不再是清一色 `high-risk-rm` |
+| 审计拦截理由 | `packages/core/src/dsh/audit.mjs:78` | `auditDeny(exec, cmd, {trigger, level})`：`redline:<name>` / `env-substitute` / `gate:fg_apply` / `evidence-gate` / `whole-file:lines` / `risk:<category>` 等，不再是清一色 `high-risk-rm` |
 | 执行体判定 | `packages/core/src/core/env.mjs:18`、`index.js:31` | 母版认 `FG_SHELL` 显式覆盖；DSH 适配层声明执行体为 `powershell`，与卷宗【一】/指纹不再互相矛盾 |
 | 审计零增长守卫 | `packages/core/tests/audit-isolation.mjs:1` | 跑测前拍真实 `AUDIT.log` 快照，跑完有增长即 exit 1（已双向验证：干净 Δ0 PASS、故意污染 Δ1 FAIL） |
 
@@ -171,7 +171,7 @@
 | `CASE_MAX_ROWS` | 200 | 卷宗【三】最大行数（超出淘汰最旧） |
 | `BACKUP_KEEP` | 100 | `.ai/backup/` 最大保留份数 |
 | `TTL_FIRST/RECENT/WEEK/STABLE` | 4h / 2h / 24h / 7天 | 卷宗自适应 TTL 四级 |
-| `ENGINE_VERSION` | 3.5.3 | 部署版本核验基准。**版本面 = 八处清单 + `ENGINE_VERSION` + CHANGELOG 最新段**（八处：根 `package.json` / 根 `package-lock.json` / 根 `marketplace.json` / `.zcode-plugin/plugin.json` / `.claude-plugin/plugin.json` / `.claude-plugin/marketplace.json` / `packages/core/package.json` / `packages/extended/package.json`），由断言锁定"彼此相等 **且** 等于 CHANGELOG 最新条目"。引擎头注释例外：`guard.mjs` 已封存、版本号独立，断言只锁"封存标注存在"。`PIPELINE_VERSION` **不在断言里**——它是热重载的磁盘/内存比对标记（在 `src/dsh/guard/runtime.mjs`），不是发布版本 |
+| `ENGINE_VERSION` | 3.5.3 | 部署版本核验基准。版本面 = 八处清单 + `ENGINE_VERSION` + CHANGELOG 最新段（八处：根 `package.json` / 根 `package-lock.json` / 根 `marketplace.json` / `.zcode-plugin/plugin.json` / `.claude-plugin/plugin.json` / `.claude-plugin/marketplace.json` / `packages/core/package.json` / `packages/extended/package.json`），由断言锁定"彼此相等 **且** 等于 CHANGELOG 最新条目"。引擎头注释例外：`guard.mjs` 已封存、版本号独立，断言只锁"封存标注存在"。`PIPELINE_VERSION` **不在断言里**——它是热重载的磁盘/内存比对标记（在 `src/dsh/seams/runtime.mjs`），不是发布版本 |
 
 ### 环境变量（34 个）
 
@@ -257,6 +257,54 @@
 
 ## 工作原理
 
+**一份母版，两个宿主壳。** 三层分工：判定逻辑在 `src/core/`（不认宿主），宿主协议翻译在
+`src/adapters/<host>/`（认宿主），事件编排在各自的壳里。
+
+| 层 | 落点 | 认宿主吗 |
+|---|---|---|
+| 母版 | `src/core/`（27 个文件） | 不认——纯函数与纯数据 |
+| DSH 适配 | `src/adapters/dsh/` | 认——把 DSH 的工具 schema 翻成母版语义 |
+| ZCode 壳 | `hooks/guard.mjs`（1179 行，`hooks.json` 六事件） | **封存**：编排停止演进、版本独立；仍在服役。适配未拆出，与编排同在一文件 |
+| DSH 壳 | `src/dsh/`（`pipeline.mjs` + `guard/` 11 段 + `seams/` 5 段） | 活跃 |
+
+**两个壳是平行的，不是父子。** `src/dsh/` 2026-10-07 就作为 DSH 插件独立建立
+（`feat(3.0.5): 峰谷成本收编阶段一`，当时只有一个 197 行的成本提示骨架），比母版抽取还早一天。
+2026-10-08 一天内三次拆分（`constants`/`redlines` → `audit`/`risk`/`state` → `env`/`backup`/`approval`/`session`）
+做的是**把两个壳共有的判定同时上收到中立层**。所以「ZCode 的重构成果搬进了 `dsh/`」是错的：
+上收的是 `src/core/`，两边同时受益；`src/dsh/` 的编排从来只服务 DSH 宿主。
+
+**曾经真的越界过一次，已经修掉——别把它当先例。** 10-08 拆分时把 `readStdinJson` / `sessionId` /
+`projectDir` 放进了 DSH 适配层的协议模块，而 `hooks/guard.mjs` 反过来从那里取，
+形成唯一一条 `zcode → adapter` 的反向依赖。10-18 架构审查发现后把三者移回 `hooks/protocol.mjs`，
+与使用者同层（`69dea4c`：「去掉 ZCode 壳对 DSH 适配层的依赖」）。这三个函数是通用的 stdin / 会话 /
+目录读取，本就不属于 DSH 适配层——**宿主壳的适配跑进别人家的适配层是分层错误，不是重构方向**。
+
+两侧协议根本不同，这也是两条壳不能合并的原因：
+
+| | ZCode / Claude Code 壳 | DSH 壳 |
+|---|---|---|
+| 触发 | `node hooks/guard.mjs <mode>`，`hooks.json` 六事件 | Cordis 插件 `apply(ctx)`，`ctx.on(...)` |
+| 入参 | stdin JSON | SDK 事件对象 |
+| 阻断 | exit code 2 / stdout JSON | 返回值 / 抛错 |
+
+**「封存」封的是 ZCode 壳的编排，不是引擎，也不代表没被重构过。** 引擎一直在被重构，
+方向就是「把共享判定搬出壳」。`guard.mjs` 现为 1179 行，涨回来的部分是宿主适配与编排，
+不是判定逻辑（最近一次改它：2026-11-15 十处调用点改传载荷 `cwd`，否则别人的机器上卷宗静默不生成）。
+
+改母版层必须两边都不崩——这也是 `smells` 把 `hooks/guard.mjs` 单列的原因（见 `ARCH-MAP` 的 `smells` 小节）。
+
+**但「两边都不崩」不等于「两边一样」。** 母版新增能力时只接一侧，就会产生静默分叉。
+最新一例：3.5.4 把画像里的 `stalledFuse.threshold` / `budgetGate.ceiling` 接进运行时，
+解析入口 `governanceLimitsOf()` 只在 `src/dsh/postProgress.mjs` 被调用；`hooks/guard.mjs`
+不 import `profileLoader`，于是 `pro` 画像声明的停滞阈值 6 **只在 DSH 生效**，ZCode 侧
+恒为常量 5。两个壳都不崩、测试全绿，但同一个配置项在两个壳上给出不同答案。
+
+这类分叉比崩溃更难发现：崩溃有堆栈，分叉只有一句「为什么我的画像不生效」。判据是
+「封存壳是否 import 了这个母版模块」——可机械检查；纪律是给母版加能力时**要么两侧都接，
+要么在变更记录里明写「本项对某壳不生效」**（3.5.4 写了后半个，没写前半个的后果）。
+
+ZCode / Claude Code 壳（`hooks.json` 六事件）：
+
 ```
 SessionStart       → 环境检测一次 + 卷宗载入（重建取证缓存与 TTL 表）+ 注入执法模型
 UserPromptSubmit   → 批示识别（关键词预算 / 信用延期 / 特赦 / 追加额度 / y-n）+ 重置任务态（保留侦查缓存）+ shell 变化重检 + 任务链起新链
@@ -268,7 +316,7 @@ Stop               → 回合边界 + 证据锚点检查 + 授权识别核验 + 
 
 拦截协议：PreToolUse 以**退出码 2** 拒绝工具调用（原因走 stderr，原文透传给模型）；Stop / PostToolUse 返回 `{"decision":"block","reason":...}` 打回重写。所有打回路径都有一次性保护（`stopBlocked` + 宿主的 `stop_hook_active`），不会因强制续跑变成死循环。
 
-DSH 原生插件（`src/dsh/pipeline.mjs` 编排，各层实现在 `src/dsh/guard/`）在**同一条 PreToolUse 缝**上按序叠加（各段独立 fail-open，异常一律放行或原样透传）：
+DSH 壳（`src/dsh/pipeline.mjs` 编排，各层实现在 `src/dsh/guard/`）在**同一条 PreToolUse 缝**上按序叠加（各段独立 fail-open，异常一律放行或原样透传）：
 
 ```
 申辩入口(fg_appeal) → 第3层状态/取证校验 → 绝对红线(+上下文豁免/申辩凭据) → 第1.3层动笔闸
@@ -312,7 +360,7 @@ DSH 原生插件（`src/dsh/pipeline.mjs` 编排，各层实现在 `src/dsh/guar
 | 盲写拦截 | 40 | ×1 | 40 |
 | **加权合计** | | | **3152 字 ≈ 2101 tokens**（1 token ≈ 1.5 中文字符，区间 1576–2627） |
 
-注意 **545 这个脏数已不成立**（2026-11-26 复核）：其中约 89 字是 42条 版本核验对「已封存」副本的假警报，现已由 `guard.mjs` 的 `head.includes('已封存')` 跳过修掉（实测 start 输出中已无该条），ZCode 注册表核验也已改为 `FG_ZCODE_DEPLOY_CHECK=1` 显式开启。现读数 **300 = 222（规则正文）+ 78（JSON 信封 `{"hookSpecificOutput":…}`）**；工作区存在 `HANDOFF.md` 时再加 46（实测 346）。上表按 `npm run bench` 实测原值记录。
+注意 **545 这个脏数已不成立**（2026-11-26 复核）：其中约 89 字是 42条 版本核验对「已封存」副本的假警报，现已由 `guard.mjs` 的 `head.includes('已封存')` 跳过修掉（实测 start 输出中已无该条），ZCode 注册表核验也已改为 `FG_ZCODE_DEPLOY_CHECK=1` 显式开启。现读数 300 = 222（规则正文）+ 78（JSON 信封 `{"hookSpecificOutput":…}`）；工作区存在 `HANDOFF.md` 时再加 46（实测 346）。上表按 `npm run bench` 实测原值记录。
 
 复测：`npm run bench`。v2.2.0 曾对报文做电报体压缩（当时相对更早版本 -31.6%，对比基线已失效，只作历史记录）；2.4.0 起审批单与委派报文变长，故当前总量高于那次优化后的数值。报文只保留"标签 + 动作指令"，规则细节由技能与法典承载。
 
@@ -326,7 +374,7 @@ DSH 原生插件（`src/dsh/pipeline.mjs` 编排，各层实现在 `src/dsh/guar
 | `focus-rules` 正文（法典镜像） | 加载一次 | 12,645 | ≈ 8,430 |
 | 对照：整读 `docs/RULES.md` 全本 | 读一次 | 30,892 | ≈ 20,595 |
 
-**为什么拆成三份**：拆前是一个技能背两件事——§0-6 聚焦方法 948 字符，§7-17 法典 12,453 字符。只想要「别跑偏」时，93% 的加载成本付在了法典上。拆开后聚焦场景每次省 ≈ **7,735 tokens**（8,430 → 695），代价是常驻多一份 description（78 tok/会话，8 会话 624 tok）。约 **12:1** 的账，只要它在一个会话里被加载过一次就回本。
+**为什么拆成三份**：拆前是一个技能背两件事——第 0-6 节聚焦方法 948 字符，第 7-17 节法典 12,453 字符。只想要「别跑偏」时，93% 的加载成本付在了法典上。拆开后聚焦场景每次省 ≈ **7,735 tokens**（8,430 → 695），代价是常驻多一份 description（78 tok/会话，8 会话 624 tok）。约 **12:1** 的账，只要它在一个会话里被加载过一次就回本。
 
 镜像 12,645 字符 = 全本 30,892 的 **41%**，所以「加载镜像而不是整读全本」每次省 ≈ **12,165 tokens**——第一次挡住一次整读就回本。以 8 个真实会话合计 74,143,948 tokens 为分母：常驻 253 tok/会话 × 8 = 2,024 tok ≈ **0.003%**；一次法典加载 ≈ **0.091%**，是前缀抖动成本（0.43%）的 **21%**。
 
@@ -380,7 +428,7 @@ fg case --drop 2               # 删除第 2 条；先整份备份到 archive/ca
 - **fuse 白名单是限次免检**（2026-10-30）：`focus-guard-fuse` 随熔断开关每回合合法翻转，只由它引起的抖动不写审计。但同一会话内累计超过 3 次判为 `churn` 照常报——正常熔断是"拨一下"，连拨第四次说明它在抖（state 读错/写错），白名单不能把真故障吞掉。
 - **黄金指纹**（CI 可复现）：固定 `SESSION_RULES` + 固定卷宗记录 + `FUSE_NOTICE` → 断言 FG 段指纹 / 总字节 / 分段字节。注入内容漂移会直接红，不必等本机探针；改内容须显式更新黄金值（评审门槛）。
 - **压力值**（`npm run prefix:drift --ab`，30 回合 + 并发会话每 3 回合改写快照）：改前 11 版本 / 19 次断点 / 36.7%；改后 1 版本 / 0 断点 / 100%。**这是最坏情况的构造，不是现状**——真实落盘里每会话只变 1 次。
-- **成本量级**（`npm run prefix:drift --cost`，8 个真实会话，2026-11-20 重测）：合计额外 **315,872 tok / 74,143,948 tok = 0.43%**，费用 **$0.224479 → $0.221484（省 1.33%）**。但**分布极不均**：5/8 会话有追加、3/8 一次都没抖；单会话省幅 **0.22% ~ 11.83%，跨度 50 倍**。原因在分母——300 步的 `feda270d` 一个会话占总量 89.6%，却只省 0.47%；20~32 步的会话省 7.6%~11.8%。**所以「省几个百分点」必须带分母，否则同一件事能说出 0.2% 和 11.8% 两个数。**
+- **成本量级**（`npm run prefix:drift --cost`，8 个真实会话，2026-11-20 重测）：合计额外 **315,872 tok / 74,143,948 tok = 0.43%**，费用 **$0.224479 → $0.221484（省 1.33%）**。但**分布极不均**：5/8 会话有追加、3/8 一次都没抖；单会话省幅 **0.22% ~ 11.83%，跨度 50 倍**。原因在分母——300 步的 `feda270d` 一个会话占总量 89.6%，却只省 0.47%；20~32 步的会话省 7.6%~11.8%。所以「省几个百分点」必须带分母，否则同一件事能说出 0.2% 和 11.8% 两个数。
 - **费用比 ≠ token 比**：FG 抖 480 字 → 宿主追加 **10,280 字**完整系统提示（21 倍放大），此后每步都背着。token 比与费用比差 3.3 倍，原因只有一个：追加的那份是**未命中**（$0.15/M），比命中（$0.003/M）贵 50 倍。
 - **面板对账（2026-11-20 首次生效）**：`panel-runs.json` 有 3 条 10-22 的记录，修完 `--cost` 的选样后能匹配到 2 条（`002c143b`、`a38d308d`）。实测 **550,918 tok / 缓存读 478,336（命中 86.8%）**，`实测/est4` = **1.13x / 1.14x**——「字符/4」在中文场景下**低估约 13%**，所以上面 0.43% 的 est4 值真实量级约 0.49%（校准样本只有 n=2，别外推）。面板数字仍只能人工从宿主抄（`collect-panel.mjs --init` 生成模板）。命中率分母统一用**输入**（`cacheRead/(cacheRead+uncached)`），不含 output——与 `collect-panel.mjs` 同口径。
 - **取证**：`npm run prefix:drift --strict`——工具表与首条 user 段多版本即 exit 1；系统段默认只报（熔断告知与换会话交接会合法地变一次），要看严加 `--fail-on-system`。它是探针不是闸门：输入是本机会话落盘，CI 上无从复现。
@@ -409,6 +457,21 @@ npm run focusguard -- list                           # 已批准未消费的请�
 npm run test:bridges                                 # 扩展包桥测试（单独跑）
 ```
 
+### 测试夹具的公共集（2026-11-30）
+
+`packages/core/tests/lib/` 只有两个文件，分工不同：
+
+| 文件 | 管什么 | 为什么必须共用 |
+|---|---|---|
+| `lib/tmp.mjs` | 造临时目录/文件，命名统一 `fg-t-`、进程退出自删 | 158 个 `mkdtempSync` 各起各的名字，清理只能靠猜；实测跑 3 个文件就留 8 个目录 |
+| `lib/harness.mjs` | `sandbox(tag)` 一次设好 TEMP/TMP/`FG_STATE_DIR`/`FG_AUDIT_FILE`；`noop` / `pass` | 113 个测试文件里 54 个手写审计重定向、61 个手写临时目录，漏一个 env 就写脏真实 `.focus-guard/AUDIT.log` |
+
+`sandbox()` **只改 env、不 import src**，必须在任何 `import` 之前调用（顺序是 `sandbox()` → 动态 `import`）。
+顺序错了重定向就失效，而失效的样子是「测试全绿、真实审计被写脏」，只有 `audit-isolation` 会红。
+
+公共集治不了全部重复：`smells` 量出的 104 条测试重复块里，`acceptance.test.mjs` 一个文件占 28 条。
+那是**文件内**每个用例重写同一段 arrange，抽到公共 lib 不动它——要在文件内抽 `describe` 级 helper 或改表驱动。
+
 ### 双包架构：范本 + 衍生
 
 本仓是 npm monorepo，**一个项目、两个包**：
@@ -426,6 +489,19 @@ npm run test:bridges                                 # 扩展包桥测试（单�
   - **pre-push**：跑 `npm run check`（上面那套 + 测试 + 对抗评测 + `gate:slow`），不过即阻止推送，结果留痕 AUDIT.log（`ci-pre-push` 事件）。挡的是「行为变了」，代价高，所以放推送。
   - **真装不进 fast 闸**（2026-11-26）：`install:gate` 会 `npm pack` 并在 `~/.dsh/profiles` 里建一个真实 profile 再拆掉，且依赖 dsh / pnpm / 网络。本机热缓存实测 1.1s——**不是因为它慢才拆**，是因为提交闸在不同机器上做的事不同（无 dsh 直接跳过）、会写 $HOME、冷环境成本不受控。拆成 `gate:slow`，静态的 `install:check` 留在 fast 闸里挡根因（install 系脚本 / engines.dsh / bundles 字段）。
   - 清单只有一份：`check:inner` = 测试类 + `gate:fast` + `gate:slow`，两个入口共用同一串静态闸，不各抄一份（抄两份必然分叉）。
+  - **报点必须是真的（2026-11-30）**：闸门红时给 `文件:行号`；行号找不到就只给文件名，**不补 `:1`**。
+    此前 `modules-*` 五处 finding 一律写死 `line: 1`，一条命令跳到清单开头，还得自己在 350 行里找那个 id——
+    "看起来有定位"比"没有定位"更费时，久了人就学会不看报点，闸门只剩一个 exit code。
+    定位统一走 `packages/core/tools/lib/where.mjs`；`--where` 追加出错那一行原文（同 traceback）；
+    `--brief` 超限时**就地列出 offenders**，CI 上红的那一眼就能看到该改哪一行，不必回本地重跑。
+  - **数字必须是实际量（2026-11-30）**：红的那行报「超限 N 条 / 上限 M」，N 是实际超出数。
+    旧写法把额度本身填进去，`BUDGET=0` 时输出「超上限 0」——读起来是「超了 0 条」，与前面的 ❌ 自相矛盾。
+    报点的数一旦对不上，人连红绿都不信了。**开关也只留一套解析**（`lib/cli.mjs`）：
+    `--where` 曾在四个闸门各写一遍，任一处漏改就静默失效，而失效的样子是「照旧报点、只是没有原文」。
+  - **台账一致性进闸（2026-11-30）**：`gate:fast` 增加 `modules:check-doc`。此前 `--check-doc` 只有人手动跑，
+    `docs/MODULES.md` 落后了没有任何闸门会红；`docs:lint` 的 `status-table-stale` 倒是早就在闸里，
+    于是同一件事（改了清单没重生成）在两处一半被管、一半不管。`MODULES.md` 与 `STATUS.md` 是**链式**的：
+    前者一重生成，后者的日期列立刻落后——两个都得在闸里，只补一个等于把红灯推到下一次。
   - 生成物为什么自动刷：那两个文件含「距今天数 / 其后全仓提交」这类会随「现在」变的量，靠人记得跑必然落后；而落后的台账比没有台账更坏——它看着像真话。同一原因，`docs:lint` 对它们只比**结构指纹**（不逐字比），否则等于每天必须重生成、一天不生成就红。
   - 启用一次：`git config core.hooksPath .githooks`；强行绕过（`--no-verify`）按法规须先批示——钩子留痕只在正常触发时写入，绕过即失察；
 - **覆盖范围**（用例数随版本增长，以 `npm run check` 实际输出为准）：动态预算与三池分池、进度检测与信用延期、触发①②③④⑤（含审计豁免）、梯度处罚与熔断只读放行、卷宗体系（环境检测 / 环境声明落卷 / 免重读含会话内限定 / SHA 防伪 / TTL 三级覆盖 / 台账落卷 / caseCache 裁剪）、跨平台命令拦截、盲写与抽查A、上下文污染与污染核实闸（含复合命令不误报）、授权识别（伪造引文 → L3 / 合规声明 → 特赦 / 待确认 → 暂停）、高危命令闸（特征库 / 审批单 / y-n 一次性 / 预授权隔离 / 脚本包装端到端 / 熔断期拒绝 / 超长命令）、子代理委派与委托池、极限场景（80KB 命令行、2MB 响应、损坏状态、奇异会话 ID、中文路径）、DSH 桥接自适应，以及工程自检（七处清单版本一致性 / 版本追赶 / 五处说明互不重复 / 文档-实现口径对齐 / RULES 注入逐字镜像 / hooks.json ↔ 引擎映射 / 部署漂移核验 / 61条陈旧清理）；
@@ -435,11 +511,11 @@ npm run test:bridges                                 # 扩展包桥测试（单�
 
 - **回合边界双保险**：实测 `UserPromptSubmit` 不保证触发，回合计数由可靠的 `Stop` 事件兜底清零，`reset` 仅作尽力而为的提前重置；
 - **钩子读取的是安装副本**：改源码不会自动生效，需同步安装缓存或经市场更新——"源码已升级但引擎没变"是这套系统最常见的部署事故，[INSTALL.md](../INSTALL.md) FAQ 4 有排查步骤；
-- **平台受限暂缓条款**：第 21 条 Token 成本核算、第 37 条思考链监管（钩子层不可见 token 用量与思考时长）、第 64 条(二)(三)(四)限流（无对应信号）；第 48 条子代理继承以留痕方式实现。**完整"未机械化条款清单"见 [packages/core/docs/RULES.md](../packages/core/docs/RULES.md) 附注**——凡清单所列，AI 不得声称已由引擎自动执行；
+- **平台受限暂缓条款**：第 21 条 Token 成本核算、第 37 条思考链监管（钩子层不可见 token 用量与思考时长）、第 64 条(二)(三)(四)限流（无对应信号）；第 48 条子代理继承以留痕方式实现。完整"未机械化条款清单"见 [packages/core/docs/RULES.md](../packages/core/docs/RULES.md) 附注——凡清单所列，AI 不得声称已由引擎自动执行；
 - **>200KB 文件没有内容级防伪**：见上文卷宗体系边界说明；
 - **引号内的危险字样：按上下文分级**（3.0.6）——`echo "git push"`、`grep -rn "delete from users"` 这类**被引用的数据**经三条判据（引号内 / 数据标记 / 只读命令）降级到语义预判，不再直接拒；**执行外壳内的一律不豁免**（`bash -c "…"`、`node -e "…"`、`eval "…"`），因为那是真执行。仍未覆盖的形态：无引号又无数据标记的裸引用、`rm${IFS}-rf` 类拼接。判据名与命中片段写入 `AUDIT.log` 可复核；
 - **特征库不可能堵完**：`rm${IFS}-rf`、base64 管道、shell 别名等在射程之外，护栏治的是"顺手失控"，不是定向对抗；
 - **免重读的边界**：指纹一致但会话上下文已被压缩时，用 `offset` 增量读或请批示；【二】依赖声明与【三】TTL 列人工标注可按需放宽/收紧；
-- **行业对照（2026-10 系统提示词研究，详见 `docs/vault-notes/`）**：各大厂商把 Agent 持久性推到极致（"persist until complete"）且提示词层无一设预算机制。FocusGuard 的定位由此清晰：坚持性交给模型自判（厂商已做好），**成本台账与破坏性关卡由宿主侧硬约束承担**——熔断随模型进化从常开保险丝退为断路器，但断路器不拆；
+- 行业对照（2026-10 系统提示词研究，详见 `docs/vault-notes/`）：各大厂商把 Agent 持久性推到极致（"persist until complete"）且提示词层无一设预算机制。FocusGuard 的定位由此清晰：坚持性交给模型自判（厂商已做好），**成本台账与破坏性关卡由宿主侧硬约束承担**——熔断随模型进化从常开保险丝退为断路器，但断路器不拆；
 - **违禁词扫描已废弃**（v3.0 起"不查词"）：空气层允许口语与主观语气，执法只看行为。
 
