@@ -12,7 +12,9 @@
 //     并在 trace 里记 { decision:"skip", reason:"profile:xxx off" }；
 //   · L1 按领导批复拆成两个子判据：1-fuse（stalledFuse，管 fused/probation）、
 //     1-budget（budgetGate，管 taskBudget）；两者同用层号 "1"，全关才整层 skip；
-//   · reasoningWatch / emotionFilter 系已登记未实现，只在 trace 追加 skip（附原因），不参与执行；
+//   · reasoningWatch 已登记未实现，只在 trace 追加 skip（附原因），不参与执行；
+//     emotionFilter 2026-11-29 下架封存（治理层写不出判据、人格层未立项），不再进 skip ——
+//     下架声明与恢复条件见 profileLoader 的 RETIRED_SWITCHES；
 //   · **不传 profile 时行为与 3.0.4 完全一致**（全部层启用、不追加任何 skip 条目）。
 
 import { isMutating } from "./risk.mjs";

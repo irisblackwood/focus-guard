@@ -15,16 +15,18 @@ export default {
   evasionRisk: 'high', // TODO(实测)：未校准，'high' = 与 3.0.8 行为一致（全部高危类别需审批）
 
   // —— 治理层开关（每个维度独立）——
-  stalledFuse: { enabled: true, threshold: 3 }, // TODO(实测)：停滞熔断阈值
-  budgetGate: { enabled: true, ceiling: 200 }, // TODO(实测)：预算上限
-  reasoningWatch: { enabled: true, maxSeconds: 90 }, // TODO：引擎未实现，仅登记
+  // 2026-11-29 数值来自行为实测（5 个最大 DSH 会话：7,121 步 / 约 7,000 次工具调用）：
+  //   同工具同目标连 ≥3 次占 2.1%，≥5 次占 0.3% → 阈值 5 只碰真打转；
+  //   单回合不同调用 p95 30 / max 61 → 上限 100 留 1.6 倍余量。
+  stalledFuse: { enabled: true, threshold: 5 }, // 实测 2026-11-29
+  budgetGate: { enabled: true, ceiling: 100 }, // 实测 2026-11-29
+  reasoningWatch: { enabled: true, maxSeconds: 90 }, // 引擎未实现，已排期 3.6.8；判据改「模型侧时长」（实测 max 58.7s），现值待批
   evidenceGate: { enabled: true }, // L4 未取证
-  emotionFilter: { enabled: true }, // TODO：引擎未实现，仅登记
   approvalGate: { enabled: true }, // L3 高危资格（scope 派生自 evasionRisk，显式 scope 优先）
   redlineGate: { enabled: true }, // L2 绝对红线
 
-  // —— API 兼容度（供适配层选路）——
-  apiCompat: 'openai-strict',
-  toolCallFormat: 'standard',
-  supportsParallelTools: true,
+  // —— 已下架封存（2026-11-29）：不读取、不报告、不执行 ——
+  // 原因：治理层写不出判据（情绪不是一次工具调用的属性），人格层未立项（VERSION-PLAN §4.5.2 档 3）。
+  // 字段保留只为画像维度齐全；恢复条件三条见 core/profileLoader.mjs 的 RETIRED_SWITCHES。
+  emotionFilter: { enabled: true },
 }

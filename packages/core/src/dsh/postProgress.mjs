@@ -30,13 +30,15 @@ import { statSync } from 'node:fs'
 import { statePath as guardStateFile, loadState, saveState, fingerprint, gitDirty, casePath, loadCaseRecords, saveCaseRecords } from '../core/state.mjs'
 import { auditChainInit } from '../core/audit.mjs'
 import { collectStrings, callHash, isInvestigation } from '../core/risk.mjs'
-import { zcodeToolName } from './toolName.mjs'
+import { zcodeToolName } from '../adapters/dsh/toolName.mjs'
 import { isDangerousCmd, SCRIPT_FILE_RE } from '../core/redlines.mjs'
 import { appendAudit, buildAuditRow } from './audit.mjs'
 import { normalizePath as normalize, projDirOf, sidOf } from './sessionScope.mjs'
 import { noteNativeRead } from './guard/evidence.mjs'
 import { gateSwitch } from './testRuntime.mjs'
 import { budgetVerdict, stallVerdict, invPoolOverLimit, judgeProgress, poolOf } from '../core/progressPolicy.mjs'
+import { loadProfile, governanceLimitsOf } from '../core/profileLoader.mjs'
+import { modelIdOf } from './guard/tooling.mjs'
 import {
   BLOCKS_RE,
   BUDGET_CAP,
@@ -160,6 +162,10 @@ function trackReadSet(ctx) {
  * 写审计、给提示。行为细节（刻意保留原语义）：
  * - 侦查池超限会**覆盖**同一次调用里已产生的续杯/熔断 reason——原实现如此，未改；
  * - 工具失败（`isFail`）时 `progress` 恒为 false，走停滞分支，因此失败也计入 `ineffCalls`。
+ *
+ * 2026-11-29（T9）：阈值不再取常量，取 `ctx.limits`——由 `loadProfile(modelIdOf(exec))`
+ * 经 `governanceLimitsOf` 解析，常量只是兜底。此前这两个字段在画像里写了两个月，
+ * 全仓零读取点，改画像不会改变任何行为，也不会有测试变红。
  */
 /** 进度判定：失败调用不算进度；签名（响应前 1500 字 + 入参哈希）变化即算。 */
 function detectProgress({ tool, ti, isFail, state, respText }) {
@@ -178,8 +184,32 @@ function detectProgress({ tool, ti, isFail, state, respText }) {
   return progress
 }
 
+/** 阈值来源的可读标注：审计里必须看得出这个数来自画像还是常量，否则下次仍然查不到。 */
+function limitWhy(slot, profile) {
+  if (slot.source === 'const') return '常量兜底'
+  const id = String((profile && profile.id) || 'default')
+  if (!slot.source.startsWith('profile:clamped')) return `画像 ${id}`
+  const raw = slot.source.slice(slot.source.indexOf('(') + 1, -1)
+  return `画像 ${id}（夹取自 ${raw}）`
+}
+
+/**
+ * 熔断跃迁点记账（2026-10-27 修掉的重复记账，现在两处熔断共用）。
+ *
+ * 病根：判据是「计数 ≥ 阈值」，一旦越线就永远成立——原来每次调用都再写一条 `stall-fuse`，
+ * 实测同一会话写了 61 条「有效调用达 200」而真实熔断只有 1 次；停滞侧更狠，一秒内写了 17 条。
+ * 只在「未熔断 → 熔断」的跃迁点留痕，重复期间静默。返回是否本次首次熔断。
+ */
+function fuseOnce(state, sid, evidence) {
+  const firstFuse = !state.fused
+  state.fused = true
+  state.violations = Math.max(state.violations || 0, 3)
+  if (firstFuse) audit(sid, 'stall-fuse', { level: 3, evidence })
+  return firstFuse
+}
+
 function judgeBudgetPools(ctx) {
-  const { sid, tool, ti, isFail, state, inv, respText, guardDeny } = ctx
+  const { sid, tool, ti, isFail, state, inv, respText, guardDeny, limits } = ctx
   // 2026-10-28（熔断太容易）：闸门拒绝不是"模型空转"——它是**判定生效**。
   // 原实现把 deny 当失败 → 无 progress → stalledStreak+1，连改 3 个被拦文件就熔断。
   // 被拒调用对进度与停滞都记中性（不 += 也不清零），由 repeatGuard 的换法提示负责纠偏。
@@ -194,31 +224,38 @@ function judgeBudgetPools(ctx) {
     if (pool === 'investigate') state.invCalls = (state.invCalls || 0) + 1
     else if (pool === 'execute') state.effectiveCalls = (state.effectiveCalls || 0) + 1
     // 判定来自母版 `core/progressPolicy.mjs`（阶段 2）：本文件只做落状态 + 审计 + 提示。
-    const budget = budgetVerdict({
-      effectiveCalls: state.effectiveCalls || 0,
-      taskBudget: state.taskBudget || BUDGET_DEFAULT,
-      cap: BUDGET_CAP,
-      refill: REFILL,
-    })
-    if (budget.kind === 'fuse') {
-      // 2026-10-27 修（审计重复记账）：`effectiveCalls >= cap` 一旦成立就永远成立，
-      // 原来每次调用都再写一条 `stall-fuse`——实测同一会话写了 61 条"硬上限：有效调用达 200"，
-      // 而真实熔断只发生 1 次。日志虚高会让所有基于它的判断失真（测量工具本身没被测量）。
-      // 只在「从未熔断 → 熔断」的跃迁点记账；重复期间静默。
-      const firstFuse = !state.fused
-      state.fused = true
-      state.violations = Math.max(state.violations || 0, 3)
-      if (firstFuse) {
-        audit(sid, 'stall-fuse', { level: 3, evidence: `硬上限：有效调用达 ${BUDGET_CAP}` })
-        reason = `[触发④·L3]硬上限 ${BUDGET_CAP} 次，强制熔断。输出『${FUSE_PHRASE}』+三行降级方案，等批示。`
-      }
-    } else if (budget.kind === 'refill') {
-      state.taskBudget = budget.nextBudget
-      audit(sid, 'budget-extend', {
-        level: null,
-        evidence: `自动续杯 budget=${state.taskBudget} eff=${state.effectiveCalls} stall=0`,
+    // 上限取画像 `budgetGate.ceiling`（T11），常量 BUDGET_CAP 只在画像缺字段时兜底。
+    // 注意是包裹而非提前 return：后面的侦查池提醒与预算无关，不能被预算开关顺带关掉。
+    if (limits.budget.enabled) {
+      // 熔断线 = max(画像 ceiling, 显式额度 taskBudget)。两条线各管各的，不互相覆盖：
+      //   ceiling    管「**自动续杯**能长到多高」——系统自己发额度，上限由画像定；
+      //   taskBudget 管「显式额度」——【任务规模】声明与『追加额度』批示抬高它。
+      // 反过来取 min 会让画像架空显式授权：批了 200 次却在第 100 次熔断。
+      // 注意 taskBudget 的**来源无法在算法上分辨**：pre-step 的关键词档位与 stop 的【任务规模】
+      // 声明都会抬高它，后者出自模型自己的收尾文本（stopGuard.applyTaskScale），因此审计写
+      // 「声明额度」而不是「人类批示」——见 docs/PROFILE-TUNING.md T13 的遗留风险。
+      const declared = Math.max(0, state.taskBudget || BUDGET_DEFAULT)
+      const profileCap = limits.budget.value
+      const cap = Math.max(profileCap, declared)
+      const capWhy = declared > profileCap ? `声明额度 ${declared} 覆盖画像 ${profileCap}` : limitWhy(limits.budget, ctx.profile)
+      const budget = budgetVerdict({
+        effectiveCalls: state.effectiveCalls || 0,
+        taskBudget: declared,
+        cap,
+        refill: REFILL,
       })
-      reason = `[触发④]续杯：执行池 ${state.effectiveCalls} 次达阈值，预算+${REFILL}→${state.taskBudget}。任务继续，自查是否收敛。`
+      if (budget.kind === 'fuse') {
+        if (fuseOnce(state, sid, `硬上限：有效调用达 ${cap}（${capWhy}）`)) {
+          reason = `[触发④·L3]硬上限 ${cap} 次，强制熔断。输出『${FUSE_PHRASE}』+三行降级方案，等批示。`
+        }
+      } else if (budget.kind === 'refill') {
+        state.taskBudget = budget.nextBudget
+        audit(sid, 'budget-extend', {
+          level: null,
+          evidence: `自动续杯 budget=${state.taskBudget} eff=${state.effectiveCalls} stall=0（上限 ${cap}/${capWhy}）`,
+        })
+        reason = `[触发④]续杯：执行池 ${state.effectiveCalls} 次达阈值，预算+${REFILL}→${state.taskBudget}。任务继续，自查是否收敛。`
+      }
     }
     if (inv && !state.invWarned && invPoolOverLimit({ invCalls: state.invCalls || 0, invCap: state.invCap || INV_POOL_DEFAULT })) {
       state.invWarned = true
@@ -231,21 +268,14 @@ function judgeBudgetPools(ctx) {
   } else {
     state.stalledStreak = (state.stalledStreak || 0) + 1
     state.ineffCalls = (state.ineffCalls || 0) + 1
-    if (stallVerdict({ stalledStreak: state.stalledStreak || 0, threshold: STALL_FUSE }).fuse) {
-      // 2026-10-27 修（审计重复记账）：判据是 `stalledStreak >= 3`，而熔断后 stalledStreak 不清零
-      // → 越线之后每一次无效调用都再写一条 stall-fuse。实测 10-18 07:58:25~07:59:01 一秒内写了
-      // 17 条（连续 3/4/5/…/19 次），把 1 次熔断记成 17 次。只在跃迁点记账。
-      const firstFuse = !state.fused
-      state.fused = true
-      state.violations = Math.max(state.violations || 0, 3)
-      if (firstFuse) {
-        audit(sid, 'stall-fuse', {
-          level: 3,
-          evidence: `连续 ${state.stalledStreak} 次无效调用 eff=${state.effectiveCalls || 0}`,
-        })
+    // 阈值取画像 `stalledFuse.threshold`（T10）；`enabled:false` 的画像（gpt-astra）到此不再判熔断。
+    const stallThreshold = limits.stall.value
+    if (limits.stall.enabled && stallVerdict({ stalledStreak: state.stalledStreak || 0, threshold: stallThreshold }).fuse) {
+      const why = `连续 ${state.stalledStreak} 次无效调用 eff=${state.effectiveCalls || 0} 阈值=${stallThreshold}（${limitWhy(limits.stall, ctx.profile)}）`
+      if (fuseOnce(state, sid, why)) {
         reason = `[触发④·L3]真失控：连续 ${state.stalledStreak} 次无效调用。停止探索，输出『${FUSE_PHRASE}』+三行降级方案，或等批示。`
       }
-    } else if ((state.stalledStreak || 0) === STALL_FUSE - 1) {
+    } else if (limits.stall.enabled && (state.stalledStreak || 0) === stallThreshold - 1) {
       audit(sid, 'stall-warning', {
         level: null,
         evidence: `停滞 ${state.stalledStreak} 次 eff=${state.effectiveCalls || 0}`,
@@ -469,7 +499,12 @@ export function postProgressListener({ warn } = {}) {
       // 执行池被只读调用提前耗尽（2026-10-10 由批 5 的用例连带抓出本批缺陷）。
       const inv = isInvestigation(zcodeToolName(tool), ti)
 
-      const ctx = { exec, sid, tool, ti, isFail, guardDeny, state, respText, respProbe, inv }
+      // 画像 → 治理阈值（T9 接线）。取不到 modelId 时 loadProfile(null) 落 default：
+      // 那是最严兜底，也是本文件 2026-11-29 之前恒定的行为，故「拿不到模型」不会放松任何东西。
+      const profile = loadProfile(modelIdOf(exec))
+      const limits = governanceLimitsOf(profile, { stallThreshold: STALL_FUSE, budgetCeiling: BUDGET_CAP })
+
+      const ctx = { exec, sid, tool, ti, isFail, guardDeny, state, respText, respProbe, inv, profile, limits }
 
       settleForcedInvestigate(ctx)
       trackReadSet(ctx)

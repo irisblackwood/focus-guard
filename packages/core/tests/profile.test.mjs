@@ -18,6 +18,7 @@ import {
   LAYER_SWITCHES,
   layerEnabled,
   unimplementedSwitches,
+  RETIRED_SWITCHES,
   approvalScopeOf,
   evasionRiskOf,
   EVASION_RISKS,
@@ -62,6 +63,15 @@ describe("3.0.5 · 模型画像", () => {
     assert.equal(loadProfile("gpt-astra-v9").id, "gpt-astra", "前缀应命中");
   });
 
+  test("宿主契约：DSH 传短名 model，精确命中画像；界面显示名不是契约", () => {
+    // 取值出处：DSH 会话记录 `request/header.config.model`（2026-11-29 逐帧解出核对，
+    // 36 次全是 `deepseek-flash`）。界面写「DeepSeek V4.1 Flash」是给人看的，
+    // 若拿显示名当 modelId 去配别名，等于把展示层当协议层，画像会静默退回 default。
+    const p = loadProfile("deepseek-flash");
+    assert.equal(p.id, "deepseek-flash");
+    assert.match(p.profileSource, /^exact:/, "短名应精确命中，不该依赖别名或前缀兜底");
+  });
+
   test("验收 3：同请求在 flash(evidenceGate on) 与 astra(evidenceGate off) 下决策不同", async () => {
     const flash = await decide({ ...UNEVIDENCED, modelId: "deepseek-flash" });
     const astra = await decide({ ...UNEVIDENCED, modelId: "gpt-astra" });
@@ -100,19 +110,35 @@ describe("3.0.5 · 模型画像", () => {
     assert.equal(layerEnabled({}, "2"), true, "画像缺字段时应保守启用");
   });
 
-  test("未实现开关：只登记、进 skipped、不参与执行", async () => {
+  test("未实现开关：只剩 reasoningWatch（emotionFilter 已下架）", async () => {
     const flash = loadProfile("deepseek-flash");
     const sw = unimplementedSwitches(flash);
-    assert.equal(sw.length, 2);
-    assert.deepEqual(sw.map((s) => s.name).sort(), ["emotionFilter", "reasoningWatch"]);
-    assert.ok(sw.every((s) => s.reason === "no engine implementation, TODO"));
+    assert.deepEqual(sw.map((s) => s.name), ["reasoningWatch"], "emotionFilter 已下架，不得再登记为未实现");
+    assert.equal(sw[0].reason, "no engine implementation, TODO");
 
     const r = await decide({ tool: "Read", command: "", purpose: "查看", scope: "只读", modelId: "deepseek-flash" });
     const skipped = skippedFromTrace(r.trace);
-    for (const name of ["reasoningWatch", "emotionFilter"]) {
-      const hit = skipped.find((s) => s.layer === name);
-      assert.ok(hit, `${name} 应出现在 skipped`);
-      assert.equal(hit.reason, "no engine implementation, TODO");
+    const hit = skipped.find((s) => s.layer === "reasoningWatch");
+    assert.ok(hit, "reasoningWatch 应出现在 skipped");
+    assert.equal(hit.reason, "no engine implementation, TODO");
+    assert.ok(
+      !skipped.find((s) => s.layer === "emotionFilter"),
+      "已下架的字段不得再写 skip 行——每次审核都在报告一个不成立的维度",
+    );
+  });
+
+  test("下架字段：画像仍保留，且不得被悄悄重新登记", () => {
+    const ids = ["deepseek-flash", "deepseek-pro", "glm", "gpt-astra", "default"];
+    assert.ok(RETIRED_SWITCHES.emotionFilter, "下架名单必须登记 emotionFilter（否则字段变成无人认领的孤儿）");
+    assert.deepEqual(RETIRED_SWITCHES.emotionFilter.restore, ["判据", "归属", "读者"], "恢复条件三条缺一不可");
+    for (const id of ids) {
+      const p = loadProfile(id);
+      assert.ok(p.emotionFilter && typeof p.emotionFilter.enabled === "boolean", `${id} 应保留 emotionFilter（画像七维齐全）`);
+      assert.equal(
+        unimplementedSwitches(p).some((s) => s.name === "emotionFilter"),
+        false,
+        `${id}：emotionFilter 已下架，不得回到 unimplemented`,
+      );
     }
   });
 

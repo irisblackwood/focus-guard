@@ -15,16 +15,17 @@ export default {
 
   // —— 治理层开关（每个维度独立）——
   // 相对 flash：推理更强、可容忍更长停滞与更高预算，其余治理层不放松。
-  stalledFuse: { enabled: true, threshold: 4 }, // TODO(实测)：停滞熔断阈值
-  budgetGate: { enabled: true, ceiling: 300 }, // TODO(实测)：预算上限
-  reasoningWatch: { enabled: true, maxSeconds: 180 }, // TODO：引擎未实现，仅登记
+  // 2026-11-29：pro 在本机无真实流量（会话记录里 model 全为 deepseek-flash），以下为按 flash
+  // 实测基线外推的保守值，标注「待实测」；一旦出现 pro 流量，用同一套行为统计回填。
+  stalledFuse: { enabled: true, threshold: 6 }, // 待实测：flash 5 + 1
+  budgetGate: { enabled: true, ceiling: 150 }, // 待实测：flash 100 ×1.5
+  reasoningWatch: { enabled: true, maxSeconds: 180 }, // 引擎未实现，已排期 3.6.8；判据改「模型侧时长」，现值待批（无 pro 流量）
   evidenceGate: { enabled: true }, // L4 未取证
-  emotionFilter: { enabled: true }, // TODO：引擎未实现，仅登记
   approvalGate: { enabled: true }, // L3 高危资格（scope 派生自 evasionRisk，显式 scope 优先）
   redlineGate: { enabled: true }, // L2 绝对红线
 
-  // —— API 兼容度（供适配层选路）——
-  apiCompat: 'openai-strict',
-  toolCallFormat: 'standard',
-  supportsParallelTools: true,
+  // —— 已下架封存（2026-11-29）：不读取、不报告、不执行 ——
+  // 原因：治理层写不出判据（情绪不是一次工具调用的属性），人格层未立项（VERSION-PLAN §4.5.2 档 3）。
+  // 字段保留只为画像维度齐全；恢复条件三条见 core/profileLoader.mjs 的 RETIRED_SWITCHES。
+  emotionFilter: { enabled: true },
 }

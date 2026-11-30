@@ -11,9 +11,13 @@ export const RANDOM_AUDIT_EVERY = 5; // 抽查A：每 N 次写操作全量审计
 export const RANDOM_FUSE_MIN = 2; // 反规避抽查B：随机间隔下限（次写操作）
 export const RANDOM_FUSE_MAX = 5; // 反规避抽查B：随机间隔上限（次写操作）
 export const BUDGET_DEFAULT = 10; // 默认任务预算（关键词档位保持 50/15/10；放宽靠 REFILL 与回合清零）
-export const BUDGET_CAP = 200; // 硬上限：达到强制熔断（回合级计数，换回合归零）
-export const REFILL = 10; // 自动续杯步长（保持 10：放宽靠回合清零 + STALL_FUSE 5 + deny 豁免）
-export const STALL_FUSE = 5; // 连续无效调用 → L3 熔断（3 → 5，2026-10-28：被拦≠空转）
+// 2026-11-29（T9–T11）：下面两个不再直接生效，改为**兜底 + 结构上限**。
+//   生效值 = 画像 `stalledFuse.threshold` / `budgetGate.ceiling`（core/profileLoader.mjs 的
+//   governanceLimitsOf 解析，夹取区间 stall 2–10 / budget 20–BUDGET_CAP）。
+//   此前画像里写了两个月却零读取点，运行时恒用这里的常量——改画像不产生任何行为变化。
+export const BUDGET_CAP = 200; // 结构硬上限：任何画像的 ceiling 都不得超过它（防「画像写 10000 等于关闸」）
+export const REFILL = 10; // 自动续杯步长（保持 10：放宽靠回合清零 + 停滞阈值 + deny 豁免）
+export const STALL_FUSE = 5; // 兜底停滞阈值：画像缺字段时使用，也是夹取上限的一半参照
 export const MERCY_SHORT = 30; // 特赦短语仅认短指令(trim 后 ≤30 字符)，防协议文本误触
 export const ENGINE_VERSION = "3.5.4"; // 42条：部署版本核验基准（须与七处清单一致，见验收"版本一致性""版本追赶"两条用例）
 export const INV_POOL_DEFAULT = 15; // 20条：侦查池独立额度（批示可追加；放宽靠 REFILL 20）

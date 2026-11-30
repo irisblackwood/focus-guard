@@ -160,13 +160,24 @@ export function shellWriteTargets(cmd) {
 }
 
 /**
- * 从 exec 提取模型标识（最后一公里）。
- * 取值顺序与 postExecuteListener 的成本行模型同源（exec.agent.model / modelId / exec.model），
- * 另加 FG_MODEL_ID 作显式兜底。取不到时返回 null → 画像为 null → 闸按最严 mutating（安全默认）。
+ * 从 exec 提取模型标识（最后一公里，画像与成本行共用这一个出口）。
+ *
+ * 取值顺序：`agent.model` / `agent.modelId` → `exec.model` → **会话头 `header.config.model`** → `FG_MODEL_ID` → null。
+ *
+ * 为什么补第三条（2026-11-29）：真实载荷里模型挂在会话头上——解 DSH 会话帧可见
+ * `request/header` 事件的 `data.header.config = {provider, model, reasoningEffort, maxTokens}`，
+ * 而 `exec.agent.model` 未必存在。缺这条时画像恒落 `default`、成本行恒记 `unknown`，
+ * 表面上看不出错（default 与 flash 参数相同），实际是「按模型调参」这件事从未发生。
+ *
+ * 取不到时返回 null → `loadProfile(null)` 落 default（最严兜底），是安全默认而非缺陷。
  */
 export function modelIdOf(exec) {
+  const agent = exec && exec.agent
+  const header = agent && agent.session && agent.session.header
   return (
-    (exec && ((exec.agent && (exec.agent.model || exec.agent.modelId)) || exec.model)) ||
+    (agent && (agent.model || agent.modelId)) ||
+    (exec && exec.model) ||
+    (header && ((header.config && header.config.model) || header.model)) ||
     process.env.FG_MODEL_ID ||
     null
   )
