@@ -24,7 +24,14 @@ const num = (v) => (v === null || v === undefined ? '—' : `${v}`)
  * 模块清单变了而台账没重生成，才算落后；数字由 pre-commit 自动刷新。
  */
 export function modulesKey({ rows }) {
-  return rows.map((r) => `${r.id}|${r.name}|${r.note}`).join('\n')
+  // **必须排序**：`rows` 是按 level + median 排出来的活数据，干净检出里这两项全都相同
+  // （全「活跃」、中位 0），顺序就退化成另一份答案。2026-11-30 发布闸连红三次，
+  // 第三次就是这里：本地快照与 CI 检出算出两个模块顺序，指纹自然不等。
+  // 排序让指纹只反映「清单是什么」，不反映「今天哪块最闲」。
+  return rows
+    .map((r) => `${r.id}|${r.name}|${r.note}`)
+    .sort()
+    .join('\n')
 }
 
 export function renderModules({ head, version, age, total, rows }, coverage) {
