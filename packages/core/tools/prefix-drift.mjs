@@ -128,7 +128,7 @@ async function runAB() {
   const savedAudit = process.env.FG_AUDIT_FILE
   process.env.FG_WORKSPACE_FILE = join(TMP, 'workspace.json')
   process.env.FG_AUDIT_FILE = join(TMP, 'AUDIT.log')
-  const url = new URL('../src/dsh/workspace.mjs', import.meta.url).href
+  const url = new URL('../src/memory/index.mjs', import.meta.url).href
   const ws = await import(url)
   const WORK = join(TMP, 'work')
   const SID_A = 'sess-A'

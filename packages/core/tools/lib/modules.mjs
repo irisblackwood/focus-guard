@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { MODULES, META_FILES } from './modules-list.mjs'
 import { MODULES_DOC, renderModules } from './modules-doc.mjs'
+import { lineOf, linesOf } from './where.mjs'
 
 // 渲染器住在 modules-doc.mjs，清单住在 modules-list.mjs，这里只管「怎么算」。
 export { MODULES, META_FILES, MODULES_DOC, renderModules }
@@ -51,6 +52,50 @@ export { MODULES, META_FILES, MODULES_DOC, renderModules }
 
 /** 等级由高到低。排序用它，`无法定位` 排最前——路径在 git 里找不到任何提交，本身就要看。 */
 export const LEVEL_RANK = { 无法定位: 4, 久未动: 3, 临期: 2, 偏冷: 1, 活跃: 0 }
+
+/**
+ * 病灶位置：`modules-*` 的每一类错都出在这份清单里，所以报点必须指到清单的某一行。
+ *
+ * 此前这里写的是 `line: 1`——那不是"位置"，是"文件第一行"。一条命令跳到文件开头，
+ * 然后你还得自己在 350 行里找那个 id，等于没有定位。
+ * 现按病灶类型分别取真行号：id 重复取**第二次**出现的 `id:`，路径重叠取**后登记**的那条字面量。
+ */
+export const LIST_FILE = 'packages/core/tools/lib/modules-list.mjs'
+
+/** 一次运行里清单会被四道判据各读一遍，缓存按 repo 分桶（测试会指到夹具目录）。 */
+const listCache = new Map()
+function listSource(repo) {
+  if (!listCache.has(repo)) {
+    let text = ''
+    try {
+      text = readFileSync(join(repo, LIST_FILE), 'utf8')
+    } catch {
+      text = ''
+    }
+    listCache.set(repo, text)
+  }
+  return listCache.get(repo)
+}
+
+/** `id: 'xxx'` 的行号；`nth` 取第几次出现（重复 id 要报后来那条）。 */
+function idLine(repo, id, nth = 0) {
+  const hits = linesOf(listSource(repo), new RegExp(`id:\\s*['"]${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"]`))
+  return hits.length ? hits[Math.min(nth, hits.length - 1)] : 0
+}
+
+/** 路径字面量的行号；`nth` 取第几次出现（重叠要报后登记的那张）。 */
+function pathLine(repo, p, nth = 0) {
+  for (const q of [`'${p}'`, `"${p}"`]) {
+    const hits = linesOf(listSource(repo), q)
+    if (hits.length) return hits[Math.min(nth, hits.length - 1)]
+  }
+  return 0
+}
+
+/** 数组声明行：有文件谁都不认领时，病灶就是"这里少了一条"，指回清单开头是对的。 */
+function modulesHeadLine(repo) {
+  return lineOf(listSource(repo), /export const MODULES\s*=\s*\[/)
+}
 
 /**
  * 阈值：**中位文件「其后全仓提交」的次数**。
@@ -230,7 +275,7 @@ export function checkModulePaths(repo, modules = MODULES) {
     for (const p of m.paths) {
       if (EXCLUDE.test(p)) continue // 排除项不是路径，别拿它去 existsSync
       if (!existsSync(join(repo, p))) {
-        findings.push({ rule: 'modules-path-missing', file: 'packages/core/tools/lib/modules-list.mjs', line: 1, detail: `${m.id} 的路径不存在：${p}` })
+        findings.push({ rule: 'modules-path-missing', file: LIST_FILE, line: pathLine(repo, p), detail: `${m.id} 的路径不存在：${p}` })
       }
     }
   }
@@ -238,12 +283,12 @@ export function checkModulePaths(repo, modules = MODULES) {
 }
 
 /** 判据②：模块 `id` 不许重复——重复会让 `--json` 的消费方拿到两条同 id 的记录。 */
-export function checkModuleIds(modules = MODULES) {
+export function checkModuleIds(repo, modules = MODULES) {
   const seen = new Map()
   const findings = []
   for (const m of modules) {
     if (seen.has(m.id)) {
-      findings.push({ rule: 'modules-id-duplicate', file: 'packages/core/tools/lib/modules-list.mjs', line: 1, detail: `id \`${m.id}\` 重复（${seen.get(m.id)} 与 ${m.name}）` })
+      findings.push({ rule: 'modules-id-duplicate', file: LIST_FILE, line: idLine(repo, m.id, 1), detail: `id \`${m.id}\` 重复（${seen.get(m.id)} 与 ${m.name}）` })
     } else {
       seen.set(m.id, m.name)
     }
@@ -265,7 +310,7 @@ export function checkModuleOverlap(repo, modules = MODULES) {
     for (const f of tracked) {
       if (!matches(m.paths, f)) continue
       if (owner.has(f) && owner.get(f) !== m.id) {
-        findings.push({ rule: 'modules-path-overlap', file: 'packages/core/tools/lib/modules-list.mjs', line: 1, detail: `${f} 同时属于 ${owner.get(f)} 与 ${m.id}` })
+        findings.push({ rule: 'modules-path-overlap', file: LIST_FILE, line: pathLine(repo, f, 1), detail: `${f} 同时属于 ${owner.get(f)} 与 ${m.id}` })
       } else {
         owner.set(f, m.id)
       }
@@ -281,8 +326,8 @@ export function checkModuleCoverage(repo, modules = MODULES) {
   return [
     {
       rule: 'modules-unowned-path',
-      file: 'packages/core/tools/lib/modules-list.mjs',
-      line: 1,
+      file: LIST_FILE,
+      line: modulesHeadLine(repo),
       detail: `${unowned} 个文件不属于任何模块：${sample.join('、')}${unowned > sample.length ? ' 等' : ''}`,
     },
   ]
@@ -301,12 +346,13 @@ export function checkModulesDoc(repo) {
   try {
     got = readFileSync(join(repo, MODULES_DOC), 'utf8')
   } catch {
-    return [{ rule: 'modules-doc-stale', file: MODULES_DOC, line: 1, detail: '台账不存在，跑 `npm run modules:sync` 生成' }]
+    // 文件都不存在，没有行号可给——`line: 0` 会被渲染成只有文件名，不会退化成"第 1 行"。
+    return [{ rule: 'modules-doc-stale', file: MODULES_DOC, line: 0, detail: '台账不存在，跑 `npm run modules:sync` 生成' }]
   }
   // 只比结构指纹，不比逐字：表里全是会随「现在」变的量，逐字比对会让开发中途的 check 无故变红。
   const keyOf = (t) => (t.match(/<!-- modules-key[^\n]*\n([\s\S]*?)\n-->/) || [, ''])[1]
   if (keyOf(got) !== keyOf(want)) {
-    return [{ rule: 'modules-doc-stale', file: MODULES_DOC, line: 1, detail: '台账与模块清单不一致（清单改了没重生成），跑 `npm run modules:sync`' }]
+    return [{ rule: 'modules-doc-stale', file: MODULES_DOC, line: lineOf(got, '<!-- modules-key'), detail: '台账与模块清单不一致（清单改了没重生成），跑 `npm run modules:sync`' }]
   }
   return []
 }

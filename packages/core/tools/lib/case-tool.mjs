@@ -24,7 +24,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, join } from 'node:path'
 // 解析函数只在 workspace.mjs 定义一份：那边负责"注入时怎么用"，这边负责"人怎么改"，
 // 两边共用一个正则，免得 `[Goal]` 在一边认、在另一边不认。
-import { CASE_TAGS, parseTag, stripTag, workspaceFilePath } from '../../src/dsh/workspace.mjs'
+import { CASE_TAGS, parseTag, stripTag, workspaceFilePath } from '../../src/memory/index.mjs'
 import { appendAudit, buildAuditRow } from '../../src/core/audit-writer.mjs'
 
 export { CASE_TAGS, parseTag, stripTag }

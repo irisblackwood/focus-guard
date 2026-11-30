@@ -34,7 +34,7 @@
  *   而这个仓的源码是安全闸门本体，脏了比跑不完严重得多。
  *
  * 用法：
- *   node packages/core/tools/mutate.mjs dsh/toolName.mjs            # 变异一个模块
+ *   node packages/core/tools/mutate.mjs adapters/dsh/toolName.mjs   # 变异一个模块
  *   node packages/core/tools/mutate.mjs core/approval.mjs --list    # 只列变异体，不跑
  *   node packages/core/tools/mutate.mjs dsh/postProgress.mjs --max 30
  *   node packages/core/tools/mutate.mjs dsh/postProgress.mjs --json
@@ -335,7 +335,7 @@ function main() {
   if (!targets.length) {
     console.error('用法：node packages/core/tools/mutate.mjs <src 相对路径...> [--list] [--max n] [--json] [--strict]')
     console.error('      node packages/core/tools/mutate.mjs --survey [--max n]    # 全模块抽样出分')
-    console.error('  例：node packages/core/tools/mutate.mjs dsh/toolName.mjs')
+    console.error('  例：node packages/core/tools/mutate.mjs adapters/dsh/toolName.mjs')
     process.exit(2)
   }
 

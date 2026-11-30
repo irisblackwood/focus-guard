@@ -11,7 +11,7 @@
  *   node packages/core/tools/handoff.mjs --json          # 机器读
  */
 
-import { readWorkspace, renderWorkspaceSection, workspaceHash } from '../src/dsh/workspace.mjs'
+import { readWorkspace, renderWorkspaceSection, workspaceHash } from '../src/memory/index.mjs'
 
 const argv = process.argv.slice(2)
 const cwdArg = argv.includes('--cwd') ? argv[argv.indexOf('--cwd') + 1] : process.cwd()
