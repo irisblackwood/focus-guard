@@ -547,7 +547,7 @@
     读起来是"超了 0 条"，与前面的 ❌ 自相矛盾。现在输出「超限 N 条 / 上限 M」。
   - 判据：**报点的数字必须与红绿同源**。数字对不上，人连红绿都不信了——与上一节"假行号"是同一个病。
 - fix(tools): 〔开发期〕`gate:fast` 增加 `modules:check-doc`——台账落后此前没有任何闸门会红
-  - `docs/MODULES.md` 由 `pre-commit` 重生成，却无人校验它与清单一致；`docs:lint` 只管 `STATUS.md`。
+  - `MODULES.md` 由 `pre-commit` 重生成，却无人校验它与清单一致；`docs:lint` 只管 `STATUS.md`。
     同一件事（改了清单没重生成）一半在闸里、一半不在。
   - 两者是**链式**的：`MODULES.md` 一重生成，`STATUS.md` 的日期列立刻落后。只补一个等于把红灯推给下一次。
 - refactor(tools): 四个闸门入口的样板收进 `tools/lib/cli.mjs`（`argv` / `has` / `positionals` / `repoRoot`）
