@@ -10,6 +10,12 @@
  *   ① **只拒一次**：同一条调用第二次即放行（不死锁，不替人类做最终决定）
  *   ② 不预测数字：不要求"省 X%"，只要求"收益是什么 + 更小的替代是什么"
  *   ③ 只覆盖架构敏感面：文档、测试、示例不受本闸影响
+ *
+ * 2026-11-30 从 `src/dsh/` 移入 `guard/`：本文件是**段内判据**，由 `guard/authz.mjs`
+ * 调用（`shouldGate` / `gateReason` / `promptDeclaresBenefit`），自己不注册监听器。
+ * 此前与 `preGuard` / `stopGuard` / `repeatGuard` 同居根目录，但那三个是**入口守卫**
+ * （各自在 `index.js` 注册监听器、活在流水线段之外），本文件不是同类。
+ * 零 import 的纯函数判据住在闸目录，与另外九段同一层。
  */
 
 const SENSITIVE_RE = /(^|[\\/])(src|packages)[\\/]/i

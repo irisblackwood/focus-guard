@@ -95,7 +95,7 @@ test("generateMutants：模板字符串里的运算符不许变异", () => {
 });
 
 test("mutate CLI：--list 不复制不跑测试，只报计划", () => {
-  const r = spawnSync("node", [join(TOOLS, "mutate.mjs"), "dsh/toolName.mjs", "--list"], { encoding: "utf8" });
+  const r = spawnSync("node", [join(TOOLS, "mutate.mjs"), "adapters/dsh/toolName.mjs", "--list"], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /个变异体/);
   assert.match(r.stdout, /触达测试 \d+ 个/);
@@ -179,7 +179,7 @@ test("mutate CLI 冒烟：真实仓库上跑 toolName，两种结果都必须如
   //   ② 上游 `preGuard.test.mjs` 有未修的偶发失败，会让基线时红时绿。
   //      断言"永远干净"等于把上游缺陷变成这里的抖动。
   // 正确行为是**两种结果都如实报**：给分数，或跳过并写明原因。所以只断言结构。
-  const r = spawnSync("node", [join(TOOLS, "mutate.mjs"), "dsh/toolName.mjs"], { encoding: "utf8" });
+  const r = spawnSync("node", [join(TOOLS, "mutate.mjs"), "adapters/dsh/toolName.mjs"], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /触达测试 [1-9]\d* 个/, "必须真的选到了测试文件，不能是 0 个");
   assert.match(r.stdout, /变异得分 \d+(\.\d+)?%|跳过：/, "要么给分数，要么写明为什么跳过");

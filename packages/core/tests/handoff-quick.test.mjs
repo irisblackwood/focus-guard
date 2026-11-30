@@ -13,7 +13,7 @@ process.env.FG_WORKSPACE_FILE = join(WORK, "workspace.json");
 process.env.FG_AUDIT_FILE = join(WORK, "AUDIT.log");
 process.env.FG_SHELL = "";
 
-const ws = await import("../src/dsh/workspace.mjs");
+const ws = await import("../src/memory/index.mjs");
 
 test("写入快照后：卷宗含 snapshot，且可从 JSON 读回", () => {
   const rec = ws.mergeWorkspace(WORK, {

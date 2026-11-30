@@ -25,7 +25,7 @@ import { platformBashViolation, shellIdForTool } from '../core/env.mjs'
 import { isDangerousCmd } from '../core/redlines.mjs'
 import { isInvestigation, isMutating, penalize } from '../core/risk.mjs'
 import '../adapters/dsh/tool-kinds.mjs' // 分层纪律：宿主工具名在适配层注册成语义类别
-import { zcodeToolName } from './toolName.mjs'
+import { zcodeToolName } from '../adapters/dsh/toolName.mjs'
 import { appendAudit, buildAuditRow } from './audit.mjs'
 import { normalizePath as normalize, projDirOf, sidOf } from './sessionScope.mjs'
 import { BLOCKS_RE, DELEGATE_DEFAULT, DOWNGRADE_MSG, LIBRARY_RE } from '../core/constants.mjs'

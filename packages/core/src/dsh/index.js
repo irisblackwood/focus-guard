@@ -18,7 +18,7 @@ import { preGuardListener } from './preGuard.mjs'
 import { announceWatchReady, compactionEventListener, contextOverflowListener } from './compactionWatch.mjs'
 // 2026-10-27：两行 import 同一模块（ESLint no-duplicate-imports 命中），已合并。
 import { startHeartbeat, degradedModules, livenessBadge, markModule } from './heartbeat.mjs'
-import { recordWorkspaceTurn } from './workspace.mjs'
+import { recordWorkspaceTurn } from '../memory/index.mjs'
 import { augmentDeny } from './repeatGuard.mjs'
 import { registerGateTools } from './tools.mjs'
 import { setProjectDirProvider } from '../core/audit.mjs'

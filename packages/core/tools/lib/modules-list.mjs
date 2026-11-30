@@ -80,6 +80,7 @@ export const MODULES = [
       'packages/core/src/dsh/guard/hardCheck.mjs',
       'packages/core/src/dsh/guard/writing-gate.mjs',
       'packages/core/src/dsh/guard/retryGuard.mjs',
+      'packages/core/src/dsh/guard/value-gate.mjs',
     ],
   },
   {
@@ -92,7 +93,7 @@ export const MODULES = [
     id: 'evidence',
     name: '取证与闸运行时',
     note: '拦之前先把证据抓实，以及闸的加载、版本、注册',
-    paths: ['packages/core/src/dsh/guard/evidence.mjs', 'packages/core/src/dsh/guard/runtime.mjs'],
+    paths: ['packages/core/src/dsh/guard/evidence.mjs'],
   },
   {
     id: 'audit',
@@ -103,6 +104,7 @@ export const MODULES = [
       'packages/core/src/core/audit.mjs',
       'packages/core/src/core/auditActions.mjs',
       'packages/core/src/dsh/audit.mjs',
+      'packages/core/src/dsh/cost-ledger.mjs',
       'packages/core/src/dsh/policy-audit.mjs',
       'packages/core/tools/lib/case-tool.mjs',
       'packages/core/tools/case-audit.mjs',
@@ -152,7 +154,6 @@ export const MODULES = [
     paths: [
       'packages/core/src/memory',
       'packages/core/src/core/sessionScratch.mjs',
-      'packages/core/src/dsh/workspace.mjs',
       'packages/core/tools/memory-audit.mjs',
       'packages/core/tools/memory-distill.mjs',
       'packages/core/tools/memory-recall-eval.mjs',
@@ -203,12 +204,11 @@ export const MODULES = [
   {
     id: 'guards',
     name: '守卫入口',
-    note: 'pre / stop / repeat 三道入口守卫与价值判定',
+    note: 'pre / stop / repeat 三道入口守卫：自注册监听器、活在流水线段之外',
     paths: [
       'packages/core/src/dsh/preGuard.mjs',
       'packages/core/src/dsh/stopGuard.mjs',
       'packages/core/src/dsh/repeatGuard.mjs',
-      'packages/core/src/dsh/value-gate.mjs',
     ],
   },
   {
@@ -229,7 +229,7 @@ export const MODULES = [
     id: 'adapters',
     name: '适配层（工具面）',
     note: '宿主工具名/参数 → 母版语义的翻译；宿主改名先炸这里',
-    paths: ['packages/core/src/adapters/dsh/tool-kinds.mjs', 'packages/core/src/dsh/toolName.mjs'],
+    paths: ['packages/core/src/adapters/dsh/tool-kinds.mjs', 'packages/core/src/adapters/dsh/toolName.mjs'],
   },
   {
     id: 'brain',
@@ -269,10 +269,13 @@ export const MODULES = [
   {
     id: 'selfcheck',
     name: '自检与变异',
-    note: '尺子本身：lint / 退役惯用法 / smells / selftest / mutate / 指纹 / 结构图',
+    note: '尺子本身：lint / 退役惯用法 / smells / selftest / mutate / 指纹 / 结构图 / 报点定位 / 入口事实',
     paths: [
       'packages/core/tools/lint.mjs',
       'packages/core/tools/lib/idioms.mjs',
+      'packages/core/tools/lib/where.mjs',
+      'packages/core/tools/lib/cli.mjs',
+      'packages/core/tools/lib/dup-block.mjs',
       'packages/core/tools/smells.mjs',
       'packages/core/tools/selftest.mjs',
       'packages/core/tools/mutate.mjs',
@@ -331,6 +334,7 @@ export const MODULES = [
       'packages/core/tools/lib/docs-status.mjs',
       'packages/core/tools/lib/docs-version.mjs',
       'packages/core/tools/lib/docs-ack.mjs',
+      'packages/core/tools/lib/docs-typography.mjs',
       'packages/core/tools/lib/markdown.mjs',
       'packages/core/tools/lib/book-style.mjs',
       'packages/core/tools/library-build.mjs',

@@ -20,7 +20,7 @@ process.env.FG_AUDIT_FILE = join(tmpdir(), `fg-case-tool-${process.pid}-AUDIT.lo
 //   ② 淘汰保护：上限淘汰时 goal 不被挤掉
 //   ③ 超预算：丢整条，绝不切半句
 
-const ws = await import("../src/dsh/workspace.mjs");
+const ws = await import("../src/memory/index.mjs");
 const { parseTag, stripTag, isHiddenTag, CASE_TAGS } = ws;
 const { scoreEntry, withTag, entriesOf, resolveEntry, dropEntry, tagEntry, loadCase } = await import(
   "../tools/lib/case-tool.mjs"

@@ -4,13 +4,20 @@
  * ① system-prompt/assemble：峰谷成本提示行注入；
  * ② tools/post-execute：token 用量折算 → 成本台账落卷（只观测，不改决策）。
  * 外加「磁盘代码 vs 内存实例」一致性提示（FG 是 link 挂载，启动后改盘不会热更）。
+ *
+ * 2026-11-30 从 `guard/` 移入 `seams/`：本文件导出的是两条缝的监听器
+ * （`systemPromptListener` / `postExecuteListener`），由 `index.js` 注册到
+ * `system-prompt/assemble` 与 `tools/post-execute`，判定链上没有「版本/成本」这一段。
+ * 此前住在闸目录里，`pipeline.mjs` 的头注释便把它当成「各层实现」之一列出——
+ * 目录放错会让读代码的人误判判定链有几段。
  */
 import { statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { appendCostRow } from '../audit.mjs'
+import { appendCostRow } from '../cost-ledger.mjs'
 import { projDirOf } from '../sessionScope.mjs'
 import { isPeakAt, isSaveStreamEnabled } from '../../peak-cost.mjs'
-import { recordToolResult } from './retryGuard.mjs'
+import { recordToolResult } from '../guard/retryGuard.mjs'
+import { modelIdOf } from '../guard/tooling.mjs'
 import { fmtTime } from '../../core/state.mjs'
 
 /** 每次改动流水线递增；用于磁盘/内存版本一致性提示 */
@@ -158,10 +165,9 @@ export function postExecuteListener({ warn }) {
         usageOf(result && result.meta && result.meta.usage)
       if (usage) {
         costMissStreak = 0
-        const model =
-          (exec && ((exec.agent && (exec.agent.model || exec.agent.modelId)) || exec.model)) ||
-          (result && result.model) ||
-          'unknown'
+        // 模型标识与画像共用同一个出口（tooling.modelIdOf）：两处各写一份时，补了会话头路径的
+        // 那份会生效、漏补的那份恒记 unknown——成本台账与画像就会指向两个不同的模型。
+        const model = modelIdOf(exec) || (result && result.model) || 'unknown'
         const { inPeak } = isPeakAt(new Date())
         // 传会话项目目录：成本台账必须落进**这份**卷宗，而不是插件安装目录下的另一份。
         // 时间走 fmtTime（本地、无 `Z`）：同一份卷宗里【一】【三】【四】都是本地时间，

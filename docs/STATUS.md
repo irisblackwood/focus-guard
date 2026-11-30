@@ -1,6 +1,6 @@
 # 文档状态总表（自动生成）
 
-> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-11-29
+> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-11-30
 
 > 由 `npm run docs:status` 从各文档自己的状态头生成，**不要手改**——手改会被 `docs:lint` 判 `status-table-stale`。
 > 真值只有一个：每份文档开头那行 `> **状态**：…`。本表只是把它们拼成一页。
@@ -12,66 +12,66 @@
 
 | 文档 | 状态 | 适用版本 | 最后核对 | 距今天数 | 落后 |
 |---|---|---|---|---|---|
-| [`CHANGELOG.md`](../CHANGELOG.md) | 权威 | 3.5.4 | 2026-11-29 | 0 | 0 |
-| [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) | 权威 | 3.5.3 | 2026-11-28 | 1 | 0 |
-| [`docs/DESIGN-CONSTRAINTS.md`](../docs/DESIGN-CONSTRAINTS.md) | 权威 | 3.5.3 | 2026-11-26 | 3 | 0 |
-| [`docs/INDEX.md`](../docs/INDEX.md) | 权威 | 3.5.4 | 2026-11-27 | 2 | 0 |
-| [`docs/MODULES.md`](../docs/MODULES.md) | 权威 | 3.5.4 | 2026-11-29 | 0 | 0 |
-| [`docs/README.md`](../docs/README.md) | 权威 | 3.5.4 | 2026-11-27 | 2 | 0 |
-| [`INSTALL.md`](../INSTALL.md) | 权威 | 3.5.3 | 2026-11-26 | 3 | 0 |
-| [`packages/core/docs/ARCH-MAP.md`](../packages/core/docs/ARCH-MAP.md) | 权威 | 3.5.4 | 2026-11-29 | 0 | 0 |
-| [`packages/core/docs/BENCH.md`](../packages/core/docs/BENCH.md) | 权威 | 3.5.3 | 2026-11-28 | 1 | 0 |
-| [`packages/core/docs/MEMORY-HYBRID.md`](../packages/core/docs/MEMORY-HYBRID.md) | 权威 | 3.5.3 | 2026-11-24 | 5 | 0 |
-| [`packages/core/docs/PROFILE-TUNING.md`](../packages/core/docs/PROFILE-TUNING.md) | 权威 | 3.5.3 | 2026-11-24 | 5 | 0 |
-| [`packages/core/docs/RELEASE-POLICY.md`](../packages/core/docs/RELEASE-POLICY.md) | 权威 | 3.5.3 | 2026-11-26 | 3 | 0 |
-| [`packages/core/docs/RULES.md`](../packages/core/docs/RULES.md) | 权威 | 3.5.3 | 2026-11-28 | 1 | 0 |
-| [`packages/core/docs/THREAT-MODEL.md`](../packages/core/docs/THREAT-MODEL.md) | 权威 | 3.5.3 | 2026-11-28 | 1 | 0 |
-| [`packages/core/docs/VERSION-PLAN.md`](../packages/core/docs/VERSION-PLAN.md) | 权威 | 3.5.4 | 2026-11-29 | 0 | 0 |
-| [`packages/core/docs/WRITING-STYLE.md`](../packages/core/docs/WRITING-STYLE.md) | 权威 | 3.5.3 | 2026-11-28 | 1 | 0 |
-| [`packages/core/skills/focus-plan/SKILL.md`](../packages/core/skills/focus-plan/SKILL.md) | 权威 | 3.5.3 | 2026-11-26 | 3 | 0 |
-| [`packages/core/skills/focus-rules/SKILL.md`](../packages/core/skills/focus-rules/SKILL.md) | 权威 | 3.5.3 | 2026-11-26 | 3 | 0 |
-| [`packages/core/skills/focus-thinking/SKILL.md`](../packages/core/skills/focus-thinking/SKILL.md) | 权威 | 3.5.3 | 2026-11-26 | 3 | 0 |
-| [`README.md`](../README.md) | 权威 | 3.5.3 | 2026-11-26 | 3 | 0 |
-| [`CONTRIBUTING.md`](../CONTRIBUTING.md) | 参考 | 3.3.0 | 2026-10-28 | 32 | — |
-| [`packages/core/docs/HOOK-ORDERING.md`](../packages/core/docs/HOOK-ORDERING.md) | 参考 | 3.3.0 | 2026-10-29 | 31 | — |
-| [`packages/core/docs/LEGISLATION-LAW.md`](../packages/core/docs/LEGISLATION-LAW.md) | 参考 | 3.3.0 | 2026-10-28 | 32 | — |
-| [`packages/core/tests/fixtures/real-calls/README.md`](../packages/core/tests/fixtures/real-calls/README.md) | 参考 | 3.3.0 | 2026-10-28 | 32 | — |
-| [`packages/extended/bridges/README.md`](../packages/extended/bridges/README.md) | 参考 | 3.3.0 | 2026-10-28 | 32 | — |
-| [`docs/THEORY-BASIS.md`](../docs/THEORY-BASIS.md) | 参考 | 3.4.0 | 2026-11-29 | 0 | — |
-| [`packages/core/docs/BRAIN-VIZ.md`](../packages/core/docs/BRAIN-VIZ.md) | 参考 | 3.5.3 | 2026-11-19 | 10 | — |
-| [`packages/core/docs/MEMORY-4.5-PLAN.md`](../packages/core/docs/MEMORY-4.5-PLAN.md) | 参考 | 3.5.3 | 2026-11-26 | 3 | — |
-| [`packages/core/docs/MEMORY-RECALL-EVAL.md`](../packages/core/docs/MEMORY-RECALL-EVAL.md) | 参考 | 3.5.3 | 2026-11-26 | 3 | — |
-| [`packages/core/README.md`](../packages/core/README.md) | 参考 | 3.5.3 | 2026-11-24 | 5 | — |
-| [`packages/core/README.zh-CN.md`](../packages/core/README.zh-CN.md) | 参考 | 3.5.3 | 2026-11-24 | 5 | — |
-| [`docs/GOVERNANCE-LAYERS.md`](../docs/GOVERNANCE-LAYERS.md) | 参考 | — | 2026-11-03 | 26 | — |
+| [`CHANGELOG.md`](../CHANGELOG.md) | 权威 | 3.5.4 | 2026-11-30 | 0 | 0 |
+| [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) | 权威 | 3.5.4 | 2026-11-30 | 0 | 0 |
+| [`docs/DESIGN-CONSTRAINTS.md`](../docs/DESIGN-CONSTRAINTS.md) | 权威 | 3.5.3 | 2026-11-30 | 0 | 0 |
+| [`docs/INDEX.md`](../docs/INDEX.md) | 权威 | 3.5.4 | 2026-11-30 | 0 | 0 |
+| [`docs/MODULES.md`](../docs/MODULES.md) | 权威 | 3.5.4 | 2026-11-30 | 0 | 0 |
+| [`docs/README.md`](../docs/README.md) | 权威 | 3.5.4 | 2026-11-30 | 0 | 0 |
+| [`INSTALL.md`](../INSTALL.md) | 权威 | 3.5.3 | 2026-11-30 | 0 | 0 |
+| [`packages/core/docs/ARCH-MAP.md`](../packages/core/docs/ARCH-MAP.md) | 权威 | 3.5.4 | 2026-11-30 | 0 | 0 |
+| [`packages/core/docs/BENCH.md`](../packages/core/docs/BENCH.md) | 权威 | 3.5.3 | 2026-11-30 | 0 | 0 |
+| [`packages/core/docs/MEMORY-HYBRID.md`](../packages/core/docs/MEMORY-HYBRID.md) | 权威 | 3.5.3 | 2026-11-30 | 0 | 0 |
+| [`packages/core/docs/PROFILE-TUNING.md`](../packages/core/docs/PROFILE-TUNING.md) | 权威 | 3.5.4 | 2026-11-30 | 0 | 0 |
+| [`packages/core/docs/RELEASE-POLICY.md`](../packages/core/docs/RELEASE-POLICY.md) | 权威 | 3.5.4 | 2026-11-30 | 0 | 0 |
+| [`packages/core/docs/RULES.md`](../packages/core/docs/RULES.md) | 权威 | 3.5.3 | 2026-11-30 | 0 | 0 |
+| [`packages/core/docs/THREAT-MODEL.md`](../packages/core/docs/THREAT-MODEL.md) | 权威 | 3.5.3 | 2026-11-30 | 0 | 0 |
+| [`packages/core/docs/VERSION-PLAN.md`](../packages/core/docs/VERSION-PLAN.md) | 权威 | 3.5.4 | 2026-11-30 | 0 | 0 |
+| [`packages/core/docs/WRITING-STYLE.md`](../packages/core/docs/WRITING-STYLE.md) | 权威 | 3.5.3 | 2026-11-30 | 0 | 0 |
+| [`packages/core/skills/focus-plan/SKILL.md`](../packages/core/skills/focus-plan/SKILL.md) | 权威 | 3.5.3 | 2026-11-26 | 4 | 0 |
+| [`packages/core/skills/focus-rules/SKILL.md`](../packages/core/skills/focus-rules/SKILL.md) | 权威 | 3.5.3 | 2026-11-26 | 4 | 0 |
+| [`packages/core/skills/focus-thinking/SKILL.md`](../packages/core/skills/focus-thinking/SKILL.md) | 权威 | 3.5.3 | 2026-11-26 | 4 | 0 |
+| [`README.md`](../README.md) | 权威 | 3.5.3 | 2026-11-30 | 0 | 0 |
+| [`CONTRIBUTING.md`](../CONTRIBUTING.md) | 参考 | 3.3.0 | 2026-10-28 | 33 | — |
+| [`packages/core/docs/HOOK-ORDERING.md`](../packages/core/docs/HOOK-ORDERING.md) | 参考 | 3.3.0 | 2026-10-29 | 32 | — |
+| [`packages/core/docs/LEGISLATION-LAW.md`](../packages/core/docs/LEGISLATION-LAW.md) | 参考 | 3.3.0 | 2026-10-28 | 33 | — |
+| [`packages/core/tests/fixtures/real-calls/README.md`](../packages/core/tests/fixtures/real-calls/README.md) | 参考 | 3.3.0 | 2026-10-28 | 33 | — |
+| [`packages/extended/bridges/README.md`](../packages/extended/bridges/README.md) | 参考 | 3.3.0 | 2026-10-28 | 33 | — |
+| [`docs/THEORY-BASIS.md`](../docs/THEORY-BASIS.md) | 参考 | 3.4.0 | 2026-11-29 | 1 | — |
+| [`packages/core/docs/BRAIN-VIZ.md`](../packages/core/docs/BRAIN-VIZ.md) | 参考 | 3.5.3 | 2026-11-19 | 11 | — |
+| [`packages/core/docs/MEMORY-4.5-PLAN.md`](../packages/core/docs/MEMORY-4.5-PLAN.md) | 参考 | 3.5.3 | 2026-11-26 | 4 | — |
+| [`packages/core/docs/MEMORY-RECALL-EVAL.md`](../packages/core/docs/MEMORY-RECALL-EVAL.md) | 参考 | 3.5.3 | 2026-11-26 | 4 | — |
+| [`packages/core/README.md`](../packages/core/README.md) | 参考 | 3.5.3 | 2026-11-24 | 6 | — |
+| [`packages/core/README.zh-CN.md`](../packages/core/README.zh-CN.md) | 参考 | 3.5.3 | 2026-11-24 | 6 | — |
+| [`docs/GOVERNANCE-LAYERS.md`](../docs/GOVERNANCE-LAYERS.md) | 参考 | — | 2026-11-03 | 27 | — |
 | [`packages/core/assets/NOTICE.md`](../packages/core/assets/NOTICE.md) | 参考 | — | — | — | — |
-| [`packages/core/docs/MCP-4.0-PLAN.md`](../packages/core/docs/MCP-4.0-PLAN.md) | 参考 | 4.0 | 2026-10-28 | 32 | — |
-| [`packages/core/docs/AB-PROMPTS.md`](../packages/core/docs/AB-PROMPTS.md) | 台账 | — | 2026-11-22 | 7 | — |
-| [`packages/core/docs/AB-SESSION.md`](../packages/core/docs/AB-SESSION.md) | 台账 | — | 2026-11-22 | 7 | — |
-| [`packages/core/docs/deepseek-pricing-audit.md`](../packages/core/docs/deepseek-pricing-audit.md) | 台账 | — | 2026-11-22 | 7 | — |
+| [`packages/core/docs/MCP-4.0-PLAN.md`](../packages/core/docs/MCP-4.0-PLAN.md) | 参考 | 4.0 | 2026-10-28 | 33 | — |
+| [`packages/core/docs/AB-PROMPTS.md`](../packages/core/docs/AB-PROMPTS.md) | 台账 | — | 2026-11-22 | 8 | — |
+| [`packages/core/docs/AB-SESSION.md`](../packages/core/docs/AB-SESSION.md) | 台账 | — | 2026-11-22 | 8 | — |
+| [`packages/core/docs/deepseek-pricing-audit.md`](../packages/core/docs/deepseek-pricing-audit.md) | 台账 | — | 2026-11-22 | 8 | — |
 | [`docs/vault-notes/README.md`](../docs/vault-notes/README.md) | 归档 | — | — | — | — |
 
 <!-- status-key（判据用，勿改）
-CHANGELOG.md|权威|3.5.4|2026-11-29
-docs/ARCHITECTURE.md|权威|3.5.3|2026-11-28
-docs/DESIGN-CONSTRAINTS.md|权威|3.5.3|2026-11-26
-docs/INDEX.md|权威|3.5.4|2026-11-27
-docs/MODULES.md|权威|3.5.4|2026-11-29
-docs/README.md|权威|3.5.4|2026-11-27
-INSTALL.md|权威|3.5.3|2026-11-26
-packages/core/docs/ARCH-MAP.md|权威|3.5.4|2026-11-29
-packages/core/docs/BENCH.md|权威|3.5.3|2026-11-28
-packages/core/docs/MEMORY-HYBRID.md|权威|3.5.3|2026-11-24
-packages/core/docs/PROFILE-TUNING.md|权威|3.5.3|2026-11-24
-packages/core/docs/RELEASE-POLICY.md|权威|3.5.3|2026-11-26
-packages/core/docs/RULES.md|权威|3.5.3|2026-11-28
-packages/core/docs/THREAT-MODEL.md|权威|3.5.3|2026-11-28
-packages/core/docs/VERSION-PLAN.md|权威|3.5.4|2026-11-29
-packages/core/docs/WRITING-STYLE.md|权威|3.5.3|2026-11-28
+CHANGELOG.md|权威|3.5.4|2026-11-30
+docs/ARCHITECTURE.md|权威|3.5.4|2026-11-30
+docs/DESIGN-CONSTRAINTS.md|权威|3.5.3|2026-11-30
+docs/INDEX.md|权威|3.5.4|2026-11-30
+docs/MODULES.md|权威|3.5.4|2026-11-30
+docs/README.md|权威|3.5.4|2026-11-30
+INSTALL.md|权威|3.5.3|2026-11-30
+packages/core/docs/ARCH-MAP.md|权威|3.5.4|2026-11-30
+packages/core/docs/BENCH.md|权威|3.5.3|2026-11-30
+packages/core/docs/MEMORY-HYBRID.md|权威|3.5.3|2026-11-30
+packages/core/docs/PROFILE-TUNING.md|权威|3.5.4|2026-11-30
+packages/core/docs/RELEASE-POLICY.md|权威|3.5.4|2026-11-30
+packages/core/docs/RULES.md|权威|3.5.3|2026-11-30
+packages/core/docs/THREAT-MODEL.md|权威|3.5.3|2026-11-30
+packages/core/docs/VERSION-PLAN.md|权威|3.5.4|2026-11-30
+packages/core/docs/WRITING-STYLE.md|权威|3.5.3|2026-11-30
 packages/core/skills/focus-plan/SKILL.md|权威|3.5.3|2026-11-26
 packages/core/skills/focus-rules/SKILL.md|权威|3.5.3|2026-11-26
 packages/core/skills/focus-thinking/SKILL.md|权威|3.5.3|2026-11-26
-README.md|权威|3.5.3|2026-11-26
+README.md|权威|3.5.3|2026-11-30
 CONTRIBUTING.md|参考|3.3.0|2026-10-28
 packages/core/docs/HOOK-ORDERING.md|参考|3.3.0|2026-10-29
 packages/core/docs/LEGISLATION-LAW.md|参考|3.3.0|2026-10-28

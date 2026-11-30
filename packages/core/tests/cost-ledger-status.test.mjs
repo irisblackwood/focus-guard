@@ -18,7 +18,7 @@ import { execFileSync } from "node:child_process";
 const TMP = mkdtempSync(join(tmpdir(), "fg-cost-status-"));
 const CASE = join(TMP, "CASE_FILE.md");
 const PROBE = join(TMP, "probe.mjs");
-const MODULE = pathToFileURL(join(import.meta.dirname, "..", "src", "dsh", "audit.mjs")).href;
+const MODULE = pathToFileURL(join(import.meta.dirname, "..", "src", "dsh", "cost-ledger.mjs")).href;
 
 writeFileSync(
   PROBE,

@@ -7,7 +7,7 @@
 import { existsSync } from 'node:fs'
 import { loadProfile } from '../../core/profileLoader.mjs'
 import { statePath as guardStateFile, loadState, saveState } from '../../core/state.mjs'
-import { shouldGate, gateReason, promptDeclaresBenefit } from '../value-gate.mjs'
+import { shouldGate, gateReason, promptDeclaresBenefit } from './value-gate.mjs'
 import { sidOf } from '../sessionScope.mjs'
 import { auditDeny } from '../audit.mjs'
 import { modelIdOf, pathOfTool, resolveToolPath, sessionIdOf } from './tooling.mjs'

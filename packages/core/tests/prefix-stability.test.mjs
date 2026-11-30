@@ -98,7 +98,7 @@ const GOLDEN = {
 
 test("黄金指纹：固定输入下 FG 段指纹不得漂移", async () => {
   const { SESSION_RULES, FUSE_NOTICE } = await import("../src/core/constants.mjs");
-  const { renderWorkspaceSection } = await import("../src/dsh/workspace.mjs");
+  const { renderWorkspaceSection } = await import("../src/memory/index.mjs");
   const record = {
     workspace_hash: "h".repeat(16),
     // 存量脏数据（决策自动落账已下架 2026-11-26）：留着是为了顺手证明
@@ -312,7 +312,7 @@ test("注册顺序：apply 后观测器在最外层，基线含 rules 追加的 
   process.env.FG_AUDIT_FILE = join(TMP, "AUDIT.log");
   try {
     const mod = await import(`../src/dsh/index.js?order=${Date.now()}`);
-    const ws = await import("../src/dsh/workspace.mjs");
+    const ws = await import("../src/memory/index.mjs");
     const cwd = join(TMP, "proj");
     mkdirSync(cwd, { recursive: true });
     ws.resetWorkspaceSectionCache();

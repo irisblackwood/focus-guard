@@ -18,7 +18,7 @@ import { applyEligibility, grantFromAppeal, FG_APPLY_TOOL_SPEC, FG_APPEAL_TOOL_S
 import { ABSOLUTE_REDLINES } from '../core/redlines.mjs'
 import { sidOf } from './sessionScope.mjs'
 import { livenessBadge } from './heartbeat.mjs'
-import { readWorkspace, renderWorkspaceSection } from '../memory/workspace.mjs'
+import { readWorkspace, renderWorkspaceSection } from '../memory/index.mjs'
 
 /** 简化参数表（{type,required,description,enum}）→ JSON Schema。 */
 function specToJsonSchema(spec = {}) {

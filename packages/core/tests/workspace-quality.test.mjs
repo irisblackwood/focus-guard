@@ -12,7 +12,7 @@ import { join } from "node:path";
 process.env.FG_WORKSPACE_FILE = join(mkdtempSync(join(tmpdir(), "fg-ws-")), "workspace.json");
 process.env.FG_SHELL = "";
 
-const ws = await import("../src/dsh/workspace.mjs");
+const ws = await import("../src/memory/index.mjs");
 
 test("只保留最新：写入 15 条，读回的是最后 10 条", () => {
   ws.mergeWorkspace("E:/DSH/focus-guard-main", {

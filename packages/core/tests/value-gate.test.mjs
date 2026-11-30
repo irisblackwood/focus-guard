@@ -14,7 +14,7 @@ process.env.FG_AUDIT_FILE = join(tmpdir(), `fg-vg-audit-${process.pid}-${Date.no
 process.env.FG_SHELL = "";
 const { preExecuteListener } = await import("../src/dsh/pipeline.mjs");
 const { statePath, saveState } = await import("../src/core/state.mjs");
-const vg = await import("../src/dsh/value-gate.mjs");
+const vg = await import("../src/dsh/guard/value-gate.mjs");
 
 const DIR = mkdtempSync(join(tmpdir(), "fg-vg-"));
 writeFileSync(join(DIR, "existing.mjs"), "x");

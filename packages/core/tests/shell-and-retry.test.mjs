@@ -20,7 +20,7 @@ delete process.env.FG_RETRY_GUARD
 const { shellIdForTool, platformBashViolation } = await import('../src/core/env.mjs')
 const { preGuardListener } = await import('../src/dsh/preGuard.mjs')
 const { preExecuteListener } = await import('../src/dsh/pipeline.mjs')
-const { postExecuteListener } = await import('../src/dsh/guard/runtime.mjs')
+const { postExecuteListener } = await import('../src/dsh/seams/runtime.mjs')
 const { resetRetryGuard } = await import('../src/dsh/guard/retryGuard.mjs')
 const { statePath, saveState } = await import('../src/core/state.mjs')
 

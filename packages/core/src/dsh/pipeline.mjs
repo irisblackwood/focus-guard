@@ -14,7 +14,10 @@
  * 2026-10-27：本文件从 1242 行收敛为「注册 + 顺序编排」。各层实现见 src/dsh/guard/：
  *   tooling（工具/路径取形）· evidence（第3层取证）· redline（第1层红线）·
  *   writingGate（1.3 动笔闸）· wholeFile（1.4 整读闸）· hardCheck（1.5 硬校验）·
- *   authz（资格闸 + 改动面闸）· volume（体积/污染）· risk（第2层语义）· runtime（版本/成本）。
+ *   authz（资格闸 + 改动面闸）· volume（体积/污染）· risk（第2层语义）。
+ * 2026-11-30：`runtime` 不在此列——它做的是「版本一致性 + 成本」两条缝（system-prompt/assemble
+ *   与 tools/post-execute 的监听器），不是判定段，已移入 `src/dsh/seams/`。
+ *   `tooling` 留在本目录是被 9 段共用的取形库，不作判定；`stageGraph` 在母版，只管定序。
  * 导出面保持不变：调用方（index.js / tests / selftest）无需改动。
  */
 import { auditDeny } from './audit.mjs'
@@ -30,7 +33,7 @@ import { hardCheckStage } from './guard/hardCheck.mjs'
 import { eligibilityStage, valueGateStage } from './guard/authz.mjs'
 import { volumeStage, pollutionStage } from './guard/volume.mjs'
 import { OBSERVATION, riskOfSentinel, riskStage } from './guard/risk.mjs'
-import { warnIfStaleOnce } from './guard/runtime.mjs'
+import { warnIfStaleOnce } from './seams/runtime.mjs'
 // 阶段定序（母版纯函数）：顺序写成 before/after 声明，由拓扑排序推出，不靠数组书写位置。
 import { orderStages, stageIds } from '../core/stageGraph.mjs'
 import { readFileSync } from 'node:fs'
@@ -52,7 +55,7 @@ export {
 } from './guard/risk.mjs'
 export { isMutatingTool } from './guard/tooling.mjs'
 export { hardCheck } from './guard/hardCheck.mjs'
-export { systemPromptListener, postExecuteListener } from './guard/runtime.mjs'
+export { systemPromptListener, postExecuteListener } from './seams/runtime.mjs'
 
 /**
  * pre-execute 阶段表（2026-10-29 改为声明式 + 拓扑定序）。
