@@ -18,7 +18,7 @@
 | [`docs/INDEX.md`](../docs/INDEX.md) | 权威 | 3.5.4 | 2026-11-30 | 0 | 0 |
 | [`docs/MODULES.md`](../docs/MODULES.md) | 权威 | 3.5.4 | 2026-11-30 | 0 | 0 |
 | [`docs/README.md`](../docs/README.md) | 权威 | 3.5.4 | 2026-11-30 | 0 | 0 |
-| [`INSTALL.md`](../INSTALL.md) | 权威 | 3.5.3 | 2026-11-30 | 0 | 0 |
+| [`INSTALL.md`](../INSTALL.md) | 权威 | 3.5.4 | 2026-11-30 | 0 | 0 |
 | [`packages/core/docs/ARCH-MAP.md`](../packages/core/docs/ARCH-MAP.md) | 权威 | 3.5.4 | 2026-11-30 | 0 | 0 |
 | [`packages/core/docs/BENCH.md`](../packages/core/docs/BENCH.md) | 权威 | 3.5.3 | 2026-11-30 | 0 | 0 |
 | [`packages/core/docs/MEMORY-HYBRID.md`](../packages/core/docs/MEMORY-HYBRID.md) | 权威 | 3.5.3 | 2026-11-30 | 0 | 0 |
@@ -31,7 +31,7 @@
 | [`packages/core/skills/focus-plan/SKILL.md`](../packages/core/skills/focus-plan/SKILL.md) | 权威 | 3.5.3 | 2026-11-26 | 4 | 0 |
 | [`packages/core/skills/focus-rules/SKILL.md`](../packages/core/skills/focus-rules/SKILL.md) | 权威 | 3.5.3 | 2026-11-30 | 0 | 0 |
 | [`packages/core/skills/focus-thinking/SKILL.md`](../packages/core/skills/focus-thinking/SKILL.md) | 权威 | 3.5.3 | 2026-11-30 | 0 | 0 |
-| [`README.md`](../README.md) | 权威 | 3.5.3 | 2026-11-30 | 0 | 0 |
+| [`README.md`](../README.md) | 权威 | 3.5.4 | 2026-11-30 | 0 | 0 |
 | [`CONTRIBUTING.md`](../CONTRIBUTING.md) | 参考 | 3.3.0 | 2026-10-28 | 33 | — |
 | [`packages/core/docs/HOOK-ORDERING.md`](../packages/core/docs/HOOK-ORDERING.md) | 参考 | 3.3.0 | 2026-10-29 | 32 | — |
 | [`packages/core/docs/LEGISLATION-LAW.md`](../packages/core/docs/LEGISLATION-LAW.md) | 参考 | 3.3.0 | 2026-10-28 | 33 | — |
@@ -41,8 +41,8 @@
 | [`packages/core/docs/BRAIN-VIZ.md`](../packages/core/docs/BRAIN-VIZ.md) | 参考 | 3.5.3 | 2026-11-19 | 11 | — |
 | [`packages/core/docs/MEMORY-4.5-PLAN.md`](../packages/core/docs/MEMORY-4.5-PLAN.md) | 参考 | 3.5.3 | 2026-11-26 | 4 | — |
 | [`packages/core/docs/MEMORY-RECALL-EVAL.md`](../packages/core/docs/MEMORY-RECALL-EVAL.md) | 参考 | 3.5.3 | 2026-11-26 | 4 | — |
-| [`packages/core/README.md`](../packages/core/README.md) | 参考 | 3.5.3 | 2026-11-24 | 6 | — |
-| [`packages/core/README.zh-CN.md`](../packages/core/README.zh-CN.md) | 参考 | 3.5.3 | 2026-11-24 | 6 | — |
+| [`packages/core/README.md`](../packages/core/README.md) | 参考 | 3.5.4 | 2026-11-30 | 0 | — |
+| [`packages/core/README.zh-CN.md`](../packages/core/README.zh-CN.md) | 参考 | 3.5.4 | 2026-11-30 | 0 | — |
 | [`docs/GOVERNANCE-LAYERS.md`](../docs/GOVERNANCE-LAYERS.md) | 参考 | — | 2026-11-03 | 27 | — |
 | [`packages/core/assets/NOTICE.md`](../packages/core/assets/NOTICE.md) | 参考 | — | — | — | — |
 | [`packages/core/docs/MCP-4.0-PLAN.md`](../packages/core/docs/MCP-4.0-PLAN.md) | 参考 | 4.0 | 2026-10-28 | 33 | — |
@@ -58,7 +58,7 @@ docs/DESIGN-CONSTRAINTS.md|权威|3.5.3|2026-11-30
 docs/INDEX.md|权威|3.5.4|2026-11-30
 docs/MODULES.md|权威|3.5.4|2026-11-30
 docs/README.md|权威|3.5.4|2026-11-30
-INSTALL.md|权威|3.5.3|2026-11-30
+INSTALL.md|权威|3.5.4|2026-11-30
 packages/core/docs/ARCH-MAP.md|权威|3.5.4|2026-11-30
 packages/core/docs/BENCH.md|权威|3.5.3|2026-11-30
 packages/core/docs/MEMORY-HYBRID.md|权威|3.5.3|2026-11-30
@@ -71,7 +71,7 @@ packages/core/docs/WRITING-STYLE.md|权威|3.5.3|2026-11-30
 packages/core/skills/focus-plan/SKILL.md|权威|3.5.3|2026-11-26
 packages/core/skills/focus-rules/SKILL.md|权威|3.5.3|2026-11-30
 packages/core/skills/focus-thinking/SKILL.md|权威|3.5.3|2026-11-30
-README.md|权威|3.5.3|2026-11-30
+README.md|权威|3.5.4|2026-11-30
 CONTRIBUTING.md|参考|3.3.0|2026-10-28
 packages/core/docs/HOOK-ORDERING.md|参考|3.3.0|2026-10-29
 packages/core/docs/LEGISLATION-LAW.md|参考|3.3.0|2026-10-28
@@ -81,8 +81,8 @@ docs/THEORY-BASIS.md|参考|3.4.0|2026-11-29
 packages/core/docs/BRAIN-VIZ.md|参考|3.5.3|2026-11-19
 packages/core/docs/MEMORY-4.5-PLAN.md|参考|3.5.3|2026-11-26
 packages/core/docs/MEMORY-RECALL-EVAL.md|参考|3.5.3|2026-11-26
-packages/core/README.md|参考|3.5.3|2026-11-24
-packages/core/README.zh-CN.md|参考|3.5.3|2026-11-24
+packages/core/README.md|参考|3.5.4|2026-11-30
+packages/core/README.zh-CN.md|参考|3.5.4|2026-11-30
 docs/GOVERNANCE-LAYERS.md|参考|—|2026-11-03
 packages/core/assets/NOTICE.md|参考|—|—
 packages/core/docs/MCP-4.0-PLAN.md|参考|4.0|2026-10-28

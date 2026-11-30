@@ -1,6 +1,6 @@
 # Keepward
 
-> **状态**：参考 · 适用版本 3.5.3 · 最后核对 2026-11-24
+> **状态**：参考 · 适用版本 3.5.4 · 最后核对 2026-11-30
 
 > **To the AI picking this up**: read `docs/RULES.md` (the law) → `docs/ARCH-MAP.md` (what is built)
 > → `docs/VERSION-PLAN.md` (the plan; repo only, [on GitHub](https://github.com/irisblackwood/focus-guard/blob/main/packages/core/docs/VERSION-PLAN.md)). Order matters.
@@ -125,9 +125,9 @@ Three numbers, three meanings — do not mix them:
 
 | Surface | Value | Meaning |
 |---|---|---|
-| npm registry | `3.5.2` | last `npm publish` (2026-11-18, OIDC trusted publishing + provenance) |
-| GitHub `main` | `3.5.2` | `PUBLISHED_MAX` — what "released" means for this project |
-| This tree | `3.5.3` | level with released; unpushed work runs ahead, and ahead is not released |
+| npm registry | `3.5.4` | last `npm publish` (2026-11-30, OIDC trusted publishing + provenance) |
+| GitHub `main` | `3.5.4` | `PUBLISHED_MAX` — what "released" means for this project |
+| This tree | `3.5.4` | level with released; unpushed work runs ahead, and ahead is not released |
 
 ## Docs
 
