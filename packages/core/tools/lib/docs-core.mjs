@@ -12,6 +12,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { listMarkdownFiles } from './docs-files.mjs'
+import { escapeRe, lineOf } from './where.mjs'
 
 /** 八处清单（与 RELEASE-POLICY 第三节逐字对应；2026-11-22 补 package-lock.json）。 */
 export const VERSION_FILES = [
@@ -50,9 +51,17 @@ export { listMarkdownFiles } from './docs-files.mjs'
 
 /** CHANGELOG 最新版本段（`## x.y.z`）。 */
 export function changelogLatest(root) {
-  const text = readFileSync(join(root, 'CHANGELOG.md'), 'utf8')
-  const m = text.match(/^## (\d+\.\d+\.\d+)/m)
+  const m = changelogText(root).match(/^## (\d+\.\d+\.\d+)/m)
   return m ? m[1] : null
+}
+
+/** 读不到返回空串：CHANGELOG 缺失时由别的判据报，这里不该抛。 */
+function changelogText(root) {
+  try {
+    return readFileSync(join(root, 'CHANGELOG.md'), 'utf8')
+  } catch {
+    return ''
+  }
 }
 
 /** 七个清单的 version + ENGINE_VERSION + CHANGELOG 最新段必须一致。 */
@@ -99,21 +108,23 @@ export function checkVersionFace(root) {
   const findings = []
   const versions = []
   for (const rel of VERSION_FILES) {
-    const file = join(root, rel)
+    let text = ''
     try {
-      const json = JSON.parse(readFileSync(file, 'utf8'))
+      text = readFileSync(join(root, rel), 'utf8')
+      const json = JSON.parse(text)
       // 根 marketplace.json / .claude-plugin/marketplace.json 的版本在 plugins[0].version；
       // 其余清单是顶层 version。两种形状都认，避免"读不到就静默算 undefined"。
       const value = json.version ?? (Array.isArray(json.plugins) ? json.plugins[0]?.version : undefined)
-      versions.push({ where: rel, value })
+      // 行号在读到的那一刻定下：`"version": "x"` 那一行（冒号后有无空格各清单不一，按正则找）。
+      versions.push({ file: rel, value, line: lineOf(text, new RegExp(`"version"\\s*:\\s*"${escapeRe(value)}"`)) })
     } catch (error) {
-      findings.push({ rule: 'version-unreadable', file: rel, line: 1, detail: String(error && error.message) })
+      findings.push({ rule: 'version-unreadable', file: rel, line: 0, detail: String(error && error.message) })
     }
   }
-  const constFile = join(root, 'packages/core/src/core/constants.mjs')
-  const constText = readFileSync(constFile, 'utf8')
+  const constRel = 'packages/core/src/core/constants.mjs'
+  const constText = readFileSync(join(root, constRel), 'utf8')
   const em = constText.match(/ENGINE_VERSION\s*=\s*["']([^"']+)["']/)
-  versions.push({ where: 'packages/core/src/core/constants.mjs ENGINE_VERSION', value: em ? em[1] : null })
+  versions.push({ file: constRel, value: em ? em[1] : null, line: lineOf(constText, 'ENGINE_VERSION') })
 
   // ① 清单之间一致。基准取**众数**而非第一个：否则"改坏第一个"会把其余全部报红，
   //    一条错变成七条错，红的数量跟病灶无关，人就学会忽略红。
@@ -131,8 +142,8 @@ export function checkVersionFace(root) {
     if (base && v.value !== base) {
       findings.push({
         rule: 'version-inconsistent',
-        file: v.where,
-        line: 1,
+        file: v.file,
+        line: v.line,
         detail: `${v.value} ≠ ${base}（清单之间必须一致）`,
       })
     }
@@ -144,7 +155,7 @@ export function checkVersionFace(root) {
     findings.push({
       rule: 'version-changelog-behind',
       file: 'CHANGELOG.md',
-      line: 1,
+      line: lineOf(changelogText(root), `## ${latest}`),
       detail: `最新段 ${latest} 落后于清单 ${base}`,
     })
   }
@@ -274,7 +285,7 @@ export function checkStatusHeaders(root, docs = AUTHORITATIVE_DOCS) {
   for (const rel of docs) {
     const text = readFileSync(join(root, rel), 'utf8')
     if (!/^> \*\*状态\*\*：权威[^\n]*适用版本[^\n]*最后核对/m.test(text)) {
-      findings.push({ rule: 'missing-status-header', file: rel, line: 1, detail: '缺「> **状态**：权威 · 适用版本 … · 最后核对 …」' })
+      findings.push({ rule: 'missing-status-header', file: rel, line: 0, detail: '缺「> **状态**：权威 · 适用版本 … · 最后核对 …」' })
     }
   }
   return findings
@@ -306,7 +317,7 @@ export function checkIndexCoverage(root, docs = AUTHORITATIVE_DOCS) {
   const findings = []
   const indexPath = join(root, 'docs/INDEX.md')
   if (!existsSync(indexPath)) {
-    return [{ rule: 'missing-index', file: 'docs/INDEX.md', line: 1, detail: '索引文件不存在' }]
+    return [{ rule: 'missing-index', file: 'docs/INDEX.md', line: 0, detail: '索引文件不存在' }]
   }
   const text = readFileSync(indexPath, 'utf8')
   const reached = new Set()
@@ -317,7 +328,7 @@ export function checkIndexCoverage(root, docs = AUTHORITATIVE_DOCS) {
   }
   for (const rel of docs) {
     if (!reached.has(resolve(root, rel))) {
-      findings.push({ rule: 'index-missing', file: rel, line: 1, detail: '权威文档未出现在 docs/INDEX.md 的链接里' })
+      findings.push({ rule: 'index-missing', file: rel, line: 0, detail: '权威文档未出现在 docs/INDEX.md 的链接里' })
     }
   }
   return findings
@@ -361,15 +372,15 @@ export function checkReadmeMetrics(root) {
   const lines = readFileSync(file, 'utf8').split(/\r?\n/)
   const findings = []
   if (lines.length > README_LIMITS.lines) {
-    findings.push({ rule: 'readme-lines', file: 'README.md', line: 1, detail: `${lines.length} 行（上限 ${README_LIMITS.lines}）` })
+    findings.push({ rule: 'readme-lines', file: 'README.md', line: 0, detail: `${lines.length} 行（上限 ${README_LIMITS.lines}）` })
   }
   const headings = lines.filter((l) => /^#{1,6}\s/.test(l)).length
   if (headings > README_LIMITS.headings) {
-    findings.push({ rule: 'readme-headings', file: 'README.md', line: 1, detail: `${headings} 个标题（上限 ${README_LIMITS.headings}）` })
+    findings.push({ rule: 'readme-headings', file: 'README.md', line: 0, detail: `${headings} 个标题（上限 ${README_LIMITS.headings}）` })
   }
   const tableRows = lines.filter((l) => /^\|/.test(l) && !/^\|[\s:|-]+\|$/.test(l)).length
   if (tableRows > README_LIMITS.tableRows) {
-    findings.push({ rule: 'readme-table-rows', file: 'README.md', line: 1, detail: `${tableRows} 行表格（上限 ${README_LIMITS.tableRows}）` })
+    findings.push({ rule: 'readme-table-rows', file: 'README.md', line: 0, detail: `${tableRows} 行表格（上限 ${README_LIMITS.tableRows}）` })
   }
   lines.forEach((line, i) => {
     // 抹掉 URL / 链接目标 / 行内代码 / ISO 日期：版本号、badge、状态头日期都不算"正文数字"。

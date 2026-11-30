@@ -26,6 +26,7 @@
 import { readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { listMarkdownFiles } from './docs-core.mjs'
+import { lineAt, lineOf } from './where.mjs'
 
 export const STATUS_DOC = 'docs/STATUS.md'
 
@@ -41,7 +42,9 @@ export function parseStatusHeader(text) {
   // 只取第一个数值串；取不出 x.y.z 的一律当「无版本面」，不参与落后计算。
   const raw = v ? v[1].split(/[（(/、,，]/)[0].trim() : ''
   const numeric = /^\d+\.\d+\.\d+$/.test(raw) ? raw : null
-  return { status: m[1], version: numeric, rawVersion: v ? v[1] : null, date: d ? d[1] : null }
+  // 报点用：状态头在第几行。`docs-ack` 报「日期过期」时要指到这一行——日期就写在那儿。
+  const line = lineAt(head, m.index)
+  return { status: m[1], version: numeric, rawVersion: v ? v[1] : null, date: d ? d[1] : null, line }
 }
 
 /** 次版本号距离：`3.3.0 → 3.5.3` 得 2（跨大版本按 ×10 折算）。 */
@@ -133,11 +136,13 @@ export function checkStatusTable(root, files = listMarkdownFiles(root)) {
   try {
     got = readFileSync(target, 'utf8')
   } catch {
-    return [{ rule: 'status-table-stale', file: STATUS_DOC, line: 1, detail: '总表不存在，跑 `npm run docs:status` 生成' }]
+    // 文件都不存在，没有行号可给（0 → 渲染成只有文件名）。
+    return [{ rule: 'status-table-stale', file: STATUS_DOC, line: 0, detail: '总表不存在，跑 `npm run docs:status` 生成' }]
   }
   const keyOf = (t) => (t.match(/<!-- status-key[^\n]*\n([\s\S]*?)\n-->/) || [, ''])[1]
   if (keyOf(got) !== keyOf(want)) {
-    return [{ rule: 'status-table-stale', file: STATUS_DOC, line: 1, detail: '总表与各文档状态头不一致，跑 `npm run docs:status` 重新生成' }]
+    // 指到指纹块本身：重生成会整块替换，人要看的是"这里和现算不一致"。
+    return [{ rule: 'status-table-stale', file: STATUS_DOC, line: lineOf(got, '<!-- status-key'), detail: '总表与各文档状态头不一致，跑 `npm run docs:status` 重新生成' }]
   }
   return []
 }

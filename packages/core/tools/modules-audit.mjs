@@ -13,14 +13,14 @@
  *   node packages/core/tools/modules-audit.mjs --json     # 机器读
  *   node packages/core/tools/modules-audit.mjs --sync     # 写 docs/MODULES.md
  *   node packages/core/tools/modules-audit.mjs --check-doc  # 台账是否落后
+ *   node packages/core/tools/modules-audit.mjs --where    # 报点旁附上出错那一行原文
  *   node packages/core/tools/modules-audit.mjs --strict   # 清单有缺陷时 exit 1
  *
  * 退出码：默认只在 `--strict` 下因清单缺陷（路径缺失/重叠/未归属/id 重复）非零；
  * 「久未动」本身**永不**导致非零——那是信息，不是错误。
  */
 import { writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import {
   MODULES,
   MODULES_DOC,
@@ -33,17 +33,17 @@ import {
   checkModuleCoverage,
   checkModulesDoc,
 } from './lib/modules.mjs'
+import { renderFinding } from './lib/where.mjs'
+import { has, repoRoot } from './lib/cli.mjs'
 
-const HERE = dirname(fileURLToPath(import.meta.url))
-const ROOT = resolve(HERE, '..', '..', '..')
-const argv = process.argv.slice(2)
-const has = (k) => argv.includes(k)
+const ROOT = repoRoot(import.meta.url)
+const WHERE = has('--where')
 
 const data = collectModules(ROOT, MODULES)
 const coverage = collectCoverage(ROOT, MODULES)
 const problems = [
   ...checkModulePaths(ROOT, MODULES),
-  ...checkModuleIds(MODULES),
+  ...checkModuleIds(ROOT, MODULES),
   ...checkModuleOverlap(ROOT, MODULES),
   ...checkModuleCoverage(ROOT, MODULES),
 ]
@@ -64,7 +64,8 @@ const dirty = data.rows.filter((r) => r.dirty)
 
 if (has('--check-doc')) {
   const docFindings = checkModulesDoc(ROOT)
-  process.stdout.write(docFindings.length ? `[modules] ${docFindings[0].detail}\n` : '[modules] 台账与现算一致\n')
+  // 带上位置：这条闸门红的时候，人要去改的是 `docs/MODULES.md` 的指纹块，不是整个文件。
+  process.stdout.write(docFindings.length ? `[modules] ${renderFinding(docFindings[0], { root: ROOT, withSource: WHERE })}\n` : '[modules] 台账与现算一致\n')
   process.exit(docFindings.length ? 1 : 0)
 }
 
@@ -104,5 +105,6 @@ if (has('--table')) {
   )
 }
 
-for (const p of problems) process.stdout.write(`  ✗ [${p.rule}] ${p.detail}\n`)
+// 报点带 `file:line`（此前只有 rule + detail，一条命令跳到文件开头等于没定位）。
+for (const p of problems) process.stdout.write(`  ✗ ${renderFinding(p, { root: ROOT, withSource: WHERE })}\n`)
 process.exit(has('--strict') && problems.length ? 1 : 0)

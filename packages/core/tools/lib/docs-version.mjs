@@ -21,6 +21,7 @@
 import { readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { listMarkdownFiles, publishedMax } from './docs-core.mjs'
+import { lineAt } from './where.mjs'
 
 const VERSION_CLAIM_RES = [
   [/当前(?:版本)?\s*[*`]*v?(\d+\.\d+\.\d+)/g, '当前'],
@@ -103,16 +104,18 @@ export function checkReadmeVersionFace(root, published = publishedMax(root)) {
     }
     const shown = []
     const badge = text.match(/badge\/version-(\d+\.\d+\.\d+)/)
-    if (badge) shown.push({ where: `${rel} badge`, value: badge[1] })
+    if (badge) shown.push({ face: '版本徽章', value: badge[1], line: lineAt(text, badge.index) })
     const head = text.match(/适用版本\s*(\d+\.\d+\.\d+)/)
-    if (head) shown.push({ where: `${rel} 状态头`, value: head[1] })
+    if (head) shown.push({ face: '状态头', value: head[1], line: lineAt(text, head.index) })
     for (const s of shown) {
       if (allowed.has(s.value)) continue
+      // 早先 `file` 里塞的是 `README.md badge` 这种自造串——它既不是路径也不是行号，
+      // 跳不过去、也读不出原文。现在 file 是真路径，行号指到徽章/状态头那一行。
       findings.push({
         rule: 'version-face-stale',
-        file: s.where,
-        line: 1,
-        detail: `${s.value} 既非已推送 ${published}，也非清单 ${tree ?? '(读不到)'}`,
+        file: rel,
+        line: s.line,
+        detail: `${s.face}写 ${s.value}，既非已推送 ${published}，也非清单 ${tree ?? '(读不到)'}`,
       })
     }
   }

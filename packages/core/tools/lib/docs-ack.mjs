@@ -78,15 +78,17 @@ export function checkAckFreshness(root, files = listMarkdownFiles(root)) {
     if (!head || head.status !== '权威') continue
     const commit = dates.get(rel)
     if (!commit) continue // 未入库（新文件还没提交）：无从比较，不假红
+    // 报点指到状态头那一行：要改的日期就写在那儿，指到文件开头等于让人再找一遍。
+    const line = head.line || 0
     if (!head.date) {
-      findings.push({ rule: 'missing-ack', file: rel, line: 1, detail: `权威文档缺「最后核对」日期（最后提交 ${commit}）` })
+      findings.push({ rule: 'missing-ack', file: rel, line, detail: `权威文档缺「最后核对」日期（最后提交 ${commit}）` })
       continue
     }
     if (head.date < commit) {
       findings.push({
         rule: 'stale-ack',
         file: rel,
-        line: 1,
+        line,
         detail: `最后核对 ${head.date} 早于最后提交 ${commit}——正文改过而状态头没跟上`,
       })
     }

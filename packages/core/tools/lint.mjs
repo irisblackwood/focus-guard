@@ -28,6 +28,7 @@
  * 用法：
  *   node packages/core/tools/lint.mjs              # 明细
  *   node packages/core/tools/lint.mjs --brief      # 一行（供 npm run check）
+ *   node packages/core/tools/lint.mjs --where      # 每条问题附上出错那一行原文
  *   node packages/core/tools/lint.mjs --json
  *   node packages/core/tools/lint.mjs --strict     # 超债务上限 exit 1
  *   node packages/core/tools/lint.mjs <目录...>    # 只扫指定目录
@@ -42,25 +43,22 @@
  */
 
 import { readFileSync } from 'node:fs'
-import { dirname, relative, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { relative, resolve } from 'node:path'
 // 去字面量与注释：与 smells.mjs 共用同一实现（2026-10-27 抽到 tools/lib/）。
 // 各写一份必然分叉——smells 那份就漏了正则字面量，把 398 行的函数抹成 0。
 import { stripLiterals } from './lib/source-text.mjs'
 // 目录遍历复用 lib 里那一份：带 SKIP_DIRS 的版本曾在 lint / smells 各抄一遍（2026-11-17 收成参数）。
 import { walk } from './lib/import-graph.mjs'
 import { scanIdioms, IDIOMS } from './lib/idioms.mjs'
+import { renderFinding } from './lib/where.mjs'
+import { has, positionals, repoRoot } from './lib/cli.mjs'
 
-const HERE = dirname(fileURLToPath(import.meta.url))
-// 仓库根可覆盖：测试要造夹具目录跑真扫描，否则这个工具自己没被测量。
-// 与 FG_AUDIT_FILE 同一思路——**测试必须能把被测对象指到别处**。
-const REPO = process.env.FG_REPO_ROOT ? resolve(process.env.FG_REPO_ROOT) : resolve(HERE, '../../..')
-
-const argv = process.argv.slice(2)
-const BRIEF = argv.includes('--brief')
-const AS_JSON = argv.includes('--json')
-const STRICT = argv.includes('--strict')
-const dirArgs = argv.filter((a) => !a.startsWith('--'))
+const REPO = repoRoot(import.meta.url)
+const BRIEF = has('--brief')
+const AS_JSON = has('--json')
+const WHERE = has('--where')
+const STRICT = has('--strict')
+const dirArgs = positionals()
 
 const DEFAULT_ROOTS = ['packages/core/src', 'packages/core/tools', 'packages/core/tests', 'packages/core/hooks', 'packages/extended/src']
 const roots = (dirArgs.length ? dirArgs : DEFAULT_ROOTS).map((d) => resolve(REPO, d))
@@ -71,6 +69,9 @@ const roots = (dirArgs.length ? dirArgs : DEFAULT_ROOTS).map((d) => resolve(REPO
  */
 const BUDGET = 0
 const GATED = /^packages\/(core\/(src|tools|tests)|extended\/src)\//
+
+/** brief 超限时逐条点名的上限。 */
+const BRIEF_SHOW = 8
 
 const SKIP_DIRS = new Set(['node_modules', '.git', '.stryker-tmp', '.mutate-tmp', 'reports', '.ai'])
 
@@ -255,11 +256,16 @@ if (AS_JSON) {
     .map(([r, n]) => `${r} ${n}`)
   const gate = gated.length > BUDGET ? `活跃层 ${gated.length} 条 > 上限 ${BUDGET} ❌` : `活跃层 ${gated.length}/${BUDGET} ✅`
   console.log(`房规检查：${files.length} 文件，问题 ${findings.length} 条${parts.length ? `（${parts.join(' / ')}）` : ''}；${gate}${frozen ? `，封存层 ${frozen} 条不计` : ''}`)
+  // 超限就把活跃层 offenders 就地列出来：CI 上看到"1 条 > 上限 0"却不知道是哪一行，等于又跑一趟。
+  if (gated.length > BUDGET) {
+    for (const f of gated.slice(0, BRIEF_SHOW)) console.log(`    ${renderFinding(f, { root: REPO, withSource: WHERE })}`)
+    if (gated.length > BRIEF_SHOW) console.log(`    …另 ${gated.length - BRIEF_SHOW} 条，跑 npm run lint 看全量`)
+  }
 } else {
   console.log(`房规检查：${files.length} 文件，问题 ${findings.length} 条\n`)
   if (!findings.length) console.log('无问题。')
   for (const f of findings.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line)) {
-    console.log(`${f.file}:${f.line}\t[${f.rule}] ${f.detail}`)
+    console.log(renderFinding(f, { root: REPO, withSource: WHERE }))
   }
   console.log('\n不报的三类（各有理由）：curly 房规 / `== null` 惯用法 / 空 catch 三级兜底。')
   console.log(`闸门口径：活跃层 ${gated.length} 条 / 上限 ${BUDGET}；封存层 ${frozen} 条（hooks/）只报不计。`)
