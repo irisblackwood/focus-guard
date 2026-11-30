@@ -350,7 +350,9 @@ export function checkModulesDoc(repo) {
     return [{ rule: 'modules-doc-stale', file: MODULES_DOC, line: 0, detail: '台账不存在，跑 `npm run modules:sync` 生成' }]
   }
   // 只比结构指纹，不比逐字：表里全是会随「现在」变的量，逐字比对会让开发中途的 check 无故变红。
-  const keyOf = (t) => (t.match(/<!-- modules-key[^\n]*\n([\s\S]*?)\n-->/) || [, ''])[1]
+  // **换行先归一**：Windows runner 检出时 `core.autocrlf` 会把 LF 变 CRLF，而 `renderModules` 现算的是 LF——
+  // 指纹里混进一个 `\r` 就整块不等，2026-11-30 的发布闸正是这么红的（本地绿、CI 红，同一条判据两份答案）。
+  const keyOf = (t) => (t.replace(/\r\n/g, '\n').match(/<!-- modules-key[^\n]*\n([\s\S]*?)\n-->/) || [, ''])[1]
   if (keyOf(got) !== keyOf(want)) {
     return [{ rule: 'modules-doc-stale', file: MODULES_DOC, line: lineOf(got, '<!-- modules-key'), detail: '台账与模块清单不一致（清单改了没重生成），跑 `npm run modules:sync`' }]
   }
