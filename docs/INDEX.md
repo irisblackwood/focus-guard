@@ -1,6 +1,6 @@
 # 文档索引（docs/INDEX.md）
 
-> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-11-27
+> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-11-30
 
 > 3.3 D2：新会话按本页在 **10 分钟**内定位到该读的那份文档。
 > 状态口径：**权威** = 与实现同步、可据此裁决；**参考** = 有价值但可能滞后；**台账** = 过程记录，读取前先看日期；**归档** = 已过期，仅作历史。
@@ -16,14 +16,14 @@
 6. 基准与数字单点 → [BENCH.md](../packages/core/docs/BENCH.md)
 7. 变了什么 → [CHANGELOG.md](../CHANGELOG.md)；为什么这么改 / 排到哪 → [VERSION-PLAN.md](../packages/core/docs/VERSION-PLAN.md)；过程记录 → [HANDOFF-2026-10-27.md](archive/HANDOFF-2026-10-27.md)（已归档；3.2.x 时期那一轮，**此后未再写 HANDOFF**）
 8. **发现新缺口怎么记账** → [RULES.md](../packages/core/docs/RULES.md) **第十五章之四（第九十二条）**：适用范围、标记编排版本、两条必写理由、记录不等于动手、验收须可复跑
-9. **记忆改革要抄什么、不抄什么** → [MEMORY-4.5-PLAN.md](../packages/core/docs/MEMORY-4.5-PLAN.md) **§五·补**：外部参照 `memory-brain` 的**48 条可抄清单**（判据 7 / 参数 8 / 工程 9 / 开机包 10 / 注入 4 / 输出护栏 6 / 幂等 4），**三个最大差距**是「没有降级为倾向这一档」「据是结论不是方法」「没有开机包」；另有**8 件不抄**、**3D 脑 UI 与 CC BY-SA 3.0 红线**、不接运行时的两条硬理由，以及写死的判据「记忆的消费者是闸门，不是模型」
+9. **记忆改革要抄什么、不抄什么** → [MEMORY-4.5-PLAN.md](../packages/core/docs/MEMORY-4.5-PLAN.md) **第五节·补**：外部参照 `memory-brain` 的**48 条可抄清单**（判据 7 / 参数 8 / 工程 9 / 开机包 10 / 注入 4 / 输出护栏 6 / 幂等 4），**三个最大差距**是「没有降级为倾向这一档」「据是结论不是方法」「没有开机包」；另有**8 件不抄**、**3D 脑 UI 与 CC BY-SA 3.0 红线**、不接运行时的两条硬理由，以及写死的判据「记忆的消费者是闸门，不是模型」
 10. **改判定链之前查什么、这些约束从哪来** → 两份配对读：[DESIGN-CONSTRAINTS.md](DESIGN-CONSTRAINTS.md)（判据）+ [THEORY-BASIS.md](THEORY-BASIS.md)（来源）。前者十一条约束、失效模式与落点；后者七层理论、50 脑区归类、记忆与神经元机制、8 篇文献。**约束必须能说出「不做会怎么坏」，说不出的不进判据页**
 11. **哪些漏洞要修、哪些按判据不做** → [THREAT-MODEL.md](../packages/core/docs/THREAT-MODEL.md)：判据是「**本插件不防攻击者，防的是插件自己把用户的机器/数据弄坏**」。含四类损害（删用户东西 / 漏凭据 / 写坏文件 / 静默失效）、2026-11-01 红队的已修清单，以及**三条明确不做**（属主校验 / 状态签名 / `FG_PYTHON` 白名单）——**别再把它们当缺口翻出来**
-12. **文档自身怎么校验** → `npm run docs:lint`（状态头 / 链接 / 版本面）+ `npm run docs:drift`（文档里的 npm 命令、仓库路径、`FG_*` 变量是否真实存在）+ `npm run docs:refs`（`VERSION-PLAN.md §1.7` 这类小节引用是否指得到、`§1.7 … N 条` 的条数是否符实；`--strict` 已进 `check`）+ `npm run modules:table`（模块最后一次改动）
+12. **文档自身怎么校验** → `npm run docs:lint`（状态头 / 链接 / 版本面）+ `npm run docs:drift`（文档里的 npm 命令、仓库路径、`FG_*` 变量是否真实存在）+ `npm run docs:refs`（`VERSION-PLAN.md 1.7 节` 这类小节引用是否指得到、`1.7 节 … N 条` 的条数是否符实；`--strict` 已进 `check`）+ `npm run modules:table`（模块最后一次改动）
 
 ## 二、文档目录
 
-> **状态 / 适用版本 / 最后核对 / 落后几档，统一看 [STATUS.md](STATUS.md)，本页不抄。**
+> 状态 / 适用版本 / 最后核对 / 落后几档，统一看 [STATUS.md](STATUS.md)，本页不抄。
 > **份数、模块数、行数一类会变的计数，本页也不抄**——写「40 份」的那行在文档涨到 42 份时就成了假话，
 > 而没有任何判据盯着本页的描述列（它只查链接可达与覆盖完整）。要数字就去源表取。
 >
@@ -49,7 +49,7 @@
 | [CHANGELOG.md](../CHANGELOG.md) | 发布记录（变了什么） |
 | [RULES.md](../packages/core/docs/RULES.md) | 法条与未机械化清单 |
 | [ARCH-MAP.md](../packages/core/docs/ARCH-MAP.md) | 能力状态 + 代码锚点 + 缺口 + **待裁决** |
-| [VERSION-PLAN.md](../packages/core/docs/VERSION-PLAN.md) | **计划唯一载体**：3.3→4.0 排期与完成态语义，含 §1.7 测试债务六档（3.5.4→3.5.9）与退出判据 |
+| [VERSION-PLAN.md](../packages/core/docs/VERSION-PLAN.md) | **计划唯一载体**：3.3→4.0 排期与完成态语义，含 1.7 节测试债务六档（3.5.4→3.5.9）与退出判据 |
 | [RELEASE-POLICY.md](../packages/core/docs/RELEASE-POLICY.md) | 计数 / 受众口径 / 版本面 |
 | [WRITING-STYLE.md](../packages/core/docs/WRITING-STYLE.md) | 文档排版判据 |
 | [BENCH.md](../packages/core/docs/BENCH.md) | 基准跑法与数字快照 |
@@ -57,7 +57,7 @@
 | [MEMORY-HYBRID.md](../packages/core/docs/MEMORY-HYBRID.md) | 记忆检索混合接入：三档 × 四档规模的 token/召回/延迟定量对比，分档阈值、钉选硬上限、四阶段迁移；**检索做成工具而非自动注入**（否则毁前缀稳定） |
 | [PROFILE-TUNING.md](../packages/core/docs/PROFILE-TUNING.md) | 画像回流台账（人工批准制） |
 | [MCP-4.0-PLAN.md](../packages/core/docs/MCP-4.0-PLAN.md) | 4.0 Hook 完全态调研 |
-| [MEMORY-4.5-PLAN.md](../packages/core/docs/MEMORY-4.5-PLAN.md) | 4.5 记忆系统独立 / 静态知识库 / 伪 RLHF 联动；**§八 沉淀与检索三层路线**（先修沉淀再谈检索） |
+| [MEMORY-4.5-PLAN.md](../packages/core/docs/MEMORY-4.5-PLAN.md) | 4.5 记忆系统独立 / 静态知识库 / 伪 RLHF 联动；**第八节 沉淀与检索三层路线**（先修沉淀再谈检索） |
 | [MEMORY-RECALL-EVAL.md](../packages/core/docs/MEMORY-RECALL-EVAL.md) | 记忆检索离线评测：结构化全量注入 vs 向量 top-k，召回率与 token 对照 |
 | [BRAIN-VIZ.md](../packages/core/docs/BRAIN-VIZ.md) | 脑可视化渲染实现：一个脚本三种跑法 / 星空与黑洞怎么画 / draw call 拆分 |
 | [LEGISLATION-LAW.md](../packages/core/docs/LEGISLATION-LAW.md) | 立法程序 |

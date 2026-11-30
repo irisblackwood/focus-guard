@@ -1,9 +1,9 @@
 # 基准测试（Bench）
 
-> **状态**：权威 · 适用版本 3.5.3 · 最后核对 2026-11-28
+> **状态**：权威 · 适用版本 3.5.3 · 最后核对 2026-11-30
 
 > 2026-11-19 核对：五类命令与实现路径全部可达、任务集实测 50 组 / 57 次调用与文中一致；
-> 四处行号锚点已失效并改为符号名（见 §三）。**§一、§二 的延迟与 token 数字仍是 10-29 / 11-02 快照，本轮未重测**——
+> 四处行号锚点已失效并改为符号名（见 第三节）。第一节、第二节 的延迟与 token 数字仍是 10-29 / 11-02 快照，本轮未重测——
 > 引用前先看日期，本节不假装它们是当前值。
 
 五类基准，各回答一个问题。全部零外部依赖，命令直接跑。
@@ -310,7 +310,7 @@ Windows **391**（再加 `focus-guard-env` 154）。改动注入正文后应重�
 | 数字 | 含义 | 出处 |
 |---|---|---|
 | **222** | `SESSION_RULES` 静态文本（149 全角 + 73 半角，含 FUSE_PHRASE） | `constants.mjs` 的 `SESSION_RULES` |
-| **237** | DSH 侧实际注入 = 222 + `focus-guard-cost` 15（**不含**执行体段） | `src/dsh/guard/runtime.mjs`（`focus-guard-cost` 段） |
+| **237** | DSH 侧实际注入 = 222 + `focus-guard-cost` 15（**不含**执行体段） | `src/dsh/seams/runtime.mjs`（`focus-guard-cost` 段） |
 | **391** | Windows 上实际注入 = 237 + `focus-guard-env` 154（2026-11-28 起） | `src/dsh/seams/prompt-rules.mjs`（`focus-guard-env` 段） |
 | **300** | `npm run bench` 读数 = guard.mjs stdout（222 + JSON 信封 78；工作区有 `HANDOFF.md` 时 +46 = 346） | `token-bench.mjs` |
 | **3152** | 场景加权合计（另一维度，别与上面三个直接比） | `ARCHITECTURE.md` 的「常驻注入的体量」表 |

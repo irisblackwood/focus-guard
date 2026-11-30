@@ -8,11 +8,16 @@
  * 这两类错**都能被机器判**，却一直靠人翻。凡「靠人记得」的约定，等于大部分时候没做。
  *
  * 两类判据：
- *   1. `section-missing` / `doc-missing`：点名了文档的小节引用（`VERSION-PLAN.md §1.1`、
- *      `` [`X.md`](X.md) §待裁决 ``），目标文档必须存在且有对应标题。
+ *   1. `section-missing` / `doc-missing`：点名了文档的小节引用（`VERSION-PLAN.md 1.1 节`、
+ *      `` [`X.md`](X.md) 「待裁决」表 ``），目标文档必须存在且有对应标题。
  *      数字按标题编号比，中文按标题**包含**比。
- *   2. `plan-count`：`§1.7 … N 条` 的 N，必须等于该小节下任务表的实际行数。
+ *   2. `plan-count`：`1.7 节 … N 条` 的 N，必须等于该小节下任务表的实际行数。
  *      条数是最容易腐坏的数字——改排期时没人会回来数一遍。
+ *
+ * **两种写法并存（2026-11-29）**：`§1.11` 与 `1.11 节` 都认。`§` 是英文 section sign，
+ * 中文读者多数不认识，新写的文档一律用「编号 + 节」；但归档交接单、会话导出里还是 `§`，
+ * 那两份是证据不能改写——所以这里**兼容两种**，不是换掉一种。
+ * 只认节号不认符号的闸，换写法当天就等于被关掉一半。
  *
  * **只判点名了的引用**（2026-11-27 首跑教训）：
  * 裸写的 `§7` 在中文叙述里既可能指本文小节，也可能指「拆开前的那个技能的第 7 节」，
@@ -69,7 +74,41 @@ const NUMERIC_HEADING = /^(\d+[A-Za-z]?(?:\.\d+)*)(?:[\s.、]|$)/
  * 中文分支要停在 `/`、`*`、`` ` ``、`|` 上——`§五/§六`、`§五·补**`、`§八/§九/§十`
  * 都是并列引用，吃进一个 token 就变成「没有这一节」的假红。
  */
-const SECTION = /(\d+[A-Za-z]?(?:\.\d+)*|[\u4e00-\u9fa5\u3007][^\s，。、；：（）)」】「`|*/]*)/
+const CN_DIGIT = '〇一二三四五六七八九十'
+const CN_TOKEN = `[${CN_DIGIT}][^\\s，。、；：（）)」】「\`|*/]*`
+
+/**
+ * 两种写法的公共出口：`§1.11`（旧）与 `1.11 节` / `第 1.11 节`（2026-11-29 起的新写法）。
+ * 中文节号只认带「第」的形式（`第八节`、`第二节·补`）——裸的 `3 节` 在正文里可能是
+ * 「分 3 节」那种叙述，收进来就是新的假红。
+ */
+const NUM_HEAD = '\\d+[A-Za-z]?(?:\\.\\d+)*'
+const REF_PATTERNS = [
+  new RegExp(`§\\s*(${NUM_HEAD}|${CN_TOKEN})`, 'g'),
+  // 前置边界：`AB-PROMPTS.md` P0 节 里的「0 节」不是节号——P0 是那一节的**名字**，
+  // 而 NUM_HEAD 只认数字开头。不挡边界，`P0 节` 会被读成「第 0 节」并报假红。
+  new RegExp(`(?:第\\s*)?(?<![\\w.])(${NUM_HEAD})\\s*节`, 'g'),
+  new RegExp(`第\\s*([${CN_DIGIT}][^\\s，。、；：（）)」】「\`|*/]*?)\\s*节`, 'g'),
+]
+
+/**
+ * 逐处产出 `{ at, ref, len }`：`at` 是编号起点（往回找文档名要从这里切），
+ * `len` 是编号长度（判「N 条」时接着往后取）。
+ * 三种写法可能在同一行给出同一个位置，按 `at` 去重。
+ */
+export function sectionRefs(line) {
+  const seen = new Map()
+  for (const re of REF_PATTERNS) {
+    re.lastIndex = 0
+    for (let m = re.exec(line); m; m = re.exec(line)) {
+      const ref = m[1]
+      if (!ref) continue
+      const at = m.index + m[0].lastIndexOf(ref)
+      if (!seen.has(at)) seen.set(at, { at, ref, len: ref.length })
+    }
+  }
+  return [...seen.values()].sort((a, b) => a.at - b.at)
+}
 
 /**
  * 文档名出现的三种写法，按**优先级**从左到右：
@@ -188,13 +227,10 @@ function check(docPath, lines, allDocs, resolveDoc) {
   const self = indexHeadings(lines)
 
   lines.forEach((line, i) => {
-    for (let at = line.indexOf('§'); at !== -1; at = line.indexOf('§', at + 1)) {
+    for (const { at, ref } of sectionRefs(line)) {
       const namedDoc = nearestDoc(line.slice(0, at))
-      const m = line.slice(at + 1).match(SECTION)
-      if (!m) continue
-      // 裸引用不判：中文叙述里的 `§` 多数不是引用，机器分不清，硬判会淹掉真问题。
+      // 裸引用不判：中文叙述里的节号多数不是引用，机器分不清，硬判会淹掉真问题。
       if (!namedDoc) continue
-      const ref = m[1]
       const target = resolveDoc(docPath, namedDoc)
       if (!target) {
         problems.push({ rule: 'doc-missing', file: docPath, line: i + 1, detail: `引用了不存在的文档 ${namedDoc}` })
@@ -210,7 +246,7 @@ function check(docPath, lines, allDocs, resolveDoc) {
           rule: 'section-missing',
           file: docPath,
           line: i + 1,
-          detail: `${namedDoc} 里没有 §${ref}`,
+          detail: `${namedDoc} 里没有「${ref}」这一节`,
         })
       }
     }
@@ -219,35 +255,33 @@ function check(docPath, lines, allDocs, resolveDoc) {
 }
 
 /**
- * 「§1.7 … N 条」：条数声明必须与实际任务行数一致。
+ * 「1.7 节 … N 条」：条数声明必须与实际任务行数一致。
  * 三处止损，都来自首跑的假红：
  *   - `至少 3 条` 是粒度规矩，不是条数声明；
- *   - `合计 27 + 12 + 10 条` 是算式，取最后一个数会得出「§1.7 = 10 条」；
- *   - 隔着 40 字的「条」跟前面的 `§` 不是一回事。
+ *   - `合计 27 + 12 + 10 条` 是算式，取最后一个数会得出「1.7 = 10 条」；
+ *   - 隔着 40 字的「条」跟前面的节号不是一回事。
  */
 function checkCounts(docPath, lines, counts) {
   const problems = []
   const CLAIM = /^([^\n]{0,40}?)(\d+)\s*条/
   const NOT_A_CLAIM = /至少|≥|>=|\+|合计|累计/
   lines.forEach((line, i) => {
-    // 逐个 `§` 独立判，不用 matchAll：`§1.7 定档 + §1.7.1 任务拆解（27 条）` 里
-    // `§1.7` 因算式被跳过，但它会把游标带到「27 条」之后，于是 `§1.7.1` 的 27 永远查不到。
-    for (let at = line.indexOf('§'); at !== -1; at = line.indexOf('§', at + 1)) {
-      const rest = line.slice(at + 1)
-      const sec = rest.match(/^(\d+(?:\.\d+)*)/)
-      if (!sec) continue
-      const claim = rest.slice(sec[0].length).match(CLAIM)
+    // 逐个节号独立判，不游标推进：`1.7 节 定档 + 1.7.1 节 任务拆解（27 条）` 里
+    // `1.7` 因算式被跳过，但它会把游标带到「27 条」之后，于是 `1.7.1` 的 27 永远查不到。
+    for (const { at, ref, len } of sectionRefs(line)) {
+      if (!/^\d/.test(ref)) continue // 只有数字节号有任务表
+      const claim = line.slice(at + len).match(CLAIM)
       if (!claim) continue
       const [, gap, claimed] = claim
       if (NOT_A_CLAIM.test(gap)) continue
-      const actual = counts.get(sec[1])
+      const actual = counts.get(ref)
       if (actual === undefined) continue // 该小节没有任务表，不是条数声明
       if (Number(claimed) !== actual) {
         problems.push({
           rule: 'plan-count',
           file: docPath,
           line: i + 1,
-          detail: `§${sec[1]} 声明 ${claimed} 条，实际 ${actual} 条`,
+          detail: `${ref} 节声明 ${claimed} 条，实际 ${actual} 条`,
         })
       }
     }

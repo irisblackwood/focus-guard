@@ -70,7 +70,7 @@
   FG 可据此做：开局注入隔离要求、收尾审计、污染判定、未取证回滚提示。**hooks 在子代理内同样触发**，
   输入带 `agent_id`/`agent_type`——这是“高污染任务隔离”的真正抓手。
 - 子代理定义可带 `tools` / `disallowedTools` / `mcpServers` / `permissionMode` / `hooks` / `isolation: worktree`；
-  **但 plugin 提供的 subagent 会忽略 `hooks`/`mcpServers`/`permissionMode`**——所以“插件分发 subagent”要在
+  但 plugin 提供的 subagent 会忽略 `hooks`/`mcpServers`/`permissionMode`——所以“插件分发 subagent”要在
   插件 `hooks/hooks.json` + `.mcp.json` 层做，而不是写进 subagent frontmatter。
 - 结论：FG 不能“命令 Claude 开子代理”，但能“拒绝/强制隔离/审计子代理”，并把 `fg_delegate` 做成
   返回“派发指令模板”的工具（模型拿到模板再调 `Agent`），形成软引导。
@@ -171,7 +171,7 @@
   tool search 天然按需暴露（直接解决 3.0.8 的 253 工具 / 127k 前缀问题）。
 - **不能**的部分：MCP 没有工具拦截点（必须靠 hooks 触发）；MCP 不能主动派发子代理（只能约束/审计）；
   `updatedInput` 只在 allow 路径生效。
-- 所以 4.0 的准确表述是：**“废除外挂脚本 Hook（guard.mjs），把 Hook 降级为 HTTP 触发线，内核迁入 MCP 常驻进程”**。
+- 所以 4.0 的准确表述是：“废除外挂脚本 Hook（guard.mjs），把 Hook 降级为 HTTP 触发线，内核迁入 MCP 常驻进程”。
   这既满足“跟上新功能”，也不与宿主能力对抗。
 
 ---

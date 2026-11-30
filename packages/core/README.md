@@ -42,7 +42,7 @@ Standalone (CLI only, no host): `npm install focus-guard` — ships the `focus-g
 
 > **Mutually exclusive** with the official bridge (`@deepseek-ai/dsh-hooks-claude-code`). Both mount the same seams; mounting both double-runs every hook — pick one.
 >
-> **The bridge is maintained by the official repository; this package is only the adapter.**
+> The bridge is maintained by the official repository; this package is only the adapter.
 > Install/confirm the bridge first, then mount this package's `hooks/hooks.json`.
 > Supported bridge range: `>=0.2.1-rc.1 <0.3.0` (verified `0.2.1-rc.1` / `0.2.2-rc.5`).
 > Outside the range the session start warns `bridge-incompatible` with upgrade/rollback
@@ -108,7 +108,7 @@ hooks/guard.mjs      ZCode execution shell (sealed: independent version)
 
 **Layering rule**: the master layer must not depend back on the adapter layer (locked by an acceptance test). Dependency direction is `core → adapters → seams`, one way only.
 
-**The methodology skill ships with the package**: the writing gate asks you to load a methodology skill before touching files on a vague dev task, and the skill it recognises is this package's own `skills/focus-plan` — no external skill required. If you have superpowers installed, `brainstorming` / `writing-plans` are accepted too (compatibility, not a prerequisite); any skill whose name contains plan / brainstorm / design / spec is accepted as well. To drop the layer entirely: `FG_WRITING_GATE=off`. So "zero-dependency" here is literal: zero npm dependencies and zero external-skill dependencies.
+The methodology skill ships with the package: the writing gate asks you to load a methodology skill before touching files on a vague dev task, and the skill it recognises is this package's own `skills/focus-plan` — no external skill required. If you have superpowers installed, `brainstorming` / `writing-plans` are accepted too (compatibility, not a prerequisite); any skill whose name contains plan / brainstorm / design / spec is accepted as well. To drop the layer entirely: `FG_WRITING_GATE=off`. So "zero-dependency" here is literal: zero npm dependencies and zero external-skill dependencies.
 
 ## Commands
 

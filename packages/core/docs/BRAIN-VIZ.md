@@ -17,7 +17,7 @@
 | `npm run brain:cosmic` | **强制**皮层版（`--strict`）：没有生成器就报错 exit 1，不静默退回 |
 | `npx focus-guard-brain` | 与 `npm run brain` 等价（`bin` 指向同一脚本） |
 
-**判据是 `.focus-guard/viz/build-brain2.mjs` 在不在**，不是 `assets/cortex.bin` 在不在——两者都在时，走的是皮层版。
+判据是 `.focus-guard/viz/build-brain2.mjs` 在不在，不是 `assets/cortex.bin` 在不在——两者都在时，走的是皮层版。
 
 | 档 | 触发条件 | 脑壳 | 背景 | 产物 |
 |---|---|---|---|---|

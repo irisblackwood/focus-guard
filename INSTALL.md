@@ -1,6 +1,6 @@
 # 司会 Keepward 安装指南（v3.5.3）
 
-> **状态**：权威 · 适用版本 3.5.3 · 最后核对 2026-11-26
+> **状态**：权威 · 适用版本 3.5.3 · 最后核对 2026-11-30
 
 前置要求：Node.js ≥ 18.17（引擎零依赖，仅用内置模块；与 `package.json` 的 `engines` 一致）。逐行验证：
 
@@ -13,14 +13,14 @@ node -v
 | 平台 | 插件结构 | 拦截语义 | 安装方式 |
 |---|---|---|---|
 | **ZCode** | `.zcode-plugin/plugin.json` + `packages/core/hooks/hooks.json` | PreToolUse 退出码 2 / `decision:block` **硬拦截** | 插件市场（市场源刷新 + UI 更新） |
-| **DSH·原生插件**（推荐，3.0.5 起） | `packages/core/` 的 `dsh` 字段 + `src/dsh/` 的宿主事件 | **8 个宿主事件 / 十余条监听**（以 `src/dsh/index.js` 的 register 调用为准）：`tools/pre-execute` 拦截判定（资格审核 + `fg_apply`/`fg_appeal` + 模型画像 + 命令硬校验 + 红线豁免）、`system-prompt/assemble` 注入、`tools/post-execute` 成本与进度、`agent/pre-step` turn/step 留痕、`agent/turn-stopping` 熔断结算、`agent/request-error` 撞窗告警、`session/event` 压缩监察 | `dsh plugin --profile <name> add focus-guard`（三种写法见 §2A） |
+| **DSH·原生插件**（推荐，3.0.5 起） | `packages/core/` 的 `dsh` 字段 + `src/dsh/` 的宿主事件 | **8 个宿主事件 / 十余条监听**（以 `src/dsh/index.js` 的 register 调用为准）：`tools/pre-execute` 拦截判定（资格审核 + `fg_apply`/`fg_appeal` + 模型画像 + 命令硬校验 + 红线豁免）、`system-prompt/assemble` 注入、`tools/post-execute` 成本与进度、`agent/pre-step` turn/step 留痕、`agent/turn-stopping` 熔断结算、`agent/request-error` 撞窗告警、`session/event` 压缩监察 | `dsh plugin --profile <name> add focus-guard`（三种写法见 2A 节） |
 | **DSH·官方桥** | 桥 `@deepseek-ai/dsh-hooks-claude-code` 挂载 `packages/core/hooks/hooks.json`（Claude 方言） | **同等硬拦截**：exit 2 阻断工具/提示、`ask` 原生审批、stderr 原文透传给模型、Stop 打回强制续步。但**不含**原生插件独有的资格审核与申辩 | profile 的 `cordis.patch.yml` 挂桥（见下文逐行步骤） |
 
 注意 **DSH 的两条路互斥**——原生插件与官方桥监听同一条 pre-execute 缝，**同时挂载即双跑**。二选一。
 
 ### 官方桥的前置、版本对应与责任边界
 
-**官方桥 `@deepseek-ai/dsh-hooks-claude-code` 由官方仓库维护**；本仓库只提供**适配层**
+官方桥 `@deepseek-ai/dsh-hooks-claude-code` 由官方仓库维护；本仓库只提供**适配层**
 （`packages/core/hooks/hooks.json` 与 `packages/core/src/dsh/` 的事件映射），不包含桥本体。
 
 **安装顺序（走官方桥时）**：先装/确认官方桥，再装本包——
@@ -29,7 +29,7 @@ node -v
 :: 1) 先确认桥在（版本号要能打印出来）
 npm ls -g @deepseek-ai/dsh-hooks-claude-code
 ::    部分 DSH 发行版把桥打在应用内，无需单独安装；以官方仓库说明为准
-:: 2) 桥就位后再挂本仓库的 hooks.json（步骤见 §2B）
+:: 2) 桥就位后再挂本仓库的 hooks.json（步骤见 2B 节）
 ```
 
 **版本对应关系**（适配层只支持已验证区间，区间外会在会话启动时报警）：

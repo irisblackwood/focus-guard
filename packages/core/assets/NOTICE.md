@@ -14,7 +14,7 @@
 
 ### 与 npm 包的关系
 
-自 3.5.0 起 `assets/` **已列入 `packages/core/package.json` 的 `files` 白名单**，
+自 3.5.0 起 `assets/` 已列入 `packages/core/package.json` 的 `files` 白名单，
 npm 包与 GitHub clone 拿到的皮层资产完全一致，脑壳在两条路上都是真皮层网格。
 
 两种互不兼容的 copyleft 靠**并列分发**处理，不靠把条款缝在一起：

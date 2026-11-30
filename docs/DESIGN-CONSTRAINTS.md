@@ -1,6 +1,6 @@
 # 设计约束清单（docs/DESIGN-CONSTRAINTS.md）
 
-> **状态**：权威 · 适用版本 3.5.3 · 最后核对 2026-11-26
+> **状态**：权威 · 适用版本 3.5.3 · 最后核对 2026-11-30
 
 > **用途**：动手改判定链之前查一遍。本页只收**能说出失效模式**的约束。
 > 一句话：**约束 = 「不做会怎么坏」；说不出的，是比喻，不进本页。**
@@ -47,7 +47,7 @@
 | C11 | 前缀分歧点 | `prefixStability.mjs` · `prompt-prefix-shift` | 易变段每变一次多背一份完整系统提示（约 2.5k tok），历史里堆出多条 system 消息 | 3.3.x | 部分 |
 
 > **「目标版本位」只是归属，不是排期。** 排期真值只在 `packages/core/docs/VERSION-PLAN.md`；
-> 两处冲突以那份为准。**已登记**：C6（§1.6，3.3.5）、C9/C10（§4.5.3，M3）；
+> 两处冲突以那份为准。**已登记**：C6（1.6 节，3.3.5）、C9/C10（4.5.3 节，M3）；
 > C11 与其余条目仍未进计划——登记属排期动作，另行裁。
 > 版本位口径见 `packages/core/docs/RELEASE-POLICY.md`。
 
@@ -140,7 +140,7 @@
 - **当前**：未实现。M2 只建索引（导航），不做提炼（压缩）。
 - **为什么离线**：提炼要重放全量日志，进运行时链路就是把成本压到每次判定上。
 - **原文依据**：巩固是「replay … in a **compressed format**」后「transferring this compressed representation to distributed circuits」；情景「**may occur only once**」而重复由「repeated and compressed replay」提供。
-- **原文依据（算子）**：脑的计算算子清单里**没有「记忆存储」，只有 `compression` 与 `hash coding`**。巩固是压缩，不是保存。
+- **原文依据（算子）**：脑的计算算子清单里没有「记忆存储」，只有 `compression` 与 `hash coding`。巩固是压缩，不是保存。
 
 ### C11 前缀分歧点
 

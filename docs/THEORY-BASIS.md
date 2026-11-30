@@ -1,6 +1,6 @@
 # 理论依据（docs/THEORY-BASIS.md）
 
-> **状态**：参考 · 适用版本 3.4.0 · 最后核对 2026-11-29（补 §四·五 与 §七 记忆文献 5 条）
+> **状态**：参考 · 适用版本 3.4.0 · 最后核对 2026-11-29（补 第四节·五 与 第七节 记忆文献 5 条）
 
 > **用途**：记录约束的**来源**。判据在 [DESIGN-CONSTRAINTS.md](DESIGN-CONSTRAINTS.md)，本页只解释「为什么是这些约束」。
 > 一句话：**理论是脚手架，不是物理学。它提供约束，不提供验收标准。**
@@ -10,9 +10,9 @@
 | 标记 | 含义 |
 |---|---|
 | → C# | 该理论落到哪条约束 |
-| ✗ | 明确不做，理由见 §六 |
+| ✗ | 明确不做，理由见 第六节 |
 | 转述 | 未读原文，只有二手描述 |
-| 已读 | 有原文出处，见 §七 |
+| 已读 | 有原文出处，见 第七节 |
 
 ## 二、七层理论
 
@@ -124,7 +124,7 @@
 | 工作记忆 | 容量约 4 组块，会话内 | 单会话上下文 / 预算 |
 | 情景记忆 | 一次性、带时空索引 | 卷宗【三】取证 |
 | 语义记忆 | 去情境、可复用 | 静态知识库 / 法条 |
-| 程序记忆 | 无法言说、靠练习 | **无对应**（2026-11-29 更正：见 §四·五——`RULES.md` 注入段是它的**可言替代品**，不是它本身） |
+| 程序记忆 | 无法言说、靠练习 | **无对应**（2026-11-29 更正：见 第四节·五——`RULES.md` 注入段是它的**可言替代品**，不是它本身） |
 
 ### 三个过程
 
@@ -188,7 +188,7 @@
 3. 能写成闸门的，就别写成条文。文字版程序记忆只是替代品，且必然向手册退化。
 
 > 这三条目前是**判据候选**，还没进 [DESIGN-CONSTRAINTS.md](DESIGN-CONSTRAINTS.md)。
-> 按 §八 的规矩，理论只给约束，转成约束要先有工程验收方式（误伤率、可重放性）；没有就先挂着。
+> 按 第八节 的规矩，理论只给约束，转成约束要先有工程验收方式（误伤率、可重放性）；没有就先挂着。
 
 ---
 
@@ -243,16 +243,16 @@
 | 约束 | 文献 | 读到的 |
 |---|---|---|
 | C4 | Damasio 1996，《The somatic marker hypothesis and the possible functions of the prefrontal cortex》，Phil Trans R Soc B | 标记信号「arise in **bioregulatory processes** … **not necessarily confined to** emotions and feelings」；作用于「**multiple levels** … overtly / covertly」 |
-| C5 | Doya 的观点经 Ishii et al. 2002 引述（Neural Networks 15） | 元参数「**may correspond** to neuromodulators such as **serotonin, noradrenaline and acetylcholine**」——三个，不含多巴胺 |
+| C5 | Doya 的观点经 Ishii et al. 2002 引述（Neural Networks 15） | 元参数「**may correspond** to neuromodulators such as serotonin, noradrenaline and acetylcholine」——三个，不含多巴胺 |
 | C6 | Botvinick et al. 2001，《Conflict monitoring and cognitive control》，Psych Rev | 控制需求「evaluated in part by **monitoring for conflicts**」；ACC「appears to respond to the occurrence of conflict」 |
-| C7 | Hastings et al. 2018，《Generation of circadian rhythms in the suprachiasmatic nucleus》，Nat Rev Neurosci | SCN 是「principal circadian clock」；离体培养下「**autonomous timing mechanism can persist indefinitely**」 |
+| C7 | Hastings et al. 2018，《Generation of circadian rhythms in the suprachiasmatic nucleus》，Nat Rev Neurosci | SCN 是「principal circadian clock」；离体培养下「autonomous timing mechanism can persist indefinitely」 |
 
 **读到的深度不同**：C4/C6/C7 是摘要级（正文未获），C5 是**二手引述**（Doya 原文未获）。
-按「已读原文 → 读到摘要 → 二手引述」三档计，这四条属后两档，不能与 §七·一 的 8 篇同列。
+按「已读原文 → 读到摘要 → 二手引述」三档计，这四条属后两档，不能与 第七节·一 的 8 篇同列。
 
 ### 补读：记忆与规则（5 条，2026-11-29）
 
-> 为 §四·五 而查。**这五条全部未读全文 PDF**，深度见末列，按同一档位计，不与 §七·一 的 8 篇同列。
+> 为 第四节·五 而查。**这五条全部未读全文 PDF**，深度见末列，按同一档位计，不与 第七节·一 的 8 篇同列。
 > 逐条元数据与摘要原文另存 `docs/vault-notes/LITERATURE-AGENT-MEMORY.md`（该目录正文不入库，仓库里只有文件清单）——
 > 本表只留结论与档位，核一句原文要顺着那边走，不靠重新搜一遍。
 

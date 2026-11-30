@@ -1,6 +1,6 @@
 # 司会 Keepward
 
-> **状态**：权威 · 适用版本 3.5.3 · 最后核对 2026-11-26
+> **状态**：权威 · 适用版本 3.5.3 · 最后核对 2026-11-30
 
 [English](packages/core/README.md) · 中文
 
@@ -36,7 +36,7 @@
 > 该功能**已下架**，现在既不写入也不注入。卷宗当前只剩被否决的命令与计数快照，
 > 且没有冲突检测与证据校验，**只作线索**；据此行动前请对关键事实重新取证。
 > 机制（哈希路由 / 回合落账 / 按需拉取）是通的，不成器的是沉淀内容——下架登记、恢复条件与排期见
-> [MEMORY-4.5-PLAN.md](packages/core/docs/MEMORY-4.5-PLAN.md) §〇。
+> [MEMORY-4.5-PLAN.md](packages/core/docs/MEMORY-4.5-PLAN.md) 第〇节。
 
 ## 为什么需要它
 
@@ -69,7 +69,7 @@ npm install focus-guard
 | 原生插件（推荐） | `dsh plugin --profile <name> add focus-guard` | 8 个宿主事件 / 十余条监听：拦截判定、规则与成本注入、turn/step 留痕、熔断结算、压缩监察 |
 | 官方桥 | `@deepseek-ai/dsh-hooks-claude-code` 挂 `packages/core/hooks/hooks.json` | 与 ZCode 同级六事件硬拦截，不含资格审核与申辩 |
 
-装插件三种写法，差别只在版本来源：`add focus-guard`（npm 最近发版）／`add github:irisblackwood/focus-guard#path:/packages/core`（`main` 未发布改动，monorepo 必须指到子目录）／`add <路径>/packages/core`（本地开发）。详见 [INSTALL.md](INSTALL.md) §2A。
+装插件三种写法，差别只在版本来源：`add focus-guard`（npm 最近发版）／`add github:irisblackwood/focus-guard#path:/packages/core`（`main` 未发布改动，monorepo 必须指到子目录）／`add <路径>/packages/core`（本地开发）。详见 [INSTALL.md](INSTALL.md) 2A 节。
 
 **官方桥边界与兼容矩阵**：桥 `@deepseek-ai/dsh-hooks-claude-code` **由官方仓库维护**，本仓库只提供适配层（`hooks.json` + `src/dsh/` 事件映射）。走桥时**先装/确认桥，再装本包**。
 
