@@ -9,16 +9,17 @@
  * OIDC 受信发布 + provenance），**断在没人去做那三步**：仓库里连一条 `release:*`
  * 脚本都没有，全靠人记。人记的事就会漏，漏了还不会有任何闸门报红。
  *
- * ## 四个阶段，各有判据
+ * ## 五个阶段，各有判据
  *
  * | 阶段 | 命令 | 判据 |
  * |---|---|---|
  * | 检查 | `npm run release` | 版本面一致 / CHANGELOG 有段 / `PUBLISHED_MAX` 等于上一发 / 工作区干净且与远端齐 / tag 不存在 / 文档 ack 新鲜 |
  * | 发版 | `npm run release -- --go` | 建附注标签 + 推 tag + `gh release create`（正文取 CHANGELOG 该段） |
  * | 回写 | `npm run release:sync` | 把 `PUBLISHED_MAX` 改成新版本，并列出仍需人工改的文案 |
+ * | 回刷 | `npm run release:notes` | 发布页正文按 CHANGELOG 该段重取（段更正过就重跑，正文是快照） |
  * | 核对 | `npm run release:status` | tag / Release / registry / 工作流四面各一个真值，8 秒给结论 |
  *
- * ## 为什么 `--status` 是独立的第四步
+ * ## 为什么 `--status` 与 `--notes` 都不走前置检查
  *
  * `--go` 跑完就结束，不管 `publish.yml` 要跑多久。以前最后一句是「应已在跑：gh run list …」，
  * 等于把人晾在 Actions 页面上——而 3.5.2 那次整体 4m36s，其中 **3m04s 只是确认步骤在等 CDN**。
@@ -51,6 +52,7 @@ const argv = process.argv.slice(2)
 const GO = argv.includes('--go')
 const SYNC = argv.includes('--sync')
 const STATUS = argv.includes('--status')
+const NOTES = argv.includes('--notes')
 const OFFLINE = argv.includes('--offline')
 const NOTE = (() => {
   const i = argv.indexOf('--note')
@@ -95,6 +97,25 @@ function changelogSection(version) {
   return { title: lines[start], body: lines.slice(start + 1, end).join('\n').trim() }
 }
 
+/**
+ * Release 正文：CHANGELOG 段的快照，但「发布状态」这一行不能照抄。
+ *
+ * `--go` 那一刻该段写的必然是「未发布」——发之前事实如此，提前改成「已发布」才是假话。
+ * 照抄的结果是：发布页上永远写着「未发布」。2026-11-26 的 `v3.5.3` 就是这样：
+ * Release 建在 14:16，正文第一句是「发布状态：**未发布**——按攒批规则留在树上」，
+ * 而同一时刻 tag / Release / npm 三面齐平（link 见 CHANGELOG 3.5.3 段）。
+ * 更糟的是快照会跟着过期：11-30 把该段「影响面」从「全部开发期」更正为「十条 3.5.2」，
+ * 发布页仍是旧话——**发布页没有版本控制，更正它只能靠命令**（`--notes`）。
+ */
+function releaseNotes(body) {
+  const settled =
+    '> 发布状态：**随本 Release 发布**——npm 由 `publish.yml` 触发（OIDC + provenance），四面核对 `npm run release:status`。'
+  return body
+    .split(/\r?\n/)
+    .map((l) => (/^>\s*发布状态[：:]/.test(l) && /未发布/.test(l) ? settled : l))
+    .join('\n')
+}
+
 const cmp = (a, b) => {
   const pa = String(a).split('.').map(Number)
   const pb = String(b).split('.').map(Number)
@@ -119,6 +140,24 @@ if (STATUS) {
   for (const line of status.lines) console.log(line)
   console.log(`  结论     ${status.verdict}`)
   process.exit(status.published && status.tagOk ? 0 : 1)
+}
+
+// `--notes` 与 `--status` 同类：发完之后的修补动作，只碰发布页，不碰工作区，
+// 也就不跑那 7 项前置检查（那时 `PUBLISHED_MAX` 已被回写，检查必红）。
+if (NOTES) {
+  const i = argv.indexOf('--tag')
+  const target = i >= 0 ? argv[i + 1] : tag
+  const ver = target.replace(/^v/, '')
+  const sec = changelogSection(ver)
+  if (!sec) {
+    console.error(`[release] CHANGELOG 里没有 ${ver} 段——发布页的正文没有可回刷的来源`)
+    process.exit(2)
+  }
+  const file = join(tmpdir(), `fg-notes-${ver}.md`)
+  writeFileSync(file, `${releaseNotes(sec.body)}\n`)
+  execFileSync('gh', ['release', 'edit', target, '--notes-file', file], { cwd: ROOT, stdio: 'inherit' })
+  console.log(`[release] ${target} 正文已按 CHANGELOG ${ver} 段回刷（正文是快照，段改过就重跑这条）`)
+  process.exit(0)
 }
 
 const facesSame = Object.values(faces).every((v) => v === version)
@@ -201,6 +240,13 @@ if (SYNC) {
     console.log(`\n[release] 以下 ${stale.length} 处仍写着旧号 ${published}，需人工判断该改成 ${version} 还是保留为历史：`)
     for (const s of stale) console.log(`  ${s}`)
   }
+  // 该段的「发布状态」发之前必须写「未发布」，所以回写时它还没改——这一步机器代不了：
+  // 「已发布」后面要跟日期与三面证据。不提醒就会一直留着，而 3.5.3 的发布页已经因此错了两周。
+  const stillUnreleased = section?.body.split(/\r?\n/).some((l) => /^>\s*发布状态[：:]/.test(l) && /未发布/.test(l))
+  if (stillUnreleased) {
+    console.log(`\n[release] CHANGELOG ${version} 段仍写「发布状态：未发布」——改成已发布（附日期与证据），再跑`)
+    console.log('           `npm run release:notes` 把更正同步到发布页。发布页不会自己跟着 CHANGELOG 变。')
+  }
   console.log('\n[release] 改完跑 `npm run gate:fast`；`docs:lint` 会用新常量重算所有版本面。')
   process.exit(0)
 }
@@ -220,6 +266,7 @@ console.log('\n[release] 将要执行（--go 才真做）：')
 console.log(`  git tag -a ${tag} -m "${note}"`)
 console.log(`  git push origin ${tag}`)
 console.log(`  gh release create ${tag} --title "${tag}" --notes-file <CHANGELOG 该段>`)
+console.log('  （正文里的「发布状态：未发布」会被换成「随本 Release 发布」——照抄等于把未发布钉在发布页上）')
 console.log('  随后 GitHub Actions `publish.yml` 由 release:published 触发 → npm publish（OIDC + provenance）')
 
 if (!GO) {
@@ -237,7 +284,7 @@ if (tagAtHead) {
 }
 
 const notesFile = join(tmpdir(), `fg-release-${version}.md`)
-writeFileSync(notesFile, `${section.body}\n`)
+writeFileSync(notesFile, `${releaseNotes(section.body)}\n`)
 // Release 也可能已经存在（上次 `create` 失败、或补建历史版本）：那就只更新正文，不重建。
 const releaseExists = (() => {
   try {

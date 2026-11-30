@@ -1,6 +1,6 @@
 # 版本策略（RELEASE-POLICY）
 
-> **状态**：权威 · 适用版本 3.5.3 · 最后核对 2026-11-26
+> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-11-30
 
 > 2026-10-22：**每 10 次修复合为一次变更（x.x.0）；其余按补丁号递增**。
 
@@ -166,7 +166,7 @@ marketplace.json
 packages/core/package.json
 packages/extended/package.json
 packages/core/src/core/constants.mjs        ENGINE_VERSION
-packages/core/src/dsh/guard/runtime.mjs      PIPELINE_VERSION（格式 x.y.z-mN）
+packages/core/src/dsh/seams/runtime.mjs      PIPELINE_VERSION（格式 x.y.z-mN）
 CHANGELOG.md                                 最新条目（须等于上述版本）
 ```
 
@@ -201,7 +201,7 @@ CHANGELOG.md                                 最新条目（须等于上述版�
 4. 面向使用者的改法同步 `README.md` / `README.zh-CN.md` / `INSTALL.md`
 5. `npm run check`（含 schema 指纹、真实夹具回归、等变矩阵、受众口径）；全绿才允许提交
 6. 本地提交；**攒批期内所有改动并入同一提交**（新改动用 `git commit --amend`，不新增提交次数），
-   一次攒批只留一个提交。**推送随攒批窗口**——按 §一 的「10 条下限 / 30 条上限」一次推，
+   一次攒批只留一个提交。**推送随攒批窗口**——按 第一节 的「10 条下限 / 30 条上限」一次推，
    不满 10 条只留本地提交；不再按每天 20:00 定点推。推送时 pre-push 钩子会强制跑 `npm run check`。
 7. **打 tag + 建 Release**——这一步本身就是 npm 发布。`publish.yml` 由 `release: published` 触发，
    建 Release 就等于发 npm。**2026-11-26 起不再手打三条命令**，用单一入口（见「四·补」）：
@@ -209,7 +209,13 @@ CHANGELOG.md                                 最新条目（须等于上述版�
    npm run release            # 只读检查：版本面 / CHANGELOG 段 / PUBLISHED_MAX / tag / 同步状态 / 文档时效
    npm run release -- --go    # 打附注标签 + 推 tag + gh release create（正文取 CHANGELOG 该段）+ 钉 Latest
    npm run release:sync       # 发完回写 PUBLISHED_MAX，并列出仍需人工改的旧号
+   npm run release:notes      # 段更正过就回刷发布页正文（正文是快照，发布页没有版本控制）
    ```
+
+   **发布页正文 = CHANGELOG 该段的快照**，所以它有两处会脱钩：① 发之前该段必然写着
+   「发布状态：未发布」，照抄就把「未发布」永久钉在发布页上（2026-11-26 的 `v3.5.3` 错了半个多月）；
+   ② 段里的影响面事后被更正，发布页仍是旧话（11-30 把「全部开发期」更正为「十条 `3.5.2`」）。
+   前者由 `--go` 生成正文时改写掉，后者只能靠 `release:notes` 重取——**发布页不是文件，改它得用命令**。
    **只跑 `workflow_dispatch` 会漏掉 Release 对象**——2026-11-17 的 3.5.0 就是这么漏的：
    npm 上有了、GitHub 上没有。反过来漏了也能补建，`publish.yml` 的守卫会在「registry 已有该版本」时跳过发布。
    `gh release create` 会把**最后创建的那个**标成 Latest，补建历史版本时会抢走标记，所以补完要重钉。
@@ -238,6 +244,11 @@ tag 仍停在 `v3.5.2`、Release 没有、npm 也停在 3.5.2，而 `PUBLISHED_M
 | 「`PUBLISHED_MAX` 发完不更新」 | `npm run release:sync` | 机械回写常量（只改那一行），其余旧号列成清单交给人 |
 | 「文档日期不诚实」 | `docs:lint` 新增 `stale-ack` | 权威文档的「最后核对」**不得早于该文件最后一次提交**；浅克隆 / 非 git 目录跳过并说明，不假红 |
 | 「发完要守着 Actions 等三四分钟」（2026-11-26） | `tools/registry-check.mjs` + `release:status` | 判绿看 `npm publish` 的 201 回执；Verify 只观察（可读性滞后是 npm 复制管线的事）；结论随时用 `release:status` 问 |
+| 「发布页写着未发布」（2026-11-30） | `release.mjs` 生成正文时改写该行 + `release:notes` 回刷 | 闸门只管记录面（`PUBLISHED_MAX` 段不得自称未发布），发布页那一面只能靠命令同步 |
 
 `stale-ack` 的第一天就抓出 16 份（`README` 写 11-19 而正文 11-26 改过、`ARCH-MAP` 写 11-18 且版本停在 3.5.2）。
 这类漂移的共同形态是：**状态头是自我声明，而没有任何东西去核对声明本身**。总表越整齐越像真的。
+
+发布页是同一形态的第二例：它是 CHANGELOG 的**副本**，而副本从不校验原件。上面这两处脱钩
+（未发布 / 旧影响面）都不是谁写错了字，是「抄一次就再也不看」这个动作的必然结果。
+所以处置也分两面：能机械比对的进闸门（记录面），不能的给一条命令（发布页）。
