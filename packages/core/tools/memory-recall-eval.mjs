@@ -37,6 +37,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { decodeSession, walkSessionFiles } from './lib/sessionDump.mjs'
 import { parseTag, stripTag } from '../src/memory/tags.mjs'
+import { cosine, jaccard, terms as splitTerms } from './lib/text-sim.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '..', '..', '..')
@@ -56,24 +57,8 @@ const STOP = new Set(
     .filter(Boolean),
 )
 
-function terms(text) {
-  const t = String(text || '')
-    .toLowerCase()
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/[^\p{L}\p{N}_$-]+/gu, ' ')
-  return t
-    .split(/\s+/)
-    .filter((w) => w.length >= 2 && !STOP.has(w))
-}
-
-function jaccard(a, b) {
-  const A = new Set(a)
-  const B = new Set(b)
-  if (!A.size || !B.size) return 0
-  let inter = 0
-  for (const w of A) if (B.has(w)) inter += 1
-  return inter / (A.size + B.size - inter)
-}
+// 停用词表是**本评测的口径**，不进 `lib/text-sim.mjs`——几何是通用件，口径不是。
+const terms = (text) => splitTerms(text, STOP)
 
 // ── 1) memory units ──
 const units = []
@@ -170,14 +155,6 @@ function embed(t) {
   return m
 }
 const unitVec = new Map(units.map((u) => [u.id, embed(u.terms)]))
-function cosine(a, b) {
-  let s = 0
-  for (const [w, v] of a) {
-    const o = b.get(w)
-    if (o) s += v * o
-  }
-  return s
-}
 
 const t0 = process.hrtime.bigint()
 const vectorHits = []

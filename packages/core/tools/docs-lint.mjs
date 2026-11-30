@@ -21,7 +21,6 @@ import {
   listMarkdownFiles,
   checkVersionFace,
   checkRelativeLinks,
-  checkCodePathRefs,
   checkScriptRefs,
   checkStatusHeaders,
   checkIndexCoverage,
@@ -29,6 +28,7 @@ import {
   checkReadmeMetrics,
   checkCitationStyle,
 } from './lib/docs-core.mjs'
+import { checkCodePathRefs } from './lib/docs-paths.mjs'
 import { checkVersionClaims, checkReadmeVersionFace } from './lib/docs-version.mjs'
 import { checkAckFreshness } from './lib/docs-ack.mjs'
 import { checkDocTypography } from './lib/docs-typography.mjs'

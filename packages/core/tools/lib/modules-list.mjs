@@ -157,6 +157,7 @@ export const MODULES = [
       'packages/core/tools/memory-audit.mjs',
       'packages/core/tools/memory-distill.mjs',
       'packages/core/tools/memory-recall-eval.mjs',
+      'packages/core/tools/lib/text-sim.mjs',
     ],
   },
   {
@@ -331,6 +332,7 @@ export const MODULES = [
       'packages/core/tools/lib/docs-core.mjs',
       'packages/core/tools/lib/docs-scope.mjs',
       'packages/core/tools/lib/docs-files.mjs',
+      'packages/core/tools/lib/docs-paths.mjs',
       'packages/core/tools/lib/docs-status.mjs',
       'packages/core/tools/lib/docs-version.mjs',
       'packages/core/tools/lib/docs-ack.mjs',
@@ -371,6 +373,7 @@ export const MODULES = [
       'packages/core/tools/registry-check.mjs',
       // 产物面四真值（tag / Release / registry / workflow）：从 release.mjs 拆出，同一件事。
       'packages/core/tools/lib/release-faces.mjs',
+      'packages/core/tools/ci-parity.mjs',
       'packages/core/tools/focusguard.mjs',
       'packages/core/src/dsh/cordis.patch.yml',
     ],

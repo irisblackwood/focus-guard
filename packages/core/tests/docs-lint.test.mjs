@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -14,6 +15,7 @@ const {
   checkReadmeMetrics,
 } = await import("../tools/lib/docs-core.mjs");
 const { checkVersionClaims } = await import("../tools/lib/docs-version.mjs");
+const { checkCodePathRefs } = await import("../tools/lib/docs-paths.mjs");
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "fg-docs-"));
@@ -47,8 +49,7 @@ test("相对链接：跨目录 ../ 与带锚点的链接都按目标文件判", 
   rmSync(root, { recursive: true, force: true });
 });
 
-test("版本面：八处清单 + ENGINE_VERSION + CHANGELOG 最新段必须一致", () => {
-  const { root, put } = fixture();
+test("版本面：八处清单 + ENGINE_VERSION + CHANGELOG 最新段必须一致", () => {  const { root, put } = fixture();
   const one = JSON.stringify({ version: "1.2.3" });
   for (const rel of [
     "package.json",
@@ -72,6 +73,41 @@ test("版本面：八处清单 + ENGINE_VERSION + CHANGELOG 最新段必须一�
   assert.equal(bad[0].rule, "version-inconsistent");
   assert.match(bad[0].detail, /1\.2\.2/);
   rmSync(root, { recursive: true, force: true });
+});
+
+/**
+ * 3.5.4 发布闸第一次红的形态：文档引用了一份**本机有、未入库**的私有文件。
+ * 本地 `existsSync` 答「有」，CI 的检出里没有——同一个仓库两种答案。
+ * 判据改成问 git 之后，本地就能问出 CI 的问题。
+ */
+test("路径引用：本机有但未入库的文件算死链（带「未入库」说明）", () => {
+  const { root, put } = fixture();
+  execFileSync("git", ["init", "-q"], { cwd: root, stdio: "ignore" });
+  put("docs/a.md", "# A\n\n见 `docs/private.md`\n");
+  put("docs/private.md", "# 私有\n");
+  execFileSync("git", ["add", "docs/a.md"], { cwd: root, stdio: "ignore" });
+  const findings = checkCodePathRefs(root, [join(root, "docs/a.md")]);
+  assert.equal(findings.length, 1, JSON.stringify(findings));
+  assert.equal(findings[0].rule, "dead-code-path");
+  assert.match(findings[0].detail, /未入库/);
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("路径引用：入库文件不报，非 git 环境退回「存在即通过」", () => {
+  const { root, put } = fixture();
+  execFileSync("git", ["init", "-q"], { cwd: root, stdio: "ignore" });
+  put("docs/a.md", "# A\n\n见 `docs/in.md`\n");
+  put("docs/in.md", "# 在库里\n");
+  execFileSync("git", ["add", "docs/a.md", "docs/in.md"], { cwd: root, stdio: "ignore" });
+  assert.deepEqual(checkCodePathRefs(root, [join(root, "docs/a.md")]), []);
+
+  // 非 git 副本（`mutate` 沙箱、打包树）：拿不到入库清单，只问磁盘
+  const plain = fixture();
+  plain.put("docs/a.md", "# A\n\n见 `docs/local.md`\n");
+  plain.put("docs/local.md", "# 本地文件\n");
+  assert.deepEqual(checkCodePathRefs(plain.root, [join(plain.root, "docs/a.md")]), []);
+  rmSync(root, { recursive: true, force: true });
+  rmSync(plain.root, { recursive: true, force: true });
 });
 
 test("扫描范围：运行产物与归档目录不进清单", () => {

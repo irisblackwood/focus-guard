@@ -1331,23 +1331,42 @@ describe("工程自检（防版本与文档漂移）", () => {
     }
   });
 
-  test("版本追赶：八处版本号 == CHANGELOG 最新条目版本（防「一致地落后」）", () => {
+  test("版本追赶：八处版本号 == CHANGELOG 最新已发布段版本（防「一致地落后」）", () => {
     // 缺口背景：原「版本一致性」用例只校验清单彼此相等，不校验是否跟上 CHANGELOG，
     // 于是 3.0.5/3.0.6 已落地而清单齐刷刷停在 3.0.4 时测试全绿、漂移藏了整轮。
     // 2026-10-09 二次补漏：清单本身也漏了 monorepo 子包（packages/core 是 DSH 实际挂载的那个）。
+    //
+    // 2026-11-30 换基准面：原判据比的是**最新一段**，段首自述「未发布」的那段也算在内。
+    // 这与政策第 1 条「开发期不升版本」互斥——只要 CHANGELOG 开了下一版段，版本面就必须跟着跳，
+    // 否则这里就红；于是「树上版本」永远超前于「已发布版本」。1edd563 把 3.5.4 写进
+    // ENGINE_VERSION 时离真正发版还有两天，政策第 1 条从那一刻起就不成立，而没有任何东西核对过它。
+    // 现在只对**已发布段**要求对齐：段首写「未发布」的是攒批中的下一版，版本面不追它。
+    // 防绕过：把已发布段改写成「未发布」来躲这条，会被 changelog-audience 的
+    // 「PUBLISHED_MAX 段不得自称未发布」抓住——两条判据各守一面，缺口不重叠。
     const engine = ENGINE_VERSION;
     const changelog = readFileSync(ROOT("../CHANGELOG.md"), "utf8");
-    const versions = [...changelog.matchAll(/^## (\d+\.\d+\.\d+) · /gm)].map((m) => m[1]);
-    assert.ok(versions.length > 0, "CHANGELOG 未找到版本条目（形如 ## X.Y.Z · 标题）");
+    const heads = [...changelog.matchAll(/^## (\d+\.\d+\.\d+) · /gm)];
+    assert.ok(heads.length > 0, "CHANGELOG 未找到版本条目（形如 ## X.Y.Z · 标题）");
+    const sections = heads.map((m, i) => ({
+      version: m[1],
+      body: changelog.slice(m.index, i + 1 < heads.length ? heads[i + 1].index : changelog.length),
+    }));
+    const released = sections.filter(
+      (s) => !/^>\s*(?:\*\*)?发布状态[：:]\s*(?:\*\*)?未发布/m.test(s.body),
+    );
+    // 一个已发布段都没有时不许静默通过：那说明解析面或段首写法变了，判据已经不看东西了。
+    assert.ok(released.length > 0, "CHANGELOG 里连一个已发布段都没有——判据失去基准");
     const cmp = (a, b) => {
       const pa = a.split(".").map(Number);
       const pb = b.split(".").map(Number);
       for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
       return 0;
     };
-    const latest = versions.slice().sort(cmp).pop();
-    console.log(`CHANGELOG 条目: ${versions.join(" / ")} → 最新 ${latest}；ENGINE_VERSION ${engine}`);
-    assert.equal(engine, latest, `版本落后：ENGINE_VERSION ${engine} ≠ CHANGELOG 最新 ${latest}`);
+    const latest = released.map((s) => s.version).sort(cmp).pop();
+    console.log(
+      `CHANGELOG 段: ${sections.map((s) => s.version).join(" / ")} → 已发布最新 ${latest}；ENGINE_VERSION ${engine}`,
+    );
+    assert.equal(engine, latest, `版本落后：ENGINE_VERSION ${engine} ≠ CHANGELOG 已发布最新 ${latest}`);
     const manifests = [
       "../package.json",
       "../package-lock.json",
@@ -1363,7 +1382,7 @@ describe("工程自检（防版本与文档漂移）", () => {
     for (const rel of manifests) {
       const j = JSON.parse(readFileSync(ROOT(rel), "utf8"));
       const v = j.version || (j.plugins && j.plugins[0] && j.plugins[0].version);
-      assert.equal(v, latest, `${rel} 版本 ${v} ≠ CHANGELOG 最新 ${latest}`);
+      assert.equal(v, latest, `${rel} 版本 ${v} ≠ CHANGELOG 已发布最新 ${latest}`);
     }
   });
 

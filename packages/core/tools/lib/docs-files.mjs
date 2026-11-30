@@ -57,6 +57,26 @@ export function listMarkdownFiles(root) {
   return out
 }
 
+/**
+ * 全部入库路径（任意扩展名）；非 git 目录返回 null。
+ *
+ * 判据问的是「**别人的检出**里有没有这个文件」，只有 git 答得了。`existsSync` 答的是
+ * 「我这台机器上有没有」——两者在本仓差得很远：`docs/vault-notes/`、`HANDOFF.md`、
+ * `.focus-guard/` 都是本机有、不入库。3.5.4 的发布闸就是被这类文件拦下的（见 CHANGELOG）。
+ */
+export function trackedPaths(root) {
+  try {
+    const raw = execFileSync('git', ['ls-files', '-z'], {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    })
+    return new Set(raw.split('\u0000').filter(Boolean))
+  } catch {
+    return null
+  }
+}
+
 /** 入库的 Markdown；非 git 目录（`mutate` 副本、打包后的树）返回 null，交由磁盘遍历兜底。 */
 function trackedMarkdown(root) {
   try {
