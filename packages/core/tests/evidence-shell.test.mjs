@@ -1,19 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { sandbox } from "./lib/harness.mjs";
 
 // 取证闸补口（2026-10-18）：shell 重定向与写 cmdlet 与 Edit 等效，必须同样先取证。
 // 依据：A/B 会话对照 B 组第 2 条 —— 代理用 `pwsh Add-Content` 盲改 README，旧实现放行。
 
-process.env.FG_AUDIT_FILE = join(tmpdir(), `fg-evidence-shell-${process.pid}-${Date.now()}.log`);
+// 审计 / 状态 / 工作区一起进沙箱：只重定向审计是不够的（见 lib/harness.mjs 顶部）。
+const sb = sandbox("ev-shell");
 process.env.FG_SHELL = "";
 
 const { preExecuteListener } = await import("../src/dsh/pipeline.mjs");
 const { statePath, saveState } = await import("../src/core/state.mjs");
 
-const DIR = mkdtempSync(join(tmpdir(), "fg-shell-evidence-"));
+const DIR = sb.dir;
 mkdirSync(join(DIR, ".ai"), { recursive: true });
 writeFileSync(join(DIR, ".ai", "env-fingerprint.json"), JSON.stringify({ map: {} }));
 writeFileSync(join(DIR, "README.md"), "# readme\n");

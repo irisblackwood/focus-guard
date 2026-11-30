@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { sandbox } from "./lib/harness.mjs";
 
 // 熔断口径统一（2026-10-18）
 // 病根：layer3Check 的早退条件只看「写类工具 或 shell 写目标」，而 `git commit` / `npm install`
@@ -10,13 +10,13 @@ import { join } from "node:path";
 // 实测：会话被判熔断后 write 被拒，`Bash git commit` 却提交成功。
 // 本组锁定：熔断期变更型 shell 与写类工具同等对待；只读 shell 不受影响。
 
-process.env.FG_AUDIT_FILE = join(tmpdir(), `fg-fuse-audit-${process.pid}-${Date.now()}.log`);
+const sb = sandbox("fuse");
 process.env.FG_SHELL = "";
 
 const { preExecuteListener } = await import("../src/dsh/pipeline.mjs");
 const { statePath, saveState } = await import("../src/core/state.mjs");
 
-const DIR = mkdtempSync(join(tmpdir(), "fg-fuse-"));
+const DIR = sb.dir;
 mkdirSync(join(DIR, ".ai"), { recursive: true });
 writeFileSync(join(DIR, ".ai", "env-fingerprint.json"), JSON.stringify({ map: {} }));
 writeFileSync(join(DIR, "a.txt"), "x\n");

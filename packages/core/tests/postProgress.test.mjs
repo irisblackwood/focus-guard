@@ -14,24 +14,20 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { noop, pass, sandbox } from "./lib/harness.mjs";
 
-const AUDIT_TMP = join(tmpdir(), `fg-post-audit-${process.pid}-${Date.now()}.log`);
-process.env.FG_AUDIT_FILE = AUDIT_TMP;
+const sb = sandbox("post");
+const AUDIT_TMP = sb.auditFile;
 
 const { postProgressListener } = await import("../src/dsh/postProgress.mjs");
 const { preExecuteListener } = await import("../src/dsh/pipeline.mjs");
 const { statePath, loadState, saveState } = await import("../src/core/state.mjs");
 const { STALL_FUSE, RANDOM_AUDIT_EVERY, BUDGET_CAP } = await import("../src/core/constants.mjs");
 
-const noop = () => {};
-const pass = () => ({ kind: "allow" });
 const mkAgent = (sid) => ({ session: { header: { id: sid, cwd: process.cwd() } } });
 const mkExec = (sid, name, args) => ({ sessionId: sid, agent: mkAgent(sid), name, arguments: args });
-const auditLines = () =>
-  existsSync(AUDIT_TMP)
-    ? readFileSync(AUDIT_TMP, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l))
-    : [];
-const resetAudit = () => rmSync(AUDIT_TMP, { force: true });
+const auditLines = sb.lines;
+const resetAudit = sb.reset;
 const withState = (sid, patch = {}) => {
   rmSync(statePath(sid), { force: true });
   saveState(statePath(sid), { readSet: {}, ...patch });

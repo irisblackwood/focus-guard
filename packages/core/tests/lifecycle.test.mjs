@@ -12,12 +12,13 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { noop, sandbox } from "./lib/harness.mjs";
 
-const AUDIT_TMP = join(tmpdir(), `fg-lifecycle-audit-${process.pid}-${Date.now()}.log`);
-process.env.FG_AUDIT_FILE = AUDIT_TMP;
+const sb = sandbox("lifecycle");
+const AUDIT_TMP = sb.auditFile;
 
 const { sessionStartListener, systemPromptRulesListener } = await import("../src/dsh/seams.mjs");
 const { stopGuardListener } = await import("../src/dsh/stopGuard.mjs");
@@ -26,19 +27,13 @@ const { statePath, loadState, saveState } = await import("../src/core/state.mjs"
 // 却没人守。补上，否则注入链少了一段也没人知道。
 const { systemPromptListener } = await import("../src/dsh/pipeline.mjs");
 
-const ROOT = join(tmpdir(), `fg-lifecycle-${process.pid}-${Date.now()}`);
-mkdirSync(ROOT, { recursive: true });
-const noop = () => {};
-const pass = () => ({ kind: "allow" });
+const ROOT = sb.dir;
 const mkAgent = (sid, extra = {}) => ({
   session: { header: { id: sid, cwd: ROOT } },
   ...extra,
 });
-const auditLines = () =>
-  existsSync(AUDIT_TMP)
-    ? readFileSync(AUDIT_TMP, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l))
-    : [];
-const resetAudit = () => rmSync(AUDIT_TMP, { force: true });
+const auditLines = sb.lines;
+const resetAudit = sb.reset;
 const withState = (sid, patch = {}) => {
   rmSync(statePath(sid), { force: true });
   saveState(statePath(sid), { readSet: {}, ...patch });

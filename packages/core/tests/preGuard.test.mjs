@@ -14,6 +14,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { sandbox } from "./lib/harness.mjs";
 
 // ── 状态文件隔离（2026-10-27 修，此前是偶发失败的根源）────────────────────────
 //
@@ -29,19 +30,13 @@ import { tmpdir } from "node:os";
 //
 // 修法：把本进程的 tmpdir 整体重定向到独立沙箱。`os.tmpdir()` 每次调用都读 TEMP/TMP，
 // 所以在任何 `statePath()` 之前设置即生效；测试文件各自独立进程，不影响其他文件。
-const BASE_TMP = tmpdir();
-const SANDBOX = join(BASE_TMP, `fg-pre-sandbox-${process.pid}-${Date.now()}`);
-mkdirSync(SANDBOX, { recursive: true });
-process.env.TEMP = SANDBOX;
-process.env.TMP = SANDBOX;
+const sb = sandbox("pre");
+const SANDBOX = sb.dir;
 // P0-1（2026-11-01）：状态文件迁入 stateDir()，而 FG_STATE_DIR 优先级高于 tmpdir()——
 // 外层 audit-isolation 会注入 FG_STATE_DIR 指向它自己的一次性目录，那样 TEMP 重定向就被绕过了。
-// 本文件要的是"状态文件落在本沙箱内"，故显式把 FG_STATE_DIR 也指进沙箱。
-process.env.FG_STATE_DIR = join(SANDBOX, "focus-guard");
-process.on("exit", () => rmSync(SANDBOX, { recursive: true, force: true }));
+// 所以 `sandbox()` 把 TEMP / TMP / FG_STATE_DIR / FG_AUDIT_FILE 一起设，漏一个就绕过去了。
 
-const AUDIT_TMP = join(tmpdir(), `fg-pre-audit-${process.pid}-${Date.now()}.log`);
-process.env.FG_AUDIT_FILE = AUDIT_TMP;
+const AUDIT_TMP = sb.auditFile;
 
 const { preGuardListener } = await import("../src/dsh/preGuard.mjs");
 const { preStepListener } = await import("../src/dsh/seams.mjs");
