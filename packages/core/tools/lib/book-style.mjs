@@ -1,5 +1,7 @@
 /**
- * 【私有工具的一部分】只服务 library-book.mjs（私有面成书），不进公开产品面。
+ * 【私有工具的一部分】服务两本书：library-book.mjs（私有面成书）与 docs-book.mjs（文档全集）。
+ * 两个入口共用一套版式——各写一份的话，同一段 markdown 在两本书里会长得不一样。
+ * 不进公开产品面。
  *
  * 资料书的版式（2026-10-30）
  *
@@ -14,6 +16,8 @@
  *   · 认笔记自己的三层体例（条目名 .h / 动作行 .act / 出处行 .ref）。不认的话，
  *     每条都摊成四段同样大小的字，读起来一片平——这就是"生硬"的来源。
  *   · 深色模式跟随系统，不另设开关：书是长时间看的，跟随系统才不用每次手动切。
+ *   · 代码块与表格另走一套：等宽 / 无衬线，不跟正文共用字体与行高。文档里这两样
+ *     合计三百多处，共用正文体例就是三百多处"看起来像没排过"。
  *
  * 这个字符串里没有反引号也没有 `${`，可以安全内嵌进 library-book 的模板。
  */
@@ -107,6 +111,43 @@ export const BOOK_CSS = `
   .body hr{border:0;width:52%;margin:2.4em auto;border-top:1px solid var(--line)}
   code{font-family:var(--mono);font-size:.86em;background:var(--soft);color:var(--ink2);
     padding:.12em .42em;border-radius:5px}
+
+  /* 代码块：正文是宋体，代码必须换到等宽并给底色——否则一段 40 行的图
+     会以浏览器默认的 13px 黑体裸奔，既没有边界也看不出是"另一样东西"。
+     左边那道 3px 的赭色竖线是全书的引用标记，代码块沿用同一记号。 */
+  .body pre{margin:1.5em 0 1.9em;padding:15px 18px;background:var(--panel);
+    border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;
+    overflow-x:auto;font:13px/1.75 var(--mono);color:var(--ink2);
+    text-align:left;tab-size:2}
+  .body pre code{background:none;padding:0;border-radius:0;font-size:1em;color:inherit}
+
+  /* 表格：全仓两百多张表，原来一张都没有样式。
+     两条取舍：
+       · 单元格换无衬线——表是拿来"扫"的，宋体在 13px 下笔画会糊成一片；
+         但表格里的数字要等宽对齐（tabular-nums），否则金额/行数对不齐。
+       · 第一列退回正文色并加半档字重：这些表的第一列基本都是"哪一块/哪一条"
+         （P0、L3、flash…），是行标签；其余列是说明，颜色退一级即可。
+     不用斑马纹：暖纸底上再加一层灰会脏，靠 1px 细线分列已经够了。 */
+  .body table{border-collapse:collapse;width:100%;margin:1.7em 0 2.1em;
+    font-family:var(--sans);font-size:.86em;line-height:1.65;text-align:left;
+    font-variant-numeric:tabular-nums;color:var(--ink2)}
+  .body thead th{padding:0 14px 9px 0;font-weight:600;font-size:.95em;
+    letter-spacing:.02em;color:var(--ink);white-space:nowrap;
+    border-bottom:1.5px solid var(--accent)}
+  .body tbody td{padding:10px 14px 10px 0;vertical-align:top;
+    border-bottom:1px solid var(--line)}
+  .body tbody tr:last-child td{border-bottom:0}
+  .body th:last-child,.body td:last-child{padding-right:0}
+  .body tbody td:first-child{color:var(--ink);font-weight:500}
+  .body table code{font-size:.92em}
+  /* 表里的段落（有些单元格塞了整句话）不该继承正文的 1.9 行高与段间距 */
+  .body td p{margin:0;line-height:1.65}
+  /* 宽屏时表格向左右各借 4.5em：38em 是给"读"的行宽，五列表挤在里面
+     会把窄列压成竖排字。借的是版心外的边距，正文行长一点没动。 */
+  @media(min-width:1280px){
+    .body table{width:calc(100% + 9em);margin-left:-4.5em}
+  }
+  .body img{max-width:100%;height:auto;border-radius:6px}
   details summary{list-style:none;display:inline-flex;align-items:center;gap:9px;cursor:pointer;
     font-family:var(--sans);font-size:12.5px;color:var(--accent);background:var(--soft);
     border:1px solid var(--line);border-radius:999px;padding:7px 16px;margin-bottom:22px;
