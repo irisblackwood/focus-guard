@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
+import { lineOf } from './where.mjs'
 
 /**
  * 存量棘轮台账（3.3 B，2026-10-30）
@@ -31,6 +32,9 @@ import { join } from 'node:path'
 
 /** 还款期限：自上次记账 commit 起，多少提交内必须还 1 条 */
 export const COMMITS_PER_PAYBACK = 10
+
+/** 台账文件（报点用）：四条规则红的时候，人要改的都是这张表里的某一行。 */
+export const LEDGER_FILE = 'packages/core/docs/RATCHET.json'
 
 /**
  * 自某 commit 起的提交数。取不到就返回 null（浅克隆 / 非 git 仓库 / 无该 sha）。
@@ -147,26 +151,36 @@ export function paybackNote(check) {
  */
 export function loadRatchet(repo, actual) {
   const pkgPath = join(repo, 'package.json')
-  const ledgerPath = join(repo, 'packages/core/docs/RATCHET.json')
+  const ledgerPath = join(repo, LEDGER_FILE)
   if (!existsSync(pkgPath)) return { findings: [], entry: null, total: null, skipped: '无 package.json（夹具仓库）' }
   if (!existsSync(ledgerPath)) {
-    return { findings: [{ rule: 'no-ledger', detail: '台账 RATCHET.json 缺失' }], entry: null, total: null }
+    return { findings: [{ rule: 'no-ledger', file: LEDGER_FILE, line: 0, detail: '台账 RATCHET.json 缺失' }], entry: null, total: null }
   }
   try {
     const version = JSON.parse(readFileSync(pkgPath, 'utf8')).version
-    const ledger = JSON.parse(readFileSync(ledgerPath, 'utf8'))
+    const text = readFileSync(ledgerPath, 'utf8')
+    const ledger = JSON.parse(text)
     const history = Array.isArray(ledger.history) ? ledger.history : []
     const last = history.length ? history[history.length - 1] : null
     const n = commitsSince(repo, last && last.commit)
+    const result = checkRatchet(ledger, version, actual, { commitsSinceLast: n })
+    // 报点：红的是「本版那一行」还是「整张表缺一条」——前者能直接跳过去改数字，后者只能指回 history 开头。
+    // checkRatchet 本身保持纯函数（测试直接喂对象），定位只在这一层做。
+    const versionLine = lineOf(text, `"version": "${version}"`)
+    const historyLine = lineOf(text, '"history"')
+    for (const f of result.findings) {
+      f.file = LEDGER_FILE
+      f.line = f.rule === 'no-ledger-entry' ? historyLine : versionLine || historyLine
+    }
     return {
-      ...checkRatchet(ledger, version, actual, { commitsSinceLast: n }),
+      ...result,
       version,
       // 取不到提交数时明说「只能粗判」——假装精确比承认不确定更糟
       commitsKnown: n !== null,
     }
   } catch (error) {
     return {
-      findings: [{ rule: 'ledger-unreadable', detail: String(error && error.message) }],
+      findings: [{ rule: 'ledger-unreadable', file: LEDGER_FILE, line: 0, detail: String(error && error.message) }],
       entry: null,
       total: null,
     }

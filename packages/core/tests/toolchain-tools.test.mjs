@@ -27,6 +27,7 @@ import {
   dimensionScore,
   cappedScore,
 } from "../tools/lib/health-core.mjs";
+import { has, positionals, repoRoot } from "../tools/lib/cli.mjs";
 
 const TOOLS = join(dirname(fileURLToPath(import.meta.url)), "../tools");
 
@@ -155,8 +156,40 @@ test("lint 闸门：封存层不计入，活跃层超上限才 exit 1", () => {
   }
 });
 
-// ───────────────────────── smells：三条指标 ─────────────────────────
+test("--where：红灯时追加出错那一行原文，四个入口共用一个开关", () => {
+  // 这条钉的是"开关真的接上了"：`--where` 曾在四个闸门各写一套解析，任一处漏改就静默失效——
+  // 失效方式是报点照旧、只是没有原文，从输出上看不出来。
+  const f = fixture({
+    "src/core/a.mjs": `import { dead } from './nowhere.mjs'\nexport const x = 1\n`,
+  });
+  try {
+    const r = f.run("lint.mjs", ["--brief", "--where"]);
+    assert.match(r.out, /packages\/core\/src\/core\/a\.mjs:1\t\[unused-import\]/, `要点名到行：${r.out}`);
+    assert.match(r.out, /│ import \{ dead \}/, `要带出原文：${r.out}`);
+  } finally {
+    f.cleanup();
+  }
+});
 
+test("共用入口：仓库根按调用方自己的 import.meta.url 上溯三级，FG_REPO_ROOT 优先", () => {
+  const here = new URL("../tools/lint.mjs", import.meta.url).href;
+  const expected = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+  assert.equal(repoRoot(here), expected, "tools/x.mjs 往上三级即仓根");
+
+  const saved = process.env.FG_REPO_ROOT;
+  process.env.FG_REPO_ROOT = join(expected, "packages", "core");
+  try {
+    assert.equal(repoRoot(here), join(expected, "packages", "core"), "夹具仓库必须能覆盖仓根");
+  } finally {
+    if (saved === undefined) delete process.env.FG_REPO_ROOT;
+    else process.env.FG_REPO_ROOT = saved;
+  }
+  // 开关解析：位置参数与开关分开，别把 `--strict` 当成要扫的目录
+  assert.equal(has("--strict"), process.argv.includes("--strict"));
+  assert.ok(positionals().every((a) => !a.startsWith("--")), "位置参数里不该留开关");
+});
+
+// ───────────────────────── smells：三条指标 ─────────────────────────
 test("smells：超长文件与超长函数都要报，短的不许报", () => {
   const longFile = Array.from({ length: 401 }, (_, i) => `export const v${i} = ${i}`).join("\n");
   const f = fixture({
@@ -346,14 +379,47 @@ test("smells：src 抄 test 归测试口径，不占源文件预算", () => {
 });
 
 test("smells --strict：重复块超上限要 exit 1（棘轮真的在挡）", () => {
-  // 43 个文件各含同一段 → 43 处重复 > DUP_BUDGET(41)
+  // 5 个文件各含同一段 → 5 处重复 > DUP_BUDGET(2)
   const files = {};
-  for (let i = 0; i < 43; i += 1) files[`src/core/copy${i}.mjs`] = `${DUP_BODY}\nexport const n${i} = ${i}\n`;
+  for (let i = 0; i < 5; i += 1) files[`src/core/copy${i}.mjs`] = `${DUP_BODY}\nexport const n${i} = ${i}\n`;
   const f = fixture(files);
   try {
     const r = f.run("smells.mjs", ["--strict", "--brief"]);
-    assert.equal(r.code, 1, `43 处重复应阻断，实际 exit ${r.code}：${r.out}`);
-    assert.match(r.out, /重复块 源 43 条（❌/);
+    assert.equal(r.code, 1, `5 处重复应阻断，实际 exit ${r.code}：${r.out}`);
+    // 数字必须是**实际条数**：曾经写成「超上限 41」，把额度本身当成了超出量，读起来像"超了 41 条"。
+    assert.match(r.out, /重复块 源 5 条（❌ 超限 5 条 \/ 上限 2/);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("smells：封存层不许涨——超基线必须红（封存是冻结，不是豁免）", () => {
+  // 剔出预算若同时取消了上限，等于把债搬出视野：从 1179 涨到 3000 也没人吭声，
+  // 那比原来占 1 格更糟。所以「不占预算」与「不许涨」必须同时成立。
+  const over = Array.from({ length: 1180 }, (_, i) => `export const v${i} = ${i}`).join("\n");
+  const f = fixture({ "hooks/guard.mjs": `${over}\n` });
+  try {
+    const r = f.run("smells.mjs", ["--strict", "--brief"]);
+    assert.equal(r.code, 1, `封存层超基线应阻断，实际 exit ${r.code}：${r.out}`);
+    assert.match(r.out, /frozen-growth/);
+    const j = JSON.parse(f.run("smells.mjs", ["--json"]).out);
+    assert.equal(j.srcFindings.length, 0, "封存层涨了也不进活跃预算——两条线分开算，别互相掩护");
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("smells：封存层超长文件不进活跃预算，但必须单列（不许静默排除）", () => {
+  // 静默排除是最坏的实现：闸门数字好看了，人也忘了那儿还有 1179 行。
+  // 这条用例锁两件事——不占预算、仍在输出里。
+  const long = Array.from({ length: 401 }, (_, i) => `export const v${i} = ${i}`).join("\n");
+  const f = fixture({ "hooks/guard.mjs": `${long}\n` });
+  try {
+    const j = JSON.parse(f.run("smells.mjs", ["--json"]).out);
+    assert.equal(j.srcFindings.length, 0, "封存层不该占活跃预算");
+    assert.equal(j.frozenFindings.length, 1, "封存层必须单列，不能静默丢弃");
+    assert.equal(j.frozenFindings[0].scope, "frozen");
+    assert.match(j.frozenFindings[0].file, /hooks\/guard\.mjs$/);
   } finally {
     f.cleanup();
   }

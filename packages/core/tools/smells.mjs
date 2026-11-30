@@ -25,6 +25,7 @@
  * 用法：
  *   node packages/core/tools/smells.mjs            # 明细（源文件优先）
  *   node packages/core/tools/smells.mjs --brief    # 一行（供 npm run check）
+ *   node packages/core/tools/smells.mjs --where    # 每条问题附上出错那一行原文
  *   node packages/core/tools/smells.mjs --json
  *   node packages/core/tools/smells.mjs --strict   # 超债务上限 exit 1
  *
@@ -37,8 +38,7 @@
  */
 
 import { readFileSync } from 'node:fs'
-import { dirname, relative, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { relative, resolve } from 'node:path'
 // 去字面量与注释的共用实现（2026-10-27 抽到 tools/lib/）。
 // 本文件第一版自己写了一份、**忘了处理正则字面量**，于是 `/['"]/` 里的引号被当成字符串开头，
 // 一路吞到下一个引号，把中间的 `export function preExecuteListener` 抹平——398 行的函数
@@ -47,32 +47,61 @@ import { stripLiterals as stripNoise } from './lib/source-text.mjs'
 import { loadRatchet, paybackNote } from './lib/ratchet.mjs'
 // 目录遍历复用 lib 里那一份：带 SKIP_DIRS 的版本曾在 lint / smells 各抄一遍（2026-11-17 收成参数）。
 import { walk } from './lib/import-graph.mjs'
+import { renderFinding } from './lib/where.mjs'
+import { has, repoRoot } from './lib/cli.mjs'
+// 重复块检测（2026-11-30 抽到 lib/）：本文件要加封存层判据，行数不够，拆代码不抬阈值。
+import { findDuplicateBlocks, contentLines, DUP_THRESHOLDS } from './lib/dup-block.mjs'
 
-const HERE = dirname(fileURLToPath(import.meta.url))
-// 仓库根可覆盖：测试要造夹具目录跑真扫描，否则这个工具自己没被测量。
-const REPO = process.env.FG_REPO_ROOT ? resolve(process.env.FG_REPO_ROOT) : resolve(HERE, '../../..')
-
-const argv = process.argv.slice(2)
-const BRIEF = argv.includes('--brief')
-const AS_JSON = argv.includes('--json')
-const STRICT = argv.includes('--strict')
+const REPO = repoRoot(import.meta.url)
+const BRIEF = has('--brief')
+const AS_JSON = has('--json')
+const WHERE = has('--where')
+const STRICT = has('--strict')
 
 const THRESHOLDS = {
   fileLines: 400,
   funcLines: 80,
   nesting: 5,
-  // 重复块：连续 8 行（去空行、去注释与字面量后）内容相同即算一块；
-  // 窗口内字符总数 ≥120 才计入，避免 `}`/`});` 这类结构性行凑数。
-  dupWindow: 8,
-  dupMinContent: 120,
+  // 重复块窗口参数在 lib/dup-block.mjs（与检测逻辑同处，避免两处各写一份数字）
+  ...DUP_THRESHOLDS,
 }
 
 /**
  * 债务上限（棘轮）：源文件异味不许超过这个数。降存量后手工下调，不许反弹。
- * 现状 8 条（2026-10-27 从 28 降下来：seams/preGuard/stopGuard/postProgress/guard/* 均已拆）。
+ * 现状 7 条（2026-11-30：从 8 下调，原因是口径——`hooks/guard.mjs` 移入封存层，见 FROZEN）。
  */
-const BUDGET = 8
+const BUDGET = 7
 
+/**
+ * 封存层：不占活跃预算，但**不许涨**。
+ *
+ * 先纠正一个容易滑过去的说法：**封存不是重构完成。** `hooks/guard.mjs` 一行没被重构掉——
+ * `hooks.json` 六个事件全指向它，装到 ZCode 的每个用户都在跑它。「封存」是产品决策：
+ * 不再为第二个宿主演进、版本独立。代码仍在服役，1178 行的复杂度仍在产生成本
+ * （每次改共享的 `constants.mjs` / `redlines.mjs` 都得保证不弄坏它）。
+ *
+ * 所以这里剔的是**还款额度**，不是**账**：
+ *   - 不进 `BUDGET`：那 8 格是「每版还 1 条」的额度，而封存层不许改 → 永远还不掉 → 占着就是死锁。
+ *   - 但必须有行数基线并**涨了就红**（`frozen-growth`）。剔出预算若同时取消了上限，
+ *     等于把债从视野里搬走：从 1178 涨到 3000 也没人吭声，那比原来占 1 格更糟。
+ *   - 每条写清**退役条件**。封存是「待退役」，不是永久状态；没有退役条件的封存就是免责声明。
+ *
+ * 判据必须是**显式清单**，不能靠注释里有没有「已封存」三个字——那句话改个说法，
+ * 池子就悄悄变大，闸门变成自证清白。
+ */
+const FROZEN = {
+  'packages/core/hooks/guard.mjs': {
+    // 口径必须与判据同源：这里填的是 `src.split('\n').length`，不是 `wc -l`——
+    // 前者把末尾换行算成一行，两者差 1。基线抄 `wc -l` 会天天误报，且误报的方向是
+    // 「文件根本没动却红了」，人第一反应是改基线，那条线就废了。
+    lines: 1179,
+    why: 'ZCode / Claude Code 宿主的活入口（hooks.json 六事件全指向它）；v3.0.4 起停止演进，版本独立',
+    retire: 'ZCode 宿主下线，或 4.0 宣布只保留 DSH 单一宿主时整文件删除。在那之前它一直在跑，别当死代码',
+  },
+}
+
+/** brief 超限时逐条点名的上限：绿灯只报数字，红灯必须给行。 */
+const BRIEF_SHOW = 8
 /**
  * 重复块上限（独立棘轮，2026-10-29）。
  *
@@ -84,19 +113,11 @@ const BUDGET = 8
  * 那 5 份复制体穿过了 lint / smells / quality / schema 四道门禁一次没被看见——
  * **漏报比误报隐蔽**，看不见不等于不存在。
  *
- * 首测基线 41 处（2026-10-29）。存量里最大的一坨是 `walk()`：同一个 49 行目录遍历函数
- * 在 6 个 tools 文件里各有一份（`prefix-audit` / `schema-fingerprint` / `capture-fixtures` /
- * `gate-audit` / `collect-panel` / `module-audit`）。清掉它能一次性降到 20 上下，但那是
- * 另一件事——这里先立棘轮，不许再往上。
- *
- * 2026-10-31 下调 41 → 29：四个工具各复制一份 `decode()`，收成 `lib/sessionDump.mjs`。降了就要下调，
- * 否则棘轮记的是旧高度，等于把还掉的债又借回来。（补这行注释把本文件顶到 401 行，自己踩了自己的线。）
- *
- * 2026-11-17 又还 2 条（17 → 15）：`lint` / `smells` 各抄的那份带 `SKIP_DIRS` 的 `walk()`，
- * 收成 `lib/import-graph.mjs` 的可选参数。剩下 4 份（`schema-fingerprint` / `capture-fixtures` /
- * `gate-audit` / `collect-panel`）没动——它们的过滤条件各不相同，收口要改四个工具的入口，留到下次。
+ * 首测基线 41 处（2026-10-29），此后每版下调，账在 RATCHET.json。
+ * 2026-11-30 压到实测值 2：此前常量停在 29 而实测只有 2——**预算比实测高 27 条，
+ * 等于这条棘轮已经关着门**。棘轮的价值是"不许涨"，预算高于实测时它一条也拦不住。
  */
-const DUP_BUDGET = 29
+const DUP_BUDGET = 2
 
 
 const SKIP_DIRS = new Set(['node_modules', '.git', '.stryker-tmp', '.mutate-tmp', 'reports', '.ai'])
@@ -164,103 +185,6 @@ function measureFunctions(lines) {
   }
   return found
 }
-
-/**
- * 把源码切成"有内容的行"：去首尾空白、折叠内部空白、丢掉空行。
- * 行号保留原文件行号，报告时能直接跳过去。
- */
-function contentLines(plain) {
-  const out = []
-  const raw = plain.split('\n')
-  for (let i = 0; i < raw.length; i += 1) {
-    const t = raw[i].trim().replace(/\s+/g, ' ')
-    if (!t) continue
-    out.push({ line: i + 1, t })
-  }
-  return out
-}
-
-/**
- * 重复块检测（2026-10-29）：滑动窗口 + 前后扩展。
- *
- * 做法：对每个"连续 dupWindow 行"的窗口取归一化文本当键，落进桶；桶里 ≥2 处即候选。
- * 候选再从窗口起点**向前扩到块首、向后量到块尾**，得到极大重复块——
- * 同一个重复块会由它内部的每个窗口各报一次，但扩展后起点相同，用 key 天然去重。
- *
- * 取舍：
- *   - 只比文本、不比语义。改写过的复制（换个变量名）测不出来，这是已知局限。
- *   - 同文件内的重复要求两段不重叠，否则 `}` 序列会自己跟自己"重复"。
- *   - 混合重复（src ↔ test）归入测试口径，不占源文件预算——
- *     它多半是"测试抄了实现"，不是"实现里有两份逻辑"。
- */
-function findDuplicateBlocks(entries) {
-  const buckets = new Map()
-  for (const e of entries) {
-    const cl = e.cl
-    for (let k = 0; k + THRESHOLDS.dupWindow <= cl.length; k += 1) {
-      let content = 0
-      for (let d = 0; d < THRESHOLDS.dupWindow; d += 1) content += cl[k + d].t.length
-      if (content < THRESHOLDS.dupMinContent) continue
-      let key = ''
-      for (let d = 0; d < THRESHOLDS.dupWindow; d += 1) key += cl[k + d].t + '\n'
-      let arr = buckets.get(key)
-      if (!arr) buckets.set(key, (arr = []))
-      arr.push({ file: e.rel, isTest: e.isTest, cl, idx: k })
-    }
-  }
-
-  const seen = new Set()
-  const found = []
-  for (const arr of buckets.values()) {
-    if (arr.length < 2) continue
-    for (let a = 0; a < arr.length - 1; a += 1) {
-      for (let b = a + 1; b < arr.length; b += 1) {
-        const p = arr[a]
-        const q = arr[b]
-        let s1 = p.idx
-        let s2 = q.idx
-        // 向前扩到块首
-        while (s1 > 0 && s2 > 0 && p.cl[s1 - 1].t === q.cl[s2 - 1].t) {
-          s1 -= 1
-          s2 -= 1
-        }
-        // 同文件两段不许重叠（否则自己套自己）
-        if (p.file === q.file && Math.abs(s1 - s2) < THRESHOLDS.dupWindow) continue
-        // 向后量块尾
-        let len = 0
-        while (s1 + len < p.cl.length && s2 + len < q.cl.length && p.cl[s1 + len].t === q.cl[s2 + len].t) len += 1
-        if (len < THRESHOLDS.dupWindow) continue
-        const lineA = p.cl[s1].line
-        const lineB = q.cl[s2].line
-        const key = `${p.file}:${lineA}|${q.file}:${lineB}|${len}`
-        if (seen.has(key)) continue
-        seen.add(key)
-        // 一条重复块会被它内部的每个窗口各找到一次；扩展后起点相同，key 去重即可收敛。
-        // 两侧各报一条：谁抄谁分不清，两边都是债。
-        found.push({ scope: !p.isTest && !q.isTest ? 'src' : 'test', file: p.file, line: lineA, len, other: `${q.file}:${lineB}` })
-        found.push({ scope: !p.isTest && !q.isTest ? 'src' : 'test', file: q.file, line: lineB, len, other: `${p.file}:${lineA}` })
-      }
-    }
-  }
-
-  // 同一位置可能对多个伙伴成立（三份以上共享同一段），只留最长的那条——
-  // 否则一个块被拆成 3 条报，数量看着吓人，读的人反而找不到重点。
-  const best = new Map()
-  for (const f of found) {
-    const k = `${f.file}:${f.line}`
-    const prev = best.get(k)
-    if (!prev || f.len > prev.len) best.set(k, f)
-  }
-  return [...best.values()].map((f) => ({
-    kind: 'duplicate-block',
-    scope: f.scope,
-    file: f.file,
-    line: f.line,
-    value: f.len,
-    detail: `与 ${f.other} 重复 ${f.len} 行`,
-  }))
-}
-
 const findings = []
 const files = ROOTS.flatMap((r) => walk(r, [], SKIP_DIRS))
 const entries = []
@@ -274,20 +198,34 @@ for (const file of files) {
   }
   const rel = relative(REPO, file).replace(/\\/g, '/')
   const isTest = /\/tests\/|\.test\.mjs$/.test(rel)
+  const frozen = FROZEN[rel]
+  const scope = frozen ? 'frozen' : isTest ? 'test' : 'src'
   const plain = stripNoise(src)
   const lines = plain.split('\n')
   const total = src.split('\n').length
-  entries.push({ rel, isTest, cl: contentLines(plain) })
+  entries.push({ rel, isTest, frozen: scope === 'frozen', cl: contentLines(plain) })
+
+  // 封存层不进 BUDGET，但有自己的一条线：只能持平或变短。涨了就是「一边封存一边长大」。
+  if (frozen && total > frozen.lines) {
+    findings.push({
+      kind: 'frozen-growth',
+      scope: 'frozen',
+      file: rel,
+      line: 0,
+      value: total,
+      detail: `${total} 行 > 封存基线 ${frozen.lines}（+${total - frozen.lines}）——封存是冻结，不是豁免`,
+    })
+  }
 
   if (total > THRESHOLDS.fileLines) {
-    findings.push({ kind: 'file-length', scope: isTest ? 'test' : 'src', file: rel, line: 1, value: total, detail: `${total} 行（阈值 ${THRESHOLDS.fileLines}）` })
+    findings.push({ kind: 'file-length', scope, file: rel, line: 0, value: total, detail: `${total} 行（阈值 ${THRESHOLDS.fileLines}）` })
   }
 
   for (const fn of measureFunctions(lines)) {
     if (fn.lines > THRESHOLDS.funcLines) {
       findings.push({
         kind: 'long-function',
-        scope: isTest ? 'test' : 'src',
+        scope,
         file: rel,
         line: fn.start,
         value: fn.lines,
@@ -297,7 +235,7 @@ for (const file of files) {
     if (fn.depth > THRESHOLDS.nesting) {
       findings.push({
         kind: 'deep-nesting',
-        scope: isTest ? 'test' : 'src',
+        scope,
         file: rel,
         line: fn.start,
         value: fn.depth,
@@ -309,14 +247,19 @@ for (const file of files) {
 
 const srcFindings = findings.filter((f) => f.scope === 'src')
 const testFindings = findings.filter((f) => f.scope === 'test')
+const frozenFindings = findings.filter((f) => f.scope === 'frozen')
 const dupAll = findDuplicateBlocks(entries)
 const dupSrc = dupAll.filter((f) => f.scope === 'src')
 const dupTest = dupAll.filter((f) => f.scope === 'test')
+const dupFrozen = dupAll.filter((f) => f.scope === 'frozen')
 const byKind = {}
-for (const f of findings) byKind[f.kind] = (byKind[f.kind] || 0) + 1
+for (const f of findings) if (f.scope !== 'frozen') byKind[f.kind] = (byKind[f.kind] || 0) + 1
 
 const overBudget = srcFindings.length > BUDGET
 const dupOverBudget = dupSrc.length > DUP_BUDGET
+// 封存层：不占预算，但涨了就红。剔出预算不等于取消上限（否则就是把债搬出视野）。
+const frozenGrowth = frozenFindings.filter((f) => f.kind === 'frozen-growth')
+const frozenOver = frozenGrowth.length > 0
 
 // 台账（3.3 B）：闸门只防涨，这张表催还。读取与容错都在 ratchet.mjs 里——
 // 塞在这里会把 smells.mjs 自己顶过 400 行，变成一条新的结构异味（2026-10-30 实测踩过）。
@@ -332,8 +275,9 @@ if (AS_JSON) {
         byKind,
         srcFindings,
         testFindings,
+        frozenFindings,
         budget: BUDGET,
-        duplicates: { budget: DUP_BUDGET, src: dupSrc, test: dupTest },
+        duplicates: { budget: DUP_BUDGET, src: dupSrc, test: dupTest, frozen: dupFrozen },
         ratchet: { version: ledgerCheck.version || null, entry: ledgerCheck.entry, findings: ledgerCheck.findings, skipped: ledgerCheck.skipped || null },
       },
       null,
@@ -344,17 +288,29 @@ if (AS_JSON) {
   const parts = Object.entries(byKind)
     .sort((a, b) => b[1] - a[1])
     .map(([k, n]) => `${k} ${n}`)
-  const gate = overBudget ? `❌ 超上限 ${BUDGET}` : `✅ 上限 ${BUDGET}`
-  const dupGate = dupOverBudget ? `❌ 超上限 ${DUP_BUDGET}` : `✅ 上限 ${DUP_BUDGET}`
+  // 数字必须是**实际条数**：旧的 `超上限 ${BUDGET}` 在额度用尽时输出「超上限 8」，
+  // 那是上限本身，读起来像在说「超了 8 条」，与真实条数无关。
+  const gate = overBudget ? `❌ 超限 ${srcFindings.length} 条 / 上限 ${BUDGET}` : `✅ 上限 ${BUDGET}`
+  const dupGate = dupOverBudget ? `❌ 超限 ${dupSrc.length} 条 / 上限 ${DUP_BUDGET}` : `✅ 上限 ${DUP_BUDGET}`
   // 台账不只报红绿，还要报「离还债期限还有几次提交」——否则绿着绿着就到期了没人知道
   const ratchetGate = ledgerBad
     ? `❌ 台账 ${ledgerCheck.findings.length} 条`
     : `✅ 台账${paybackNote(ledgerCheck)}`
+  // 封存层单列：不进预算，但必须露面，且涨了要报——静默排除等于把闸门调成自证清白。
+  const frozenNote = frozenOver
+    ? `；❌ 封存层涨了 ${frozenGrowth.length} 条（基线 ${FROZEN[frozenGrowth[0].file].lines} 行）`
+    : frozenFindings.length
+      ? `；封存层 ${frozenFindings.length} 条（不计入预算，也不许涨）`
+      : ''
   console.log(
     `结构异味：${files.length} 文件，源文件 ${srcFindings.length} 条（${gate}）/ 测试 ${testFindings.length} 条` +
-      `；重复块 源 ${dupSrc.length} 条（${dupGate}）/ 测试 ${dupTest.length} 条${parts.length ? `（${parts.join(' / ')}）` : ''}；${ratchetGate}`,
+      `；重复块 源 ${dupSrc.length} 条（${dupGate}）/ 测试 ${dupTest.length} 条${parts.length ? `（${parts.join(' / ')}）` : ''}；${ratchetGate}${frozenNote}`,
   )
-  for (const f of ledgerCheck.findings) console.log(`  ✗ [${f.rule}] ${f.detail}`)
+  // 超限就地点名：绿灯时只报数字是对的（没人看），红灯时必须给出该改哪一行。
+  if (overBudget) for (const f of srcFindings.slice(0, BRIEF_SHOW)) console.log(`    ${renderFinding(f, { root: REPO, withSource: WHERE })}`)
+  if (dupOverBudget) for (const f of dupSrc.slice(0, BRIEF_SHOW)) console.log(`    ${renderFinding(f, { root: REPO, withSource: WHERE })}`)
+  for (const f of frozenGrowth) console.log(`    ${renderFinding(f, { root: REPO, withSource: WHERE })}`)
+  for (const f of ledgerCheck.findings) console.log(`  ✗ ${renderFinding(f, { root: REPO, withSource: WHERE })}`)
 } else {
   const show = (title, list) => {
     console.log(`\n${title}（${list.length} 条）`)
@@ -362,21 +318,23 @@ if (AS_JSON) {
       console.log('  无。')
       return
     }
-    for (const f of list.sort((a, b) => b.value - a.value)) console.log(`  ${f.file}:${f.line}\t[${f.kind}] ${f.detail}`)
+    for (const f of list.sort((a, b) => b.value - a.value)) console.log(`  ${renderFinding(f, { root: REPO, withSource: WHERE })}`)
   }
   console.log(`结构异味：${files.length} 文件；阈值 文件 ${THRESHOLDS.fileLines} 行 / 函数 ${THRESHOLDS.funcLines} 行 / 嵌套 ${THRESHOLDS.nesting} 层`)
   show('源文件', srcFindings)
   show('测试文件（不计入阻断：测试函数长是常态，不是债务）', testFindings)
+  show('封存层（不计入预算，也不许涨：见 FROZEN 清单）', frozenFindings)
   show(`重复块 · 源文件（窗口 ${THRESHOLDS.dupWindow} 行）`, dupSrc)
   show(`重复块 · 测试（混合重复也归这里）`, dupTest)
   console.log('\n不报 todo-density：它分不出「已申报的空头条款」与「遗忘的债」。查空头条款用 npm run quality:audit。')
   console.log('重复块只比文本、不比语义：改过名的复制测不出来（已知局限，别当它覆盖了）。')
   console.log(
-    `闸门口径：源文件 ${srcFindings.length} 条 / 上限 ${BUDGET}；重复块 ${dupSrc.length} 条 / 上限 ${DUP_BUDGET}（两条棘轮，只许降不许升）。`,
+    `闸门口径：源文件 ${srcFindings.length} 条 / 上限 ${BUDGET}；重复块 ${dupSrc.length} 条 / 上限 ${DUP_BUDGET}（两条棘轮，只许降不许升）；` +
+      `封存层 ${frozenFindings.length} 条不占预算，但涨了即红（基线在各条的 lines）。`,
   )
   console.log(
     `台账（RATCHET.json）：${ledgerCheck.entry ? `${ledgerCheck.version} 记账 ${ledgerCheck.entry.smells}/${ledgerCheck.entry.duplicates}` : '无本版记账行'}；${ledgerBad ? `${ledgerCheck.findings.length} 条不合规` : '合规'}`,
   )
-  for (const f of ledgerCheck.findings) console.log(`  ✗ [${f.rule}] ${f.detail}`)
+  for (const f of ledgerCheck.findings) console.log(`  ✗ ${renderFinding(f, { root: REPO, withSource: WHERE })}`)
 }
-process.exit(STRICT && (overBudget || dupOverBudget || ledgerBad) ? 1 : 0)
+process.exit(STRICT && (overBudget || dupOverBudget || ledgerBad || frozenOver) ? 1 : 0)
