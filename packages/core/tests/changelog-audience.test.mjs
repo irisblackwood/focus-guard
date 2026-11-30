@@ -63,7 +63,22 @@ function splitSections(text) {
   return out;
 }
 
-const SECTION_DEV = /^>\s*\*\*影响面：开发期/;
+/**
+ * 段内是否自称「未发布」。只看段首那行台账（`> 发布状态：…`），三个返回值：
+ * `true` 自称未发布 / `false` 明确已发布 / `null` 没这一行（早期段落没有，不强制）。
+ * 为什么不是全段搜「未发布」：历史段里「npm 未发布（npm 最新 3.0.7）」是真话——
+ * 那些版本确实没进 registry，只推了 GitHub。搜全文会把真话判成假话。
+ */
+function claimsUnreleased(section) {
+  const line = section.body.find((l) => /^>\s*发布状态[：:]/.test(l));
+  return line ? /未发布/.test(line) : null;
+}
+
+// 段级声明两种写法都得认：`> **影响面：开发期**`（加粗）与 `> 影响面：开发期。`（不加粗）。
+// 2026-11-30 实测：原正则只认加粗，而无加粗是更常见的写法——`3.3.2`（106 条）、`3.5.0`（8 条）、
+// `3.4.1` 三段的段级断言因此全部漏报，`false-section-mark` 存在却从未生效。
+// **闸门只认一种写法时，它的绿不是"没问题"，是"没在看"。**
+const SECTION_DEV = /^>\s*(?:\*\*)?影响面[：:]\s*(?:\*\*)?开发期/;
 const ENTRY_DEV = /^- .*〔开发期〕/;
 /** 条目级「已发布影响」：这条 fix 改的是哪个**已分发**版本里的缺陷 */
 const ENTRY_IMPACT = /^- .*〔影响面：(\d+\.\d+\.\d+)〕/;
@@ -187,6 +202,27 @@ describe("CHANGELOG 受众口径（开发期缺陷不称「修复」）", () => 
     );
   });
 
+  // 2026-11-30：v3.5.3 的 GitHub Release 正文第一句是「发布状态：**未发布**」，而 tag / Release /
+  // npm 三面在 11-26 就齐平了。成因不是笔误：`release.mjs` 正文取 CHANGELOG 该段，而发之前那段
+  // **必须**写「未发布」——照抄就把「未发布」永久钉在发布页上；此后段里的「影响面」又被更正过一次，
+  // 发布页仍是旧话。发布页没有版本控制，所以这条只管**记录这一面**：PUBLISHED_MAX 那一段
+  // 若有「发布状态」行，不得写「未发布」。发布页那一面靠 `npm run release:notes` 回刷。
+  test("PUBLISHED_MAX 段不得自称未发布（发布页的正文抄的就是这一段）", (t) => {
+    const sections = splitSections(readFileSync(CHANGELOG, "utf8"));
+    const sec = sections.find((s) => s.version === PUBLISHED_MAX);
+    if (!sec) return t.skip(`CHANGELOG 里没有 ${PUBLISHED_MAX} 段（已归档？），跳过`);
+    const claim = claimsUnreleased(sec);
+    if (claim === null) return t.skip(`${PUBLISHED_MAX} 段没有「发布状态」行（写法自由），跳过`);
+    assert.equal(claim, false, `${PUBLISHED_MAX} 已是最高的已分发版本，该段却写「发布状态：未发布」——发出去的版本在记录里不能自称未发布`);
+  });
+
+  test("夹具：自称未发布能被抓到，已发布与无此行都不误报", () => {
+    const sec = (lines) => ({ body: lines });
+    assert.equal(claimsUnreleased(sec(["> 发布状态：**未发布**——留在树上"])), true);
+    assert.equal(claimsUnreleased(sec(["> 发布状态：**已发布**——三面齐平"])), false);
+    assert.equal(claimsUnreleased(sec(["没有这一行"])), null);
+  });
+
   // 没有这条，上面的「零违规」可以靠解析失败来通过——本仓已栽过「锚点缺失静默返回空」的坑
   test("结构锚点：解析必须真的看见各段，且开发期标注落在该落的地方", () => {
     const main = splitSections(readFileSync(CHANGELOG, "utf8"));
@@ -269,6 +305,17 @@ describe("CHANGELOG 受众口径（开发期缺陷不称「修复」）", () => 
     assert.ok(
       findings.some((f) => f.kind === "false-section-mark"),
       "已发布版本声明「开发期」会让读者以为不必核对，须报",
+    );
+  });
+
+  test("夹具：不加粗的段级声明同样要报（2026-11-30 漏报的写法）", () => {
+    const findings = auditChangelog(
+      "## 3.0.7 · 2026-01-01\n\n> 影响面：开发期。两条 fix 都是告警。\n\n- fix(x): 〔开发期〕改掉\n",
+      "3.0.7",
+    );
+    assert.ok(
+      findings.some((f) => f.kind === "false-section-mark"),
+      "`> 影响面：开发期。` 与加粗写法是同一句话——只认加粗时，规则对最常见的写法全程失效",
     );
   });
 
