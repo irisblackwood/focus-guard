@@ -112,7 +112,9 @@ jobs:
           Write-Output $out
           if ($code -ne 0) { Write-Error "npm publish 失败（exit $code）"; exit 1 }
           if ($out -notmatch "\+\s+focus-guard@$([regex]::Escape($v))") {
-            Write-Error "npm 没有确认收到 $v：输出里找不到 `+ focus-guard@$v`"
+            # 别在双引号里放反引号做「行内代码」：PowerShell 把 ` 当转义符，
+            # 末尾那个会把收尾引号吃掉，整段脚本解析失败（2026-11-30 发布闸实测）。
+            Write-Error "npm 没有确认收到 $v：输出里找不到 focus-guard@$v 的 201 回执"
             exit 1
           }
           Write-Output "registry 已接收 focus-guard@$v（201 回执）"
