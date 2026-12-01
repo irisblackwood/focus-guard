@@ -49,7 +49,7 @@
 | [CHANGELOG.md](../CHANGELOG.md) | 发布记录（变了什么） |
 | [RULES.md](../packages/core/docs/RULES.md) | 法条与未机械化清单 |
 | [ARCH-MAP.md](../packages/core/docs/ARCH-MAP.md) | 能力状态 + 代码锚点 + 缺口 + **待裁决** |
-| [VERSION-PLAN.md](../packages/core/docs/VERSION-PLAN.md) | **计划唯一载体**：3.3→4.0 排期与完成态语义，含 1.7 节测试债务六档（3.5.4→3.5.9）与退出判据 |
+| [VERSION-PLAN.md](../packages/core/docs/VERSION-PLAN.md) | **计划唯一载体**：3.3→4.0 排期与完成态语义，含 1.7 节测试债务三档（3.5.4→3.5.6）与退出判据 |
 | [RELEASE-POLICY.md](../packages/core/docs/RELEASE-POLICY.md) | 计数 / 受众口径 / 版本面 |
 | [WRITING-STYLE.md](../packages/core/docs/WRITING-STYLE.md) | 文档排版判据 |
 | [BENCH.md](../packages/core/docs/BENCH.md) | 基准跑法与数字快照 |
