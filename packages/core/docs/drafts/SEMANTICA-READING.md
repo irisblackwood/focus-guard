@@ -164,25 +164,68 @@
 另有一处死分支：`ConfigManager.reload` 的 `if not hasattr(self, "_last_file_path")` 恒为 False
 （`__init__` 已把它置 None），走到 `load_from_file(None)` 会 `Path(None)` 抛 TypeError。
 
-### 10. 我方 4.7 B 组要造的三件，上游都有现成的零依赖小件
+### 10. 我方 4.7 B 组要造的三件：能取的只有两个公式，CJK 得自己写
 
-这是本次阅读**最有用的一个发现**：CJK bigram、BM25、RRF 三件，全在这个仓库里，
-而且都不依赖那 22 个包，可以直接照搬公式。
+**先纠正我先前写错的一条**：这个仓库**没有稀疏检索**。`hybrid_search` 的 "hybrid" 是
+「稠密向量 + 元数据过滤」——`search()` 先按 `k*4`（带过滤）或 `k*2` 多取，再用
+`MetadataFilter.matches` 逐条筛（`hybrid_search.py:402-415`）。全仓 `bm25|tf-idf|splade|tantivy|whoosh`
+只在 `benchmarks/` 命中 2 个文件，`vector_store / embeddings / split / deduplication`
+四个子系统里 **0 条**。
 
-| 件 | 位置 | 规模 | 关键参数 |
-|---|---|---|---|
-| BM25 | `benchmarks/text.py:56-109` | ~50 行 | `k1=1.2` / `b=0.75`；`idf = ln((n-df+0.5)/(df+0.5)+1)` |
-| RRF | `vector_store/hybrid_search.py:181-275` | 方法级 | 融合策略 `reciprocal_rank_fusion`，k 可配 |
-| CJK 字符 bigram | `context_graph.py:5514-5541` | ~28 行 | `_char_bigrams` + `_looks_cjk` 门控 |
+三件的真实状态：
 
-两个必须留意的细节：
+| 件 | 位置 | 能不能直接取 |
+|---|---|---|
+| BM25 公式 | `benchmarks/text.py:56-70, 91-109` | **公式能取，实现要重写** |
+| RRF 公式 | `vector_store/hybrid_search.py:181-219` | **公式能取，且要修一个 id 的坑** |
+| CJK 分词 / 句子边界 | 无 | **上游完全没有，自己写** |
 
-- **BM25 的 docstring 自己写着「not part of semantica's production retrieval path」**
-  （`benchmarks/text.py:59-60`）。也就是说：这家的生产检索**不用 BM25**，只有基准对照用它。
-  我们要用，得自己负责验证——不能引用它的生产经验背书。
-- `_char_bigrams` 先 `"".join(text.lower().split())` **抹掉全部空白**，再切两字。
-  纯中文没问题；**中英混排会把词边界抹掉**（`用 Jest 测` → `用j / je / es / st / t测`）。
-  我方记忆里中英混合是常态（命令、路径、库名），照抄会制造假相似。
+BM25 那 50 行的 `_TOKEN_RE` 是 `[a-z0-9]+`（`text.py:12`），`tokenize("记忆加固")` 返回 `[]`——
+对中文**恒返回空结果**，不是效果差，是不进循环。它的 docstring 自己写着
+"Only ever used by the dependency-free reference system; it is not part of semantica's
+production retrieval path"（`:59-60`）。
+
+要抄的只有两行：
+
+```
+idf   = ln((n - df + 0.5) / (df + 0.5) + 1)                      # Lucene 变体，恒正
+score += idf * tf * (k1+1) / (tf + k1*(1 - b + b*len(d)/avgdl))  # k1=1.2, b=0.75
+```
+
+三个实现细节：`set(tokenize(query))` 查词去重（否则长查询里重复词被重复计分）；
+`(self._avgdl or 1)` 防零除；`if not tf: continue` 跳过零命中文档而不是加 0。
+**一个不能照抄**：`search()` 返回 `List[str]`（正文），不带 id 也不带分——
+RRF 要的是 `(id, rank)`，取它等于重写返回结构。
+
+RRF 是标准式 `1/(k+rank)`，`k` 默认 60（`:182, 199`）。但有一个**只在后端路径炸**的坑：
+
+```python
+result_id = result.get("id", str(id(result)))   # :198, :210
+```
+
+`dict.get` 的默认值只在**键不存在**时生效。后端归一化那一步写的是 `"id": result.get("id")`
+（`:427`）——键在、值是 `None`。于是所有缺 id 的后端结果**共用同一个键 `None`**，
+`scores[None]` 累加、`result_map[None]` 只留最后一条，融合结果塌成 **1 条，不报错**。
+我方写 RRF 必须显式判空并丢弃或生成稳定 id。
+
+还有一处语义要看清：`multi_source_search`（`:569-605`）融合的是**多个向量源**，
+不是「稀疏 + 稠密」。所以「照它的 hybrid 抄」不成立——它的融合对象和我们要的不是一回事。
+
+CJK 的四条缺失，一条不漏：
+
+| 缺什么 | 证据 | 后果 |
+|---|---|---|
+| BM25 分词 | `_TOKEN_RE = re.compile(r"[a-z0-9]+")`（`benchmarks/text.py:12`） | 中文 → 空 token，检索恒空 |
+| 句子切分 | `re.split(r"(?<=[.!?])\s+", ...)`（`split/methods.py:427`、`semantic_chunker.py:314`、`text.py:13`） | 中文「。」后无空格且不在字符类里 → **整段 = 1 句** |
+| `language` 参数 | `SemanticChunker` 收下了 `config["language"]` 存进 `self.language`（`semantic_chunker.py:72`），**全文件再未读** | 传 `language="zh"` 无任何作用 |
+| 空白处理 | `_char_bigrams` 先 `"".join(text.lower().split())` 抹掉全部空白再切两字（`context_graph.py:5514`） | 中英混排词边界被抹掉：`用 Jest 测` → `用j / je / es / st / t测` |
+
+最后一条对我方是真伤害：记忆里中英混合是常态（命令、路径、库名、标识符），照抄会
+**制造假相似**——`jest` 与 `test` 共享 `es`/`st`。正确做法是先按「CJK 段 / 非 CJK 段」切块：
+CJK 段切 bigram，非 CJK 段按原词切并小写，两段进同一个倒排，但**不跨段生成 bigram**。
+
+所以 4.7 B 组的真实分工是：**BM25 公式抄，RRF 公式抄，CJK 分词与句子边界自己写**。
+前两件各约十行，第三件是这次唯一需要设计的部分——不要在计划里把它写成「抄一遍」。
 
 还有一处值得抄的是**相似度分层**（`_calculate_decision_content_similarity`）：
 主通道 Jaccard(query, scenario)，次通道 `0.8 ×` Jaccard(query, 全文)，取 `max`。
@@ -384,6 +427,31 @@ dict / list / None 全部丢弃**；边类型**大写 + 空格转下划线**，
 另 `visualization/__init__.py` 的 `__all__` 列了 `D3Visualizer`，**该类在仓库里不存在**——
 它用的是 Plotly，不是 D3。
 
+### 19. 去重合并：留痕留到了「哪些实体」，没留到「哪个字段」
+
+`deduplication/` 有一件真做对的事：合并结果把来源写在自己身上——
+`metadata.provenance.merged_from`（每条含 `id` / `name` / `source`）+ `merge_count`
+（`entity_merger.py:475-518`），另加内存里的 `merge_history`（`MergeOperation` 列表，读时 `.copy()` 防外部改）。
+
+**但粒度只到实体，不到属性。** 你能回答「这条记忆由 A、B、C 合并而来」，
+不能回答「`name` 这个值最终来自 B」。`_resolve_property_conflict` 返回的
+`{"resolved": True, "value": ..., "resolution": "keep_last"}`（`merge_strategy.py:468-510`）
+只记了**规则名**，不记**胜出值的提供者**。
+
+另有一条同型 bug，是「声明好看、实现不符」的又一例：
+
+| 层 | `keep_most_complete` / `keep_highest_confidence` |
+|---|---|
+| 实体选择 `_select_base_entity:383-400` | **实现了**（按 properties+relationships 数量 / `confidence` 取 max） |
+| 属性裁决 `_resolve_property_conflict:468-510` | **没实现**，落进 `else: keep first`，还标 `"resolution": "default"` |
+
+同一个枚举，两个消费者，一个全实现一个半实现。配置写 `keep_highest_confidence` 的人
+会以为高置信度值胜出，实际拿到的是**输入序第一个**——而它返回 `resolved: True`，
+不报错也不警告。4.6 若要做「合并时按置信度取优」，这条不能照抄。
+
+我方要的是第三层粒度：**值级**。每条记忆属性带 `(value, source_id, recorded_at, confidence)`，
+合并时留全部候选 + 选中理由，而不是只留赢家。
+
 ## 三、可移植性分级
 
 | 层 | 能不能搬 | 说明 |
@@ -394,6 +462,7 @@ dict / list / None 全部丢弃**；边类型**大写 + 空格转下划线**，
 | ErasureReceipt 的「诚实部分失败报告」 | **能** | 状态枚举 + `complete` 属性，与 4.6 熔断同构 |
 | 哈希链 + `verify_chain` | **能，需补 HMAC** | 上游自己承认「能改库的人可以重算链」 |
 | 冲突检测的规则表 | **能，但别抄裁决** | 规则可搬，「只返回一个值」的裁决不行 |
+| 合并留痕 `merged_from` / `merge_count` | **能，但需下沉一层** | 记到实体不够，要记到字段与值 |
 | 字段级溯源（`f"{entity}_{prop}"` 拼主键） | **不能** | 会撞键、无法索引、值藏 JSON |
 | DRIFT 检索 / 图原生记忆 | **不能** | 依赖 LLM 生成 facets；离线只剩 `_extractive_facets_fallback` |
 | `ReteEngine` 整套 | **不能** | 正则冒充规则引擎，README 示例都跑不通 |
@@ -406,6 +475,9 @@ dict / list / None 全部丢弃**；边类型**大写 + 空格转下划线**，
 | 多值别名索引 `alias -> {types}` | **能** | 用 set 而非单值，命中 >1 自动成为「歧义」 |
 | SSRF 防护 `ingest/ssrf.py` | **能** | DNS pin + 逐跳重定向校验 + 剥离 5 个凭据来源 |
 | `confidence = None` 表示未知 | **能** | 未知 ≠ 低分，阈值检查恒放行 |
+| BM25 打分公式 | **公式能，实现不能** | 只取 `idf` 与分母两项；它自己的分词器对中文恒空 |
+| RRF 融合公式 | **公式能，实现要修** | `1/(k+rank)`、`k=60`；`get("id", str(id()))` 兜不住 `id=None` |
+| CJK 分词 / 句子边界 | **不能** | 上游零覆盖：`[a-z0-9]+` 分词、`(?<=[.!?])\s+` 切句、`language` 参数是摆设 |
 | 谓词开放词表 / 单标量 confidence / 只 warn 不阻断 | **不能，且要反着做** | 见第 16 条 |
 | 任何具体代码 | **不能** | 22 个硬依赖，零依赖环境跑不起来 |
 
@@ -423,14 +495,21 @@ dict / list / None 全部丢弃**；边类型**大写 + 空格转下划线**，
 
 ## 五、没读的部分
 
-8 个分区已回 **7 份**（`context` / `provenance+conflicts+change_management` /
+8 个分区 **全部回齐**（`context` / `provenance+conflicts+change_management` /
 `kg+graph_store` / `reasoning+core+utils+llms` / `normalize+ontology+triplet_store` /
-`explorer+visualization+export+evals+benchmarks` / `ingest+parse+semantic_extract+pipeline+seed+mcp_server`）。
+`explorer+visualization+export+evals+benchmarks` / `ingest+parse+semantic_extract+pipeline+seed+mcp_server` /
+`vector_store+embeddings+split+deduplication`）。
 
-**仍未回的 1 份**：`vector_store+embeddings+split+deduplication`。与本项目相关的部分
-（BM25 / RRF / CJK bigram）已由本人手读核心文件核实，见第 10 条；向量后端与去重细节未覆盖。
+最后回来的那份（检索四子系统）结论最难信，所以**关键几条我逐条回原文复核过**，
+不是照抄报告：`hybrid_search.py` 的 `search()` / `SearchRanker` / `multi_source_search` 三段全文，
+`benchmarks/text.py` 全文 109 行，`split/methods.py:424-427` 与 `semantic_chunker.py:72,314`，
+`merge_strategy.py:354-510`，`entity_merger.py:475-522`。第 10 条与第 19 条的每个行号都可回原文对。
 
-分区内部也有如实声明的缺口：`agent_memory.py` 的 1680–2400（Markdown 导入导出）、
+分区内部仍有如实声明的缺口：`agent_memory.py` 的 1680–2400（Markdown 导入导出）、
 `agent_context.py` 的 960–2615、`drift_search.py` 的 620–1110 只读了签名级；
 `export/` 的 9 个导出器只读了骨架与分派分支（约 4300 行里的 850 行）。
-这些不影响本文结论（结论只落在已读段落），但要做对应改动时需重读。
+去重那边我只读了**合并**（`merge_strategy` / `entity_merger` 接线），
+`duplicate_detector` / `similarity_calculator` / `cluster_builder` 只读了签名与阈值常量，
+**没读打分实现**——所以第 19 条只对合并留痕负责，不对「它判重的准确率」负责。
+
+这些缺口不影响本文结论（结论只落在已读段落），但要做对应改动时需重读。
