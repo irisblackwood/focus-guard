@@ -58,7 +58,6 @@
 | [PROFILE-TUNING.md](../packages/core/docs/PROFILE-TUNING.md) | 画像回流台账（人工批准制） |
 | [MCP-4.0-PLAN.md](../packages/core/docs/MCP-4.0-PLAN.md) | 4.0 Hook 完全态调研 |
 | [MEMORY-4.5-PLAN.md](../packages/core/docs/MEMORY-4.5-PLAN.md) | 4.5 记忆系统独立 / 静态知识库 / 伪 RLHF 联动；**第八节 沉淀与检索三层路线**（先修沉淀再谈检索） |
-| [MEMORY-4.6-PLAN.md](../packages/core/docs/MEMORY-4.6-PLAN.md) | 4.6 记忆加固与架构深化：三处破坏（schema v2 / 注入段带标注 / 无来源不注入）+ 修复 6 条 + 深化 4 条；**草稿，分支 `wip/exp-lab-*`** |
 | [MEMORY-RECALL-EVAL.md](../packages/core/docs/MEMORY-RECALL-EVAL.md) | 记忆检索离线评测：结构化全量注入 vs 向量 top-k，召回率与 token 对照 |
 | [BRAIN-VIZ.md](../packages/core/docs/BRAIN-VIZ.md) | 脑可视化渲染实现：一个脚本三种跑法 / 星空与黑洞怎么画 / draw call 拆分 |
 | [LEGISLATION-LAW.md](../packages/core/docs/LEGISLATION-LAW.md) | 立法程序 |
@@ -86,7 +85,11 @@
 | [AB-PROMPTS.md](../packages/core/docs/AB-PROMPTS.md) | A/B 采集协议 | 台账（测量协议，可复用） |
 | [AB-SESSION.md](../packages/core/docs/AB-SESSION.md) | 一次 A/B 会话记录 | 台账（一次记录，属证据） |
 | [deepseek-pricing-audit.md](../packages/core/docs/deepseek-pricing-audit.md) | 价目核对 | 台账（外部事实，带日期可追溯） |
-| [EXP-PLAN.md](../packages/core/docs/EXP-PLAN.md) | 实验与试验计划：两类证据的判据 / 按「谁出证据」的合成表 / 3.7.3 与 3.8.0 拟插入位 | 草稿（**分支 `wip/exp-lab-*`，不进 `main`**） |
+
+> **未定稿的远期计划不进本清单**（2026-12-01）：档位未定、开工前置未满足的计划，收在
+> `packages/core/docs/drafts/`（该目录被文档扫描整体跳过），正文按档位折叠，不登记入口。
+> 理由：登记即公开，公开即承诺；这类内容一旦被当作已排期，后面每次调整都要对外解释一次。
+> 定为「已定档、可执行」时再迁出并补入口。
 
 > 「待归档两份物理未搬」那段已删（2026-11-19）：指的是 `MASTER-PLAN-2.0.0` / `3.0.0`，
 > 它们早在 `6e2ffe5` 就真搬进 `docs/archive/` 了，说明文字却一直留着。
