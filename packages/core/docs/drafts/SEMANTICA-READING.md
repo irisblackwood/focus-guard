@@ -334,6 +334,56 @@ budget_exceeded / empty_content / duplicate
 `datetime.now()`**，docstring 自己承认与公开 `state_at()` 的行为不一致。加上前面第 7 条的
 「None 当永不过期」与「抛错」，**同一个坏串有三条路径三种结果**。
 
+### 18. 查询面与导出：三处需要先纠正的预期
+
+**（1）`explorer` 不是「查询库」，是一个 HTTP 服务，而且它的前端根本不在仓库里。**
+
+`explorer/__init__.py` 直接 `uvicorn.run`，`app.py` 把 `/` 硬编码指向
+`parent.parent/"static"/"index.html"`——**`semantica/static/` 这个目录不存在**。
+所以它的 UI 在任何 clone 上都是「Explorer UI not available」，API 照常可用。
+
+这解释了它为什么没有 CLI 查询子命令：**查询能力长在路由上，不在函数上**。
+要抄只能抄内核（`session.py` 的 `from_file` / `build_graph_dict` / `get_neighbors` /
+`search`，加 `search_index.py` 的三级倒排），裁掉二级扫描与 LRU 后约 120 行。
+服务层唯一值得抄的是 `dependencies.py`：`hmac.compare_digest` + 未配 key 返回 **503**、
+key 错返回 **401**（分开，不混成一个 401）。
+
+**（2）它说的「LPG 导出」是 Cypher `CREATE` 语句，不是 LPG JSON。**
+
+`export/lpg_exporter.py` 生成的是：
+
+```cypher
+CREATE (n0:Type {id:'…', name:'…', …})
+MATCH (a {id:'…'}), (b {id:'…'}) CREATE (a)-[r:TYPE {…}]->(b)
+```
+
+字段映射（要抄就照这个）：`id` ← `id` | `entity_id` | `node_{idx}`；label ← `type` | `entity_type` |
+`"Entity"`；`name` ← `label` | `name` | `text`；**其余键只保留 str/int/float/bool，
+dict / list / None 全部丢弃**；边类型**大写 + 空格转下划线**，
+`_escape_cypher_string` **只转义 `\` 与 `'`，不处理换行与反引号**。
+
+最后这条是实打实的注入面：一段带换行的记忆内容就能让整条 Cypher 语法出错，或被拼进第二条语句。
+我方若要输出图格式，**宁可输出 JSON，不要拼 Cypher**——拼字符串的代价从来不在写的时候。
+
+**（3）它自己的基准与评测，在 CI 里一次都不跑。**
+
+- `ci.yml` 里 grep `eval|benchmark` **零命中**；
+- `benchmark.yml` 只有 `workflow_dispatch`，且执行 `python benchmarks/benchmarks_runner.py`——
+  **这个路径不存在**（包在 `semantica/benchmarks/`，入口是 `__main__.py`），
+  文件注释自己写着「this job already fails on any real invocation」。
+
+也就是说：一个 1.5 万星的项目，它的「性能评测」是**手动跑、且手动的入口也是坏的**。
+
+这对我们 `5.x` 是直接的警告，不是花边：**台账与汇总器如果只靠人跑，结局就是这一条**。
+所以 `5.0` 的退出判据里必须有一条「汇总器在 `check` 链里跑，且失败会红」，
+否则三个月后它和 `benchmarks_runner.py` 一样——存在、能读、从不执行。
+
+**顺带两条死文件**（`import` 即崩，全仓零调用）：
+`visualization/visualization_provenance.py` 与 `export/export_provenance.py`，
+都写 `from .visualizer import ...` / `from .exporter import ...`，而这两个模块不存在。
+另 `visualization/__init__.py` 的 `__all__` 列了 `D3Visualizer`，**该类在仓库里不存在**——
+它用的是 Plotly，不是 D3。
+
 ## 三、可移植性分级
 
 | 层 | 能不能搬 | 说明 |
@@ -373,14 +423,14 @@ budget_exceeded / empty_content / duplicate
 
 ## 五、没读的部分
 
-8 个分区已回 **6 份**（`context` / `provenance+conflicts+change_management` /
+8 个分区已回 **7 份**（`context` / `provenance+conflicts+change_management` /
 `kg+graph_store` / `reasoning+core+utils+llms` / `normalize+ontology+triplet_store` /
-`ingest+parse+semantic_extract+pipeline+seed+mcp_server`）。
+`explorer+visualization+export+evals+benchmarks` / `ingest+parse+semantic_extract+pipeline+seed+mcp_server`）。
 
-**仍未回的 2 份**：`vector_store+embeddings+split+deduplication`、`explorer+visualization+export+evals+benchmarks`。
-这两块中与本项目相关的部分（BM25 / RRF / CJK bigram）已由本人手读核心文件核实，
-见第 10 条；其余细节未覆盖，**引用前需补读**。
+**仍未回的 1 份**：`vector_store+embeddings+split+deduplication`。与本项目相关的部分
+（BM25 / RRF / CJK bigram）已由本人手读核心文件核实，见第 10 条；向量后端与去重细节未覆盖。
 
 分区内部也有如实声明的缺口：`agent_memory.py` 的 1680–2400（Markdown 导入导出）、
-`agent_context.py` 的 960–2615、`drift_search.py` 的 620–1110 只读了签名级。
+`agent_context.py` 的 960–2615、`drift_search.py` 的 620–1110 只读了签名级；
+`export/` 的 9 个导出器只读了骨架与分派分支（约 4300 行里的 850 行）。
 这些不影响本文结论（结论只落在已读段落），但要做对应改动时需重读。
