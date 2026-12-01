@@ -58,6 +58,7 @@
 | [PROFILE-TUNING.md](../packages/core/docs/PROFILE-TUNING.md) | 画像回流台账（人工批准制） |
 | [MCP-4.0-PLAN.md](../packages/core/docs/MCP-4.0-PLAN.md) | 4.0 Hook 完全态调研 |
 | [MEMORY-4.5-PLAN.md](../packages/core/docs/MEMORY-4.5-PLAN.md) | 4.5 记忆系统独立 / 静态知识库 / 伪 RLHF 联动；**第八节 沉淀与检索三层路线**（先修沉淀再谈检索） |
+| [MEMORY-4.6-PLAN.md](../packages/core/docs/MEMORY-4.6-PLAN.md) | 4.6 记忆加固与架构深化：三处破坏（schema v2 / 注入段带标注 / 无来源不注入）+ 修复 6 条 + 深化 4 条；**草稿，分支 `wip/exp-lab-*`** |
 | [MEMORY-RECALL-EVAL.md](../packages/core/docs/MEMORY-RECALL-EVAL.md) | 记忆检索离线评测：结构化全量注入 vs 向量 top-k，召回率与 token 对照 |
 | [BRAIN-VIZ.md](../packages/core/docs/BRAIN-VIZ.md) | 脑可视化渲染实现：一个脚本三种跑法 / 星空与黑洞怎么画 / draw call 拆分 |
 | [LEGISLATION-LAW.md](../packages/core/docs/LEGISLATION-LAW.md) | 立法程序 |

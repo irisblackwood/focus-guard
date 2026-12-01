@@ -8,7 +8,7 @@
 > 法条（`RULES.md`）的适用版本记的是**最后一次修法**时的产品版本，长期落后是常态、不是欠债。
 > 加粗 = 值得先看：落后 > 0，或最后核对已超 45 天。
 
-合计 39 份：权威 20 / 参考 14 / 台账 3 / 归档 1 / 未标 0。
+合计 40 份：权威 20 / 参考 14 / 台账 3 / 归档 1 / 未标 0。
 
 | 文档 | 状态 | 适用版本 | 最后核对 | 距今天数 | 落后 |
 |---|---|---|---|---|---|
@@ -51,6 +51,7 @@
 | [`packages/core/docs/deepseek-pricing-audit.md`](../packages/core/docs/deepseek-pricing-audit.md) | 台账 | — | 2026-11-22 | 9 | — |
 | [`docs/vault-notes/README.md`](../docs/vault-notes/README.md) | 归档 | — | — | — | — |
 | [`packages/core/docs/EXP-PLAN.md`](../packages/core/docs/EXP-PLAN.md) | 草稿 | 3.5.4 | 2026-12-01 | 0 | — |
+| [`packages/core/docs/MEMORY-4.6-PLAN.md`](../packages/core/docs/MEMORY-4.6-PLAN.md) | 草稿 | 3.5.4 | 2026-12-01 | 0 | — |
 
 <!-- status-key（判据用，勿改）
 CHANGELOG.md|权威|3.5.4|2026-11-30
@@ -92,4 +93,5 @@ packages/core/docs/AB-SESSION.md|台账|—|2026-11-22
 packages/core/docs/deepseek-pricing-audit.md|台账|—|2026-11-22
 docs/vault-notes/README.md|归档|—|—
 packages/core/docs/EXP-PLAN.md|草稿|3.5.4|2026-12-01
+packages/core/docs/MEMORY-4.6-PLAN.md|草稿|3.5.4|2026-12-01
 -->
