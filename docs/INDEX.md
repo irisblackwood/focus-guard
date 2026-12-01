@@ -1,6 +1,6 @@
 # 文档索引（docs/INDEX.md）
 
-> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-11-30
+> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-12-01
 
 > 3.3 D2：新会话按本页在 **10 分钟**内定位到该读的那份文档。
 > 状态口径：**权威** = 与实现同步、可据此裁决；**参考** = 有价值但可能滞后；**台账** = 过程记录，读取前先看日期；**归档** = 已过期，仅作历史。
@@ -85,6 +85,7 @@
 | [AB-PROMPTS.md](../packages/core/docs/AB-PROMPTS.md) | A/B 采集协议 | 台账（测量协议，可复用） |
 | [AB-SESSION.md](../packages/core/docs/AB-SESSION.md) | 一次 A/B 会话记录 | 台账（一次记录，属证据） |
 | [deepseek-pricing-audit.md](../packages/core/docs/deepseek-pricing-audit.md) | 价目核对 | 台账（外部事实，带日期可追溯） |
+| [EXP-PLAN.md](../packages/core/docs/EXP-PLAN.md) | 实验与试验计划：两类证据的判据 / 按「谁出证据」的合成表 / 3.7.3 与 3.8.0 拟插入位 | 草稿（**分支 `wip/exp-lab-*`，不进 `main`**） |
 
 > 「待归档两份物理未搬」那段已删（2026-11-19）：指的是 `MASTER-PLAN-2.0.0` / `3.0.0`，
 > 它们早在 `6e2ffe5` 就真搬进 `docs/archive/` 了，说明文字却一直留着。

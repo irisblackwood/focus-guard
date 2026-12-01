@@ -23,9 +23,15 @@ cd "$(git rev-parse --show-toplevel)" 2>/dev/null || exit 0
 command -v node >/dev/null 2>&1 || exit 0
 
 # 先刷新生成物，再跑闸——否则闸门量的是上一轮的台账。
-for s in docs:status modules:sync; do
-  npm run --silent "$s" >/dev/null 2>&1 || echo "[pre-commit] $s 未跑通，生成物可能落后" >&2
-done
+#
+# 只调一次 `gate-refresh`，**不在这里排步骤顺序**：`docs/STATUS.md` 的表要读
+# `docs/MODULES.md` 的状态头日期，而那个日期由 `modules:sync` 写——生成物喂生成物，
+# 单趟刷新不成立。2026-12-01 之前这里写的是 `docs:status modules:sync` 的单趟循环，
+# 表每次都用**昨天**的日期渲染，刷新完立刻又 stale，`status-table-stale` 必红且重提无效。
+# 现在的保证是「跑到不动为止」（`tools/lib/refresh-loop.mjs`），顺序只是建议。
+if ! node packages/core/tools/gate-refresh.mjs >/dev/null 2>&1; then
+  echo "[pre-commit] 生成物刷新未收敛，闸门会照常判（可能是生成物之间有环）" >&2
+fi
 
 for f in docs/STATUS.md docs/MODULES.md; do
   [ -f "$f" ] || continue

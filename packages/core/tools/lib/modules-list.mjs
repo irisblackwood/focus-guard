@@ -324,6 +324,9 @@ export const MODULES = [
     note: '文档判据、状态总表、退役台账、资料书与全仓成书——管的是文字产物',
     paths: [
       'packages/core/tools/docs-lint.mjs',
+      // 生成物刷新的定点循环：钩子与 docs-status 同属「文档产物自己会变」这条线。
+      'packages/core/tools/gate-refresh.mjs',
+      'packages/core/tools/lib/refresh-loop.mjs',
       'packages/core/tools/docs-drift.mjs',
       'packages/core/tools/docs-refs.mjs',
       'packages/core/tools/legacy-audit.mjs',
