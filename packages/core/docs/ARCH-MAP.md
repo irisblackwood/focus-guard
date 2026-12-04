@@ -291,8 +291,13 @@ L6 处置结果与伪 RLHF 反馈闭环
 - **口径冲突**：与「零依赖」相冲——`dependencies: {}` 但运行时实际需要 Python。
 - **做法**：`ENOENT`/`EACCES`（spawn 失败）与"判定出错"分开处理，前者直接走 `riskStage` 的规则层判据（现成启发式），只有规则层命中高危才 ask。
 - **更彻底**：把 `sentinel.py` 判据重写成纯 JS 兜底（Python 只作增强），另补"无 python 环境"用例（Windows 最小镜像 / Android）。
-- **状态**：2026-11-20 已实现兜底——`guard/risk.mjs` 的 `runSentinel` 在 spawn / 解析失败时走 `riskOfHeuristic`（backend=`rules-js`），不再转 ask。
+- **状态**：2026-11-20 已实现兜底——`guard/risk.mjs` 的 `runSentinel` 在 spawn / 解析失败时走 `scoreRiskHeuristic`（backend=`rules-js`），不再转 ask。
 - **验收**：`tests/sentinel-fallback.test.mjs`（PATH 空 / `FG_PYTHON` 指到 node / 管道进 shell 三例）。
+- **状态（2026-12-03）**：已按「更彻底」那一条落地——默认调用链改走 `scoreRiskHeuristic`，
+  `FG_SENTINEL=1` 才 spawn Python。起因是两张表已分叉（`sentinel.py` 停在 10-07 的权重上，
+  JS 侧 10-18 分级重构没同步，同一条 `shutil.rmtree` 两边判 0.6 / 0.9），
+  `sentinel.py` 的规则表现已按 JS 补齐，两边由 `tests/sentinel-parity.test.mjs` 锁一致。
+  副作用：risk 段从 272ms/次（Python 冷启动）降到进程内调用。
 
 ### 11（P1）· ask 决策不落审计：审批被拒时零 FG 痕迹
 

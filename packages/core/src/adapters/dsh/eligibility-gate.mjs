@@ -17,6 +17,7 @@ import { createGrantTable } from '../../core/grants.mjs'
 import { appendAudit, buildAuditRow } from '../../core/audit-writer.mjs'
 import { createApprovalRequest, consumeApproval } from '../../core/approvals.mjs'
 import { sidOf, UNKNOWN_SESSION } from './session.mjs'
+import { fileURLToPath } from 'node:url'
 
 /** 需要人工批准的不可逆类别（默认只严抓 rm-rf；strictAll 时扩到全部）。 */
 function strictGateHit(gateId) {
@@ -25,9 +26,26 @@ function strictGateHit(gateId) {
   return PTC.strictAll && IRREVERSIBLE_IDS.includes(gateId)
 }
 
-/** 人工闸门的提示文案（模型侧可见，含可直接照抄的 CLI 命令）。 */
-function approvalHint(id) {
-  return `已生成审批请求 ${id}：请在终端执行 node packages/core/tools/focusguard.mjs approve ${id}，批准后重试本次调用即放行（一次性，ttl=turn）。`
+/**
+ * 审批 CLI 的可照抄命令（2026-12-03）。
+ *
+ * 路径按**本包位置**算，不写开发树路径：原先两处提示都写死
+ * `node packages/core/tools/focusguard.mjs approve <id>`，那是开发仓的布局——
+ * 装进 `node_modules` 后这个文件不存在，而这条命令是**人被闸住时唯一的出口**。
+ * 敲不通的出口等于没有出口，且提示本身还让人相信自己照着做了。
+ */
+const APPROVE_CLI = fileURLToPath(new URL('../../../tools/focusguard.mjs', import.meta.url))
+// 2026-12-03（CLIENT-INSTALL P0-1）：`bin` 里已有 `focusguard`，短命令优先；
+// 老版本装出来的包没有这条软链，所以绝对路径留作退路，两条都写出来。
+const approveCmd = (id) => `focusguard approve ${id}（无此命令则 node "${APPROVE_CLI}" approve ${id}）`
+
+/**
+ * 人工闸门的提示文案（模型侧可见，含可直接照抄的 CLI 命令）。
+ * `error` 非空表示离线队列写不进去——此时**不能**叫人去敲 approve，那份单不存在。
+ */
+function approvalHint(id, error) {
+  if (error) return `审批请求 ${id} 无法落地（${error}）：只能走宿主审批通道，离线 CLI 这条路不通。`
+  return `已生成审批请求 ${id}：请在终端执行 ${approveCmd(id)}，批准后重试本次调用即放行（一次性，ttl=turn）。`
 }
 
 /**
@@ -403,7 +421,7 @@ async function applyOneEligibility({
     return verdictOf({
       decision: 'needApproval',
       layer: 'gate',
-      reason: `不可逆类别（${selfGateId}）必须人类批准，本次未授予任何授权。${approvalHint(req.id)}`,
+      reason: `不可逆类别（${selfGateId}）必须人类批准，本次未授予任何授权。${approvalHint(req.id, req.error)}`,
       trace: [{ layer: 6, decision: 'needApproval', reason: `ptc-irreversible ${selfGateId} request=${req.id}` }],
     })
   }
@@ -519,13 +537,16 @@ export function gateToolCall({ session, tool, command = '', filePath = '', state
       decision: 'needApproval',
       evidence: req.id,
     })
-    approvalPart = `；**不可逆操作需人类批准**：${approvalHint(req.id)}`
+    // 队列写不了时 approvalHint 自己会改成「只能走宿主通道」（2026-12-03，CLIENT-INSTALL P1-3）。
+    approvalPart = `；**不可逆操作需人类批准**：${approvalHint(req.id, req.error)}`
     if (String(process.env.FG_APPROVAL_SEAM || '').toLowerCase() !== 'cli') {
       askDecision = {
         kind: 'ask',
         reason:
           `focus-guard-native: 不可逆操作「${String(tool)}」需要人类批准。` +
-          `命令：${String(command ?? '').slice(0, 120)}（请求号 ${req.id}；若本会话无审批通道，可由人类在终端执行 focusguard approve ${req.id}）`,
+          `命令：${String(command ?? '').slice(0, 120)}（请求号 ${req.id}；${
+            req.error ? '离线队列不可写，只能在宿主审批通道裁决' : `若本会话无审批通道，可由人类在终端执行 ${approveCmd(req.id)}`
+          }）`,
         displayReason: `FocusGuard 请求批准：${String(tool)} → 不可逆操作需人类确认一次`,
       }
     }
@@ -670,7 +691,7 @@ export async function appealAsk(exec, warn) {
       `被拦命令：${blocked.slice(0, 200) || '(未提供)'}\n` +
       `反例锚点：${counterExample.slice(0, 300) || '(未提供)'}\n` +
       `理由：${reason.slice(0, 300)}\n` +
-      (reqId ? `离线审批（宿主不弹窗时）：node packages/core/tools/focusguard.mjs approve ${reqId}\n` : '') +
+      (reqId ? `离线审批（宿主不弹窗时）：${approveCmd(reqId)}\n` : '') +
       `\n批准 → 为该工具开通一次授权（ttl=turn），并豁免本次命中的红线；拒绝 → 维持拦截。`,
   }
 }

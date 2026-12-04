@@ -14,11 +14,18 @@
 
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { applyEligibility, grantFromAppeal, FG_APPLY_TOOL_SPEC, FG_APPEAL_TOOL_SPEC } from '../adapters/dsh/eligibility-gate.mjs'
 import { ABSOLUTE_REDLINES } from '../core/redlines.mjs'
 import { sidOf } from './sessionScope.mjs'
 import { livenessBadge } from './heartbeat.mjs'
 import { readWorkspace, renderWorkspaceSection } from '../memory/index.mjs'
+
+/**
+ * 指纹生成器的实际位置（2026-12-03）。
+ * 这段文本是**给模型看的**，模型会照着它去跑命令；写开发树路径等于让它去敲一个不存在的文件。
+ */
+const ENV_FP_TOOL = fileURLToPath(new URL('../../tools/env-fingerprint.mjs', import.meta.url))
 
 /** 简化参数表（{type,required,description,enum}）→ JSON Schema。 */
 function specToJsonSchema(spec = {}) {
@@ -98,7 +105,7 @@ async function runEnvArchive(args = {}, exec) {
   try {
     data = JSON.parse(readFileSync(fp, 'utf8'))
   } catch {
-    return { text: `[环境档案] 尚未生成：${fp}\n会话启动会自动探测（后台）；也可手动跑 packages/core/tools/env-fingerprint.mjs` }
+    return { text: `[环境档案] 尚未生成：${fp}\n会话启动会自动探测（后台）；也可手动跑 node "${ENV_FP_TOOL}"` }
   }
   const note = String(args.note || '').trim()
   if (note) {

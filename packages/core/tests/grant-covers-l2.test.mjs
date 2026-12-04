@@ -29,7 +29,7 @@ test('#12 已授权工具：第 2 层不再 ask', async () => {
   const sid = `grant-${process.pid}-a`
   resetGrants(sid)
   grantsFor(sid).grant('bash', { ttl: 'turn', reason: 'test' })
-  const listener = preExecuteListener({ warn: () => {}, riskOf: throwingJudge })
+  const listener = preExecuteListener({ warn: () => {}, scoreRisk: throwingJudge })
   const decision = await listener(execOf(sid, 'pwd'), next)
   assert.notEqual(decision && decision.kind, 'ask')
 })
@@ -37,7 +37,7 @@ test('#12 已授权工具：第 2 层不再 ask', async () => {
 test('#11 未授权且判定失败：ask 落 needApproval 审计', async () => {
   const sid = `grant-${process.pid}-b`
   resetGrants(sid)
-  const listener = preExecuteListener({ warn: () => {}, riskOf: throwingJudge })
+  const listener = preExecuteListener({ warn: () => {}, scoreRisk: throwingJudge })
   const decision = await listener(execOf(sid, 'pwd'), next)
   assert.equal(decision && decision.kind, 'ask')
   const text = existsSync(AUDIT) ? readFileSync(AUDIT, 'utf8') : ''

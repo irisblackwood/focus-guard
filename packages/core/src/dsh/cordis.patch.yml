@@ -1,6 +1,7 @@
 # focus-guard 原生 Cordis 插件挂载（3.0.5 阶段一 · 最小可行原型）
 #
-# 安装：dsh plugin --profile <name> add <本仓库 packages/core 目录>
+# 安装：dsh plugin --profile <name> add <focus-guard 包目录>
+# （开发仓里是 packages/core；从 npm 装的在 <项目>/node_modules/focus-guard）
 # （bundle 补丁由 package.json 的 dsh.bundle.patch 指向本文件，随插件并入 profile 补丁层）
 #
 # ⚠ 与桥 @deepseek-ai/dsh-hooks-claude-code 互斥挂载（同一缝双监听=双跑，

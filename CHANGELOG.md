@@ -70,6 +70,163 @@
   - **连带**：新增 `tests/defect-repro-approval-ui.mjs`（矩阵 / 文案 / 审计行 / 大小写四段）；
     `KERNEL-DEFECTS` B2 加文案侧指针。排期未动。
 
+### 判定路径：AUDIT 记的是判决，不是庭审（2026-12-03）
+
+- feat(tools): 〔开发期〕新增 `packages/core/tools/why.mjs`——逐段回答「这次调用哪几段跑了」
+  - **问题**：2149 行审计里带 `tool` 字段的只有 10 行，**没有一行**说得出「9 段里跑了 6 段」。
+    闸睡了与闸判了但放行，在日志里同形——内核几条缺陷都是这一种盲。
+  - **做法**：给 `preExecuteListener` 加默认关闭的 `onStage` 钩子（不传即零行为变化），
+    工具用**真实监听器**跑一遍再逐段打印。不重排段序：图外还有三步（申辩 / 重复命令闸 / 取证），
+    自己排一遍必然与真实顺序漂，而漂移正是要测的病。
+  - **隔离**：审计 / 审批单 / 案卷 / 会话状态全部重定向到临时目录，真实工作区零增长。
+- test: 新增 `tests/judge-path.test.mjs`（7 条）锁住钩子——九段全跑的顺序、图外两步先于红线、
+  拒绝即短路、不传钩子行为不变、每段耗时被记下
+- docs: 新增 `packages/core/docs/drafts/JUDGE-PATH.md`——含生产侧落地方案（仅 `deny`/`ask` 写一行，
+  按现量估 1%），标注待批；`KERNEL-DEFECTS` C1 补「已可观测但未修」的边界
+
+### 硬校验：层睡着时也得留一行（2026-12-03）
+
+- fix(dsh): 〔开发期〕`hardCheckStage` 缺环境指纹时写 `stage-skipped`，不再只 `warn`
+  - **问题**：`.ai/env-fingerprint.json` 属私有面、不进仓（平台相关，换机要重生成）。
+    它由会话启动后台补齐（实测 0.5s 落盘），但**补不上的时候没有任何记录**——
+    生成器缺失 / spawn 被拦 / 目录只读 / `FG_ENV_FP_AUTO=0`，这几种都只 `warn` 一次进 stderr，
+    事后不可查。于是 `AUDIT.log` 里「这层睡着」与「这层醒着但没命中」完全同形：
+    判过 0 条和被跳过 0 条长得一样。这是 `KERNEL-DEFECTS` C5。
+  - **改法**：`readEnvMapResult` 把「文件不在 / 坏了」与「文件在、map 空」分开回报——前者层睡着，
+    后者层醒着没命中。睡着时写一行 `stage-skipped`（`trigger=hardCheck`、`reason=no-fingerprint`、
+    `path=实际查找位置`、`level=null`）。
+  - **为什么按「会话 × 段」去重**：这条记录回答的是「今天这层醒没醒」，不是「跳过了几次」。
+    逐次记会让缺指纹的环境里每条 shell 调用都写一行，把真正该看的判定行淹掉。
+  - **为什么记 `path`**：会话 cwd 没传时查找位置会落到进程 cwd（DSH Desktop 的安装目录），
+    这一列是唯一能看出「读错了地方」的字段。
+  - **钉住**：`tests/hardcheck-skip-audit.test.mjs` 7 条——缺文件与坏 JSON 各写一行且路径为
+    `<cwd>/.ai/env-fingerprint.json`；`map:{}` 不写（醒着没命中）；同会话三次调用仍只一行；
+    坏指纹不被当作有效规则表。
+- feat(tools): 〔开发期〕`log-audit` 新增「段跳过」一节——把 C5 从「查得到」推到「看得见」
+  - **报的是会话数，不是行数**：`stage-skipped` 按「会话 × 段」去重，一行代表一个会话遇见过。
+    按行报会把「一个会话跑了一整天」读成「很多会话都睡着」。
+  - **0 行必须带一句免责**：本行自 2026-12-03 起才写，之前的日志里没有它——0 行是「查不出」，
+    不是「没发生」。这句话不写，报表会比没有报表更误导。
+  - **带出实际查找位置**：路径是「本机确实没有指纹」与「会话 cwd 没传、读到安装目录」的唯一分界。
+  - **钉住**：`tests/log-audit-stage-skip.test.mjs` 4 条——0 行的免责、行数/会话数不混、
+    路径要出现、以及「跳过 ≠ 放行安全」这句结论不许丢。
+- docs: `KERNEL-DEFECTS` C5 记为「留痕这一半已修」——计数进自评覆盖率分母仍属 3.6.1 A1，
+  不在这批顺手做；现在这层「睡着了」可被数出来、也能在报表里看见，但不参与任何比率
+
+### 数据落点：跟工作区走，不跟包走（2026-12-03）
+
+- fix(dsh): 〔影响面：3.0.6〕审批单 / 心跳 / 卷宗三处落点改按会话工作区，不再按包位置上溯 4 级
+  - **问题**：三处都是 `../../../../.focus-guard/`。开发仓里上溯正好是仓根，看不出来；
+    装进 `node_modules/.pnpm/focus-guard@x/node_modules/focus-guard/` 后落到包旁边，
+    而审计 2026-11-15 起已按会话工作区 → **同一套状态被劈成两半**，重装即丢。
+  - **为什么这是判错，不只是难看**：插件把 pending 写进包目录，人按提示在自己项目里敲
+    `focusguard approve`，CLI 按 cwd 找——读不到那份批准，该放行的永远不放行，两边都以为自己是对的。
+    装成消费者后这条链一次也走不通，而症状只是「批不上」，看不出原因。
+  - **触发条件不是 pnpm**，而是「包的父级不是项目根」：npm 平铺到 `<项目>/node_modules/`
+    上溯 4 级碰巧对，pnpm 与 dsh profile 布局都不对。所以它从 3.0.6（10-18）活到 12-03。
+  - **改法**：三处共用 `resolveDataDir()`（与审计同一个 provider）。拿不到会话的（心跳定时器）
+    退「本进程最近登记的工作区」并**进程内锁死**——文件位置漂移比位置错更坏，
+    读的人会看到旧文件静止不动，误判成插件死了。
+  - **CLI 侧另一条判据**：人在自己项目里敲命令，`process.cwd()` 就是项目。
+    `focusguard` 与 `status` 从 cwd 向上找 `.focus-guard`；插件进程相反（cwd 是宿主安装目录），
+    同一个变量在两种进程里含义相反，所以不能用一个函数通吃。
+  - **钉住**：`tests/data-home-routing.test.mjs` 9 条——三处落点、无 provider 时回退不抛、
+    心跳锁死不漂移、审批按会话分流（B 的请示不覆盖 A）。
+- fix(dsh): 〔影响面：3.0.6〕审批提示里的 CLI 改成按包位置算出的绝对路径
+  - 原文写死 `packages/core/tools/focusguard.mjs approve`——包里没有这一层，
+    而这是人被闸住时唯一的出口。同类两处：`hardCheck` 的指纹修复指引、`fg_env` 返回给**模型**的文本。
+  - **钉住**：`tests/ptc.test.mjs` 断言提示里的路径 `existsSync` 为真——不只断字符串形。
+- docs: 新增 `packages/core/docs/drafts/CLIENT-INSTALL.md`——安装面问题清单（已修 8 / 未修 4）
+  - 只记**安装态才成立**的问题：开发仓里一切正常，因为包就在仓里、cwd 就是仓根。
+  - 未修里最重的三条：`bin` 没有 `focusguard`（敲不到）、`skills/focus-rules/SKILL.md`
+    仍指开发树（模型读的）、装完往用户项目写 `.ai/` 与 `.focus-guard/` 却不写忽略规则
+    （`git status` 污染，且 `AUDIT.log` 行里带命令原文，一次 `git add .` 就提交进仓库）。
+  - 实证：包 196 文件 / 1.9 MB，`tools/` 96 个里运行时只需要 5 个，**9 个在安装环境直接报 ENOENT**。
+- fix(dsh): 〔影响面：3.0.6〕心跳首次解析到的回退值不再锁死
+  - **问题**：`apply()` 里第一次调 `statusFilePath()` 发生在 `agent/created` 之前，那时还没有工作区。
+    旧实现把那次的回退路径写进 `lockedFile` 永久锁死——后面有会话了也不改，心跳永远写包旁。
+    `probe5` 在 pnpm 布局下实拍到的就是这一条：工作区里 `status.json` 一直不出现。
+  - **改法**：只在真的解析到工作区时才锁；没有就返回回退常量，调用方据此跳过这一跳。
+    宁缺一轮，不要一个错位置的右值——错位置的文件会被读成「插件的日志」，
+    而在项目里读不到又会被读成「插件没加载」。
+  - **钉住**：`data-home-routing` 加一条回归锁——先无工作区再给工作区，断言必须切过去。
+- fix(core): 〔影响面：3.5.4〕CLI 交进来的工作区，母版终于读了
+  - **现象**（`probe7` 在真实安装上抓到）：`rm -rf` 触发 ask，pending 单正确落在用户项目里，
+    人在**同一个项目**里敲 `focusguard pending` 却读到「（无待批请求）」，`approve` 报
+    「没有待批请求」——闸住了却批不了，链就断在这儿。
+  - **根因**：上一批把 CLI 改成「从 cwd 向上找 `.focus-guard` 并写进 `FG_PROJECT_DIR`」，
+    可 `resolveProjectDir()` 只读 provider。**改了一半**：设了没人读。
+  - **改法**：provider 未注册时读 env（`FG_PROJECT_DIR` / `CLAUDE_PROJECT_DIR` / `ZCODE_PROJECT_DIR`）；
+    provider 一旦注册就是唯一权威，它说不认识这个 sid 就回空——多会话宿主里退 env 猜一个，
+    才是把别人的日志写脏。
+  - **钉住**：`data-home-routing` 加两条——CLI 的 env 必须被认、provider 说空不许退 env。
+- docs: `KERNEL-DEFECTS` 新增 C6（同一句判据：缺「工作区自己」），总数 12 → 13
+
+### 审计：判决与动作必须同向（2026-12-03）
+
+- fix(dsh): 〔影响面：3.5.4〕观察模式放行不再写成 `deny`
+  - **问题**：`riskStage` 的高危分支调 `auditDeny(...)` 后 `return null`（放行），而 `auditDeny`
+    写死 `action: 'deny'`。日志说「拒绝」，工具照跑。本机 2150 行里 28 条 deny，其中一部分属这一类。
+  - **为什么比「少写一行」更坏**：`AUDIT.log` 是唯一对外事实层，记错的判决没有第二处可纠正；
+    复盘按它算拦截率，会把观察期的放行算成战果。与 C5 同型（两种事实同形），方向相反。
+  - **改法**：新增动作 `risk-observed`（verdict 组、`level=2`），观察模式改调它；
+    行里与 `deny` 同形保留 `tool` / `command` 指纹，`risk` / `category` / `backend` 单列成字段。
+  - **顺带修掉的分支次序**：原实现先无条件写 deny、再判断 `observe.effective`，启用 ask 的那一刻
+    同一件事会同时留下 deny 与 needApproval 两个矛盾判决。现在 effective 只写 `needApproval`。
+  - **历史日志不回溯**：此前属于观察模式的那些 `deny` 行只能靠 `trigger=risk:*` + 无对应审批行
+    识别。日志是只追加的证据，不做脚本事后清洗。
+  - **钉住**：`tests/risk-observed-audit.test.mjs` 3 条——放行对应 `risk-observed`、
+    审批对应 `needApproval` 且该会话只有一行、动作可进图表；`log-audit-stage-skip` 加 1 条——
+    报表把 `risk-observed` 单列并且不计入拦截行数（否则换个名字继续误导读者）。
+- docs: `KERNEL-DEFECTS` C7 记为已修
+
+### 命名：第 2 层判定函数改叫 `scoreRisk`（2026-12-03）
+
+- refactor(dsh): 〔开发期〕`riskOf` → `scoreRisk`，`riskOfHeuristic` / `riskOfSentinel` 同族改名
+  - **为什么改**：原名的读法是「风险关闭（risk-off）」，而它做的事正好相反——给命令**打分**；
+    缩写串也被读成随机字母。它不裁决放行或拒绝（裁决在 `riskStage`），所以叫「打分」才准。
+  - **一族三个**：`scoreRisk`（注入接口，`preExecuteListener({ scoreRisk })` / `ctx.scoreRisk`）、
+    `scoreRiskHeuristic`（进程内规则表）、`scoreRiskSentinel`（子进程）。
+  - **范围**：源码 3 处 + `selftest` + 9 个测试文件 + 5 份文档；`HANDOFF` 与历史版本 CHANGELOG 不动——
+    那是过程记录，改名不应改写「当时叫什么」。
+  - **钉住**：`sentinel-parity`、`sentinel-cache`、`risk-default-inproc`、`risk-observed-audit` 等
+    8 个文件 49 条用例全绿，导出面由 `pipeline.mjs` 转发，无别名保留（不做双名过渡）。
+
+### 安装面：装完还敲得到、写对地方（2026-12-03）
+
+> 这一节全部是**安装态才成立**的问题：开发仓里一切正常，因为包就在仓里、`cwd` 就是仓根。
+> 逐条带复跑方式的清单在 `packages/core/docs/drafts/CLIENT-INSTALL.md`。
+
+- fix(pkg): 〔影响面：3.5.4〕`bin` 补上 `focusguard`——人在闸里时唯一的出口敲不到
+  - `tools/focusguard.mjs` 有 shebang，只是没声明进 `bin`——`node_modules/.bin/` 里没有它，
+    提示文案只能给一整条绝对路径让人复制。
+  - 现在 `bin` 同时有 `focus-guard-brain` 与 `focusguard`；提示改成「短命令优先、绝对路径留作退路」——
+    老版本装出来的包没有这条软链，两条都写才不会把已经在闸里的人指到死路上。
+- fix(dsh): 〔影响面：3.5.4〕模型读的指引不再指向开发树
+  - `skills/focus-rules/SKILL.md` 三处 `packages/core/...` → 包内相对路径。
+  - 常驻注入那句「细则见 docs/RULES.md」→「细则见法典全本（随包 docs/RULES.md）」。
+    原文在**用户项目里**指向不存在的路径（包里那份在 `node_modules/focus-guard/docs/`）。
+    代价是 rules 段 +24 字节（520 → 544），黄金指纹同步更新——多 24 字节换掉一个必然落空的指引。
+- fix(dsh): 〔影响面：3.5.4〕运行时目录写进 `.git/info/exclude`
+  - 会话启动时若工作区是 git 仓库，追加 `.focus-guard/` 与 `.ai/`。选 `info/exclude` 而不改用户的
+    `.gitignore`：前者只影响本机、不进版本控制，也是 FG 自己一直在用的方式。
+  - 不只是「看着烦」：`AUDIT.log` 每行带 `command` 字段的命令原文，一次 `git add .` 就把命令历史
+    提进仓库——可能是公开仓库。
+  - **钉住**：`dist/cleanroom/probe6.mjs` 四段实测——写入成功、二次启动不重复（9 行 → 9 行）、
+    非 git 目录不造 `.git`、`git status --short` 变空。
+- fix(core): 〔影响面：3.5.4〕审批队列写不进去不再抛
+  - `createApprovalRequest` 的 `mkdirSync` 与写盘不在 try 里。工作区只读（pnpm store、只读挂载）时，
+    「请示」这个最后的出口自己变成异常，把一次待批准升级成一次工具崩溃。
+  - 失败返回 `{ id, file, created: false, error }`，不抛；`approvalHint` 遇到 error 会改口，
+    不再叫人「去终端敲 approve」——那份单不存在，敲了也读不到。ask 照常返回。
+- fix(dsh): 〔影响面：3.5.4〕`start-fired` 停写
+  - `RETIRED_ACTIONS` 写着「由 reset-fired 承接（会话启动不再单独记一行）」，但 `session-start.mjs`
+    一直还在写——声明与实现相反，真实日志里留着 7 行「已退役」的名字。
+  - 会话启动的证据由 `rules-registered` 承担（每会话一行、含引擎版本）。
+- docs: 〔开发期〕`cordis.patch.yml` 的安装说明改成两种布局都能对上
+  - 原文 `dsh plugin add <本仓库 packages/core 目录>` 装在别人机器上没有可执行的含义。
+
+
 ## 3.5.4 · 2026-11-27
 
 > 版本号依据：3.5.4 是测试债务六档的第一档「先让尺子能用」，只改测量工具与留痕字段，不动判定逻辑。
@@ -86,6 +243,52 @@
 > （`npm run mutate` / `smells` / `modules-audit` / `docs:lint`），装包用户不跑，属开发期。
 > 初版写的是「全部条目 `〔开发期〕`，且只影响 `mutate` 与 `AUDIT.log` 的字段」——两处都错：
 > 回合级字段按步清空影响的是执法骨架本身，不只是日志；2026-11-30 全量复核更正。
+
+### 判定由一处出：两张规则表合上（2026-12-03）
+
+> 这一节的主线是一条：**同一输入必须同一结论**。其余是装包面的收尾。
+> 清单见 `packages/core/docs/drafts/CLIENT-INSTALL.md` 第 9–15 条。
+
+- fix(core): 〔影响面：3.5.4〕风险判定默认改走进程内规则表，不再每次 spawn Python
+  - **病根是两张表**：`sentinel.py` 的 rules 表停在 2026-10-07 的移植版，JS 侧 10-18 做过分级重构
+    （`redirect` 0.3 → 0.15、`destructive_api` 从恒 0.6 改为按目标 0.2/0.4/0.9），Python 没跟。
+    而默认调用链走的正是那个子进程，于是 `shutil.rmtree("/data")` 在装了 Python 的机器上判 0.6
+    （低于 0.85 阈值，放行）、没装的机器回落 JS 判 0.9（转审批）。**同一命令两个结论。**
+  - 现在默认 `scoreRisk = scoreRiskHeuristic`，`FG_SENTINEL=1` 才走子进程。
+    `sentinel.py` 的表按 JS 补齐，含 destructive 四档分级。
+    顺带把 93% 的判定成本（272ms/次 Python 冷启动）降到进程内调用。
+  - **钉住**：`tests/sentinel-parity.test.mjs` 25 条命令逐条比对 risk / category / reasons，
+    改一边忘另一边就红；`tests/risk-default-inproc.test.mjs` 用 `sentinelCacheStats` 证明
+    默认链一次子进程都没起（比计时稳，慢机器不会假红）。
+- fix(pkg): 〔开发期〕`files` 收窄到运行集：196 文件 / 1.85 MB → 116 文件 / 1.07 MB
+  - `tools/` 从 96 个降到 20 个（含 6 个 lib），只发 `src` 真正 spawn 的（`env-fingerprint` /
+    `first-run-sweep` / `focusguard`）、`bin` 的两个入口（`focusguard` / `brain-cosmic`）、
+    法典指引的 `audit-chain`，以及 `selftest` / `log-audit` / `schema-fingerprint` 与依赖闭包。
+  - 此前 9 个工具在安装目录直接 `ENOENT`（找 `packages/core/...`），病因都是「把开发树当运行环境」。
+    实测七个保留工具在安装目录全部 exit 0；审批闭环在新包上仍完整走通。
+  - `health.mjs` 一并摘掉：它 spawn 的是开发期体检工具，`REPO` 也算的仓根层级，装进 node_modules 取不到数。
+- fix(pkg): 〔开发期〕`scripts` 只留客户端跑得动的 6 条
+  - `test` / `eval` / `bench:*` 等原先指向包内不存在的 `tests/`，或指向不随包的工具。
+    用户 `npm test` 只会得到 `ERR_MODULE_NOT_FOUND`。
+  - 开发用的全套脚本仍在仓根 `package.json`，开发者不受影响。
+- fix(pkg): 〔开发期〕`hooks/` 不再随 npm 包分发
+  - `hooks/hooks.json` 六条命令都写成 `node "${CLAUDE_PLUGIN_ROOT}/packages/core/...`，
+    而包里没有 `packages/core/` 这一层；也不含 `.claude-plugin/plugin.json`，
+    Claude Code 本来就不会把这个 npm 包装成插件——这份装配声明永远不会被消费。
+  - 它只对「整仓当插件」成立（仓根 `.claude-plugin` 的 `hooks` 指向它），那条路走 GitHub 分发。
+- fix(dsh): 〔影响面：3.5.4〕`apply()` 幂等，同一上下文重复装载不再叠监听
+  - 重复 `apply` 会让心跳定时器变两个，交替写同一个 `status.json`——外面看到的是「心跳忽快忽慢」，
+    根因是装了两份。现在按 ctx 记 WeakSet：同一 ctx 第二次跳过并留一句 warn，换 ctx 照常装配。
+  - **钉住**：`tests/apply-idempotent.test.mjs` 3 条（同 ctx 不增、原因可被看见、新 ctx 照常装）。
+- fix(pkg): 〔开发期〕`assets/` 不进包（按许可原意改回去）
+  - `make-cortex-asset.mjs` 注释写「产物放 `assets/`，不进 npm `files`，只随 GitHub 分发」，
+    理由是源数据 CC BY-SA 3.0 与 AGPL-3.0 不兼容；实现却被改成随包发。现在按注释改回去，
+    `brain` 缺 `cortex.bin` 时走已有的解析椭球降级（实测正常输出）。
+- fix(core): 〔开发期〕删掉 `HF_HOME` 里的开发机默认值
+  - `risk.mjs` 原写 `HF_HOME: process.env.HF_HOME || 'E:\\venvs\\hf-cache'`，
+    那是 Needle 取权重的位置。而 needle backend 挂起中，这条分支不执行；
+    默认值唯一作用是把开发机的盘符结构随包发给所有人。
+    改为只透传、不给默认。
 
 ### 变异尺子：副本、超时、抽样（2026-11-27）
 

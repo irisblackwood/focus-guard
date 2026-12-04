@@ -134,7 +134,7 @@ plain-git-status-allow   p50 60.41ms   p95 62.71ms   ← Bash 类
 
 差异来自第 2 层语义判定：每条 **Bash 命令**会调一次 `sentinel.py`（python 子进程 ≈60ms）。
 
-加缓存后（2026-10-18，`riskOfSentinel` 按命令内容缓存成功结论）：
+加缓存后（2026-10-18，`scoreRiskSentinel` 按命令内容缓存成功结论）：
 
 ```
 判定基准              准确率 100%  误伤率 0%

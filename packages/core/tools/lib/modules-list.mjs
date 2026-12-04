@@ -181,8 +181,16 @@ export const MODULES = [
   {
     id: 'pipeline',
     name: '宿主编排',
-    note: 'PRE_STAGES 编排、宿主入口、工具清单注入',
-    paths: ['packages/core/src/dsh/pipeline.mjs', 'packages/core/src/dsh/index.js', 'packages/core/src/dsh/tools.mjs', 'packages/core/src/dsh/seams.mjs'],
+    note: 'PRE_STAGES 编排、宿主入口、工具清单注入、判定路径解释',
+    paths: [
+      'packages/core/src/dsh/pipeline.mjs',
+      'packages/core/src/dsh/index.js',
+      'packages/core/src/dsh/tools.mjs',
+      'packages/core/src/dsh/seams.mjs',
+      // 2026-12-03：`why.mjs` 只读讲解 `PRE_STAGES` 的执行路径，跟编排一起变——放这个模块，
+      // 不新开模块（它的正确性由 pipeline 的钩子决定，独立成模块会掩盖这层依赖）。
+      'packages/core/tools/why.mjs',
+    ],
   },
   {
     id: 'seams',

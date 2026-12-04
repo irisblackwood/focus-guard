@@ -49,6 +49,45 @@ function sessionOf(exec) {
 }
 
 /**
+ * 闸段跳过留痕（2026-12-03，KERNEL-DEFECTS C5）。
+ *
+ * 病根：第 1.5 硬校验层在缺 `.ai/env-fingerprint.json` 时整层 fail-open，只 `warn` 一次。
+ * warn 进 stderr，事后不可查；于是在 `AUDIT.log` 里「这层睡着」与「这层醒着但没命中」
+ * 完全同形——判过 0 条和被跳过 0 条长得一样。clean clone 上这层一直睡着，日志却像在正常工作。
+ *
+ * 口径：一行表示「有调用到过这个段、但没有判定」，**不表示放行是安全的**。
+ * `reason` 说明为什么没判（目前只有 `no-fingerprint`），`path` 是实际查找的位置——
+ * 缺省回退到进程 cwd 时两者不一致，这一列是唯一能看出来的地方。
+ *
+ * 每会话每段只记一行：这条记录回答的是「今天这层醒没醒」，不是「跳过了多少次」。
+ * 逐次记会让缺指纹的环境里每条 shell 调用都写一行，把真正该看的判定行淹掉。
+ */
+const skippedOnce = new Set()
+
+export function auditSkip(exec, detail = {}) {
+  const sid = sessionOf(exec)
+  const trigger = detail.trigger || 'unspecified'
+  const key = `${sid}::${trigger}`
+  if (skippedOnce.has(key)) return false
+  // 长期常驻进程里会话数会增长；到顶就清空重来——宁可多记一行，不可无界占内存。
+  if (skippedOnce.size >= 2000) skippedOnce.clear()
+  skippedOnce.add(key)
+  return appendAudit(
+    buildAuditRow(sid, 'stage-skipped', {
+      trigger,
+      level: null,
+      evidence: detail.evidence,
+      evidenceLimit: 200,
+      extra: {
+        tool: String((exec && exec.name) || 'unknown'),
+        reason: detail.reason || null,
+        path: detail.path || null,
+      },
+    }),
+  )
+}
+
+/**
  * ask（需审批）写入一条审计（2026-11-21，ARCH-MAP #11）。
  *
  * 病根：此前只有 deny 落审计；riskStage 返回 `{kind:'ask'}` 时不落任何行——
@@ -95,6 +134,36 @@ export function auditDeny(exec, cmd, detail = {}) {
       extra: {
         tool: String((exec && exec.name) || 'unknown'),
         command: raw === null ? null : String(raw).slice(0, 120),
+      },
+    }),
+  )
+}
+
+/**
+ * 观察模式放行留痕（2026-12-03，KERNEL-DEFECTS C7）。
+ *
+ * 病根：`riskStage` 的高危分支在观察模式下调 `auditDeny(...)` 之后 `return null`（放行），
+ * 而 `auditDeny` 写死 `action: 'deny'`。于是日志说「拒绝」，工具实际执行了。
+ * 与 C5 同型（两种事实同形），方向相反：那条是「跳过看起来像判过」，这条是「放行看起来像拒绝」。
+ *
+ * 口径：`risk-observed` 表示「判为高危，按观察模式放行」——**既不表示拒绝，也不表示安全**。
+ * 指纹（tool/command）与 `deny` 同形，`risk`/`category`/`backend` 单列：
+ * 面板要能回答「观察期放行了多少条、都多高、哪套 backend 判的」，从 evidence 文本里切不可靠。
+ */
+export function auditObserved(exec, cmd, detail = {}) {
+  const raw = commandOf(exec)
+  return appendAudit(
+    buildAuditRow(sessionOf(exec), 'risk-observed', {
+      trigger: detail.trigger || 'risk',
+      level: detail.level ?? 2,
+      evidence: cmd,
+      evidenceLimit: 120,
+      extra: {
+        tool: String((exec && exec.name) || 'unknown'),
+        command: raw === null ? null : String(raw).slice(0, 120),
+        risk: detail.risk ?? null,
+        category: detail.category || null,
+        backend: detail.backend || null,
       },
     }),
   )

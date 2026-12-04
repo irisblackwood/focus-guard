@@ -98,7 +98,7 @@ export function scoreEntry(text) {
 
 // ── 读写 ────────────────────────────────────────────────────────────────
 
-export function loadCase(file = workspaceFilePath()) {
+export function loadCase(file = workspaceFilePath(process.env.FG_PROJECT_DIR || process.cwd())) {
   if (!existsSync(file)) return { file, record: null }
   try {
     return { file, record: JSON.parse(readFileSync(file, 'utf8')) }
@@ -108,7 +108,7 @@ export function loadCase(file = workspaceFilePath()) {
 }
 
 /** 整份备份再写回——删条目是不可逆动作，先留一份原文。 */
-export function backupCase(record, file = workspaceFilePath()) {
+export function backupCase(record, file = workspaceFilePath(process.env.FG_PROJECT_DIR || process.cwd())) {
   const dir = join(dirname(file), 'archive', 'case-dropped')
   mkdirSync(dir, { recursive: true })
   const name = `case-${new Date().toISOString().replace(/[:.]/g, '-')}.json`
@@ -168,7 +168,7 @@ export function resolveEntry(record, locator) {
 }
 
 /** 删除一条并备份整份；返回备份路径。 */
-export function dropEntry(record, locator, file = workspaceFilePath()) {
+export function dropEntry(record, locator, file = workspaceFilePath(process.env.FG_PROJECT_DIR || process.cwd())) {
   const hit = resolveEntry(record, locator)
   if (!hit) return { ok: false, reason: `找不到条目 ${locator}` }
   const backup = backupCase(record, file)
@@ -179,7 +179,7 @@ export function dropEntry(record, locator, file = workspaceFilePath()) {
 }
 
 /** 打标签（tag 为 null 清除）。 */
-export function tagEntry(record, locator, tag, file = workspaceFilePath()) {
+export function tagEntry(record, locator, tag, file = workspaceFilePath(process.env.FG_PROJECT_DIR || process.cwd())) {
   const hit = resolveEntry(record, locator)
   if (!hit) return { ok: false, reason: `找不到条目 ${locator}` }
   if (tag && !CASE_TAGS.includes(tag)) return { ok: false, reason: `未知标签 ${tag}` }

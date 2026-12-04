@@ -10,8 +10,34 @@
  * 退出码：0 成功 / 1 失败（id 不匹配等）/ 2 用法错误
  */
 
+import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+
+/**
+ * 从 cwd 向上找 `.focus-guard`，返回最近的宿主目录（2026-12-03）。
+ *
+ * 为什么 CLI 不能沿用插件的口径：插件进程的 cwd 是**宿主安装目录**（所以它只能问
+ * 「本会话工作区」），而 CLI 是**人在自己项目里敲的**，cwd 就是项目。同一个变量，
+ * 两种进程含义相反——这正是审批链在安装版上会断的原因：插件把 pending 写进工作区，
+ * CLI 按包位置上溯找不到，两边都以为自己是对的。
+ *
+ * 找不到 `.focus-guard`（首次执行、还没拦过任何命令）就退回 cwd 本身：
+ * 那时候由 CLI 先建目录也是对的。
+ */
+function projectRootFromCwd(start = process.cwd()) {
+  let dir = start
+  for (let i = 0; i < 12; i += 1) {
+    if (existsSync(join(dir, '.focus-guard'))) return dir
+    const up = dirname(dir)
+    if (up === dir) break
+    dir = up
+  }
+  return start
+}
+
+// 母版只认这一个入口；CLI 在这里把自己看到的工作区交给它，插件侧由 provider 交。
+if (!process.env.FG_PROJECT_DIR) process.env.FG_PROJECT_DIR = projectRootFromCwd()
 
 const { readApprovalRequest, approveRequest, listApprovals, approvalTtlMs } = await import('../src/core/approvals.mjs')
 

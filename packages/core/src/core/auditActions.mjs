@@ -74,6 +74,8 @@ export const AUDIT_ACTIONS = Object.freeze({
   "high-risk-rejected": "verdict",
   "high-risk-request": "verdict",
   "redline-exempt": "verdict", // 红线命中但属豁免类（判据名与片段另记）
+  "stage-skipped": "verdict", // 段没判就过了（trigger=段名，reason=为什么），与「判过但没命中」区分
+  "risk-observed": "verdict", // 判为高危但按观察模式**放行**（KERNEL-DEFECTS C7）；不是 deny、也不是安全
 
   // ── ledger：账与预算 ──
   "kpi-delegated": "ledger",
@@ -188,6 +190,7 @@ export const LEVELED_ACTIONS = Object.freeze([
   "deny-shuanggui",
   "shuanggui-declared",
   "reject-no-downgrade",
+  "risk-observed", // 观察模式放行也带 level=2（判在第 2 层），否则与"没判"同形
 ]);
 
 /**

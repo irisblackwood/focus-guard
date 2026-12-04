@@ -1,6 +1,6 @@
 # 架构与机制（ARCHITECTURE）
 
-> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-11-30
+> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-12-03
 >
 > 3.4 D1：从 README 迁出的机制正文（触发层/处罚/预算/卷宗/监察/审批/资格/委派/运行面/配置/工作原理/测试/双包/边界）。
 > README 只保留入口；这里回答「怎么运作」。法条原文仍以 RULES.md 为准。
@@ -108,7 +108,7 @@
 
 - **双入口闭环**：`fg_apply`（申请 → 审核 → 按 session 授权）与 pre-execute 的 `gateToolCall`（无授权 → deny，理由指向 `fg_apply`）。审核期临时授权、未通过立即收回，避免申请通道被自己的 L3 挡死。
 - **模型画像**：`src/profiles/` 五份纯参数画像（`deepseek-flash` / `deepseek-pro` / `glm` / `gpt-astra` / `default`），按画像跳层并把跳过项写入 trace 与审计。不传画像时与 3.0.4 行为一致。**画像不能关闭审批层**（`profileLoader.mjs` 的 `FORCED_ON_SWITCHES` 强制启用 `approvalGate`），也不能放行红线层；`approvalGate.scope` 只决定"哪些类别需审批"（`irreversible` 时非不可逆高危放行、不可逆类仍须审批）。
-- **环境指纹与命令硬校验**：`packages/core/tools/env-fingerprint.mjs` 探测平台 / shell / 工具并产出 `.ai/env-fingerprint.json`；pipeline 第 1.5 层据其 `map` 表做命令硬校验（`grep`→`rg`、`find`→`fd` 等替代提示），不依赖模型自觉。
+- **环境指纹与命令硬校验**：`packages/core/tools/env-fingerprint.mjs` 探测平台 / shell / 工具并产出 `.ai/env-fingerprint.json`；pipeline 第 1.5 层据其 `map` 表做命令硬校验（`grep`→`rg`、`find`→`fd` 等替代提示），不依赖模型自觉。指纹属私有面、不进仓，缺失或损坏时本层 fail-open——但**跳过也写一行** `stage-skipped`（`reason:"no-fingerprint"` + 实际查找路径，每会话一行），使「睡着」与「醒着没命中」在日志里可分。
 - **绝对红线上下文豁免**（3.0.6）：红线在**文本层**匹配，分不清"要执行的命令"与"被引用的命令字符串"。三条判据把后者**降级到第 2 层语义预判**（绝不直接放行）：① 命中片段完整落在引号字面量内；② 片段前有显式数据标记（`示例：`/`例如：`/`测试数据`/`prompt:`/`【假设】`/代码围栏）且命令非变更类；③ 首 token 属只读输出命令。**执行外壳一律不豁免**（`bash -c` / `cmd /c` / `eval` / `iex` / 解释器 `-e`·`-c`）——那些引号里的内容是真执行。豁免写 `AUDIT.log`（`action:"redline-exempt"` + 判据名 + 命中片段）。
 - **误伤申辩（司法救济通道，3.0.6）**：`fg_appeal` 让被拦方能**当场申辩**，不必等修法。参数携带被拦命令原文，故 pipeline 在**所有闸之前**处理它（否则会被同一规则再拦一次），转成 `{kind:"ask"}` 交人类一次性裁决：批准 → 开通该工具一次授权（`ttl=turn`）+ 豁免本次命中红线；拒绝 → 维持拦截。全程留痕 `appeal-filed` / `appeal-granted` / `appeal-denied`。法条依据见 [RULES.md](../packages/core/docs/RULES.md) 第八十三条(四)。
 

@@ -9,13 +9,13 @@ import assert from "node:assert/strict";
 //
 // 若本机没有 python，跳过而不是失败——这是环境缺失，不是逻辑错误。
 
-const { riskOfSentinel, resetSentinelCache, sentinelCacheStats } = await import("../src/dsh/pipeline.mjs");
+const { scoreRiskSentinel, resetSentinelCache, sentinelCacheStats } = await import("../src/dsh/pipeline.mjs");
 
 const CMD = "ls -la";
 
 function sentinelAvailable() {
   try {
-    riskOfSentinel(CMD);
+    scoreRiskSentinel(CMD);
     return true;
   } catch {
     return false;
@@ -29,9 +29,9 @@ test("哨兵缓存：同一命令只跑一次子进程，结论可复用", (t) =
     return;
   }
   resetSentinelCache();
-  const first = riskOfSentinel(CMD);
+  const first = scoreRiskSentinel(CMD);
   const afterFirst = { ...sentinelCacheStats };
-  const second = riskOfSentinel(CMD);
+  const second = scoreRiskSentinel(CMD);
   assert.equal(afterFirst.misses, 1, "首次应为未命中");
   assert.equal(sentinelCacheStats.hits, 1, "第二次应命中缓存");
   assert.deepEqual(second, first, "缓存结论必须与首次一致");
@@ -45,8 +45,8 @@ test("哨兵缓存：不同命令分别计价", (t) => {
     return;
   }
   resetSentinelCache();
-  riskOfSentinel(CMD);
-  riskOfSentinel("echo hello");
+  scoreRiskSentinel(CMD);
+  scoreRiskSentinel("echo hello");
   assert.equal(sentinelCacheStats.misses, 2, "两条不同命令应各跑一次");
   assert.equal(sentinelCacheStats.hits, 0);
   resetSentinelCache();
@@ -60,5 +60,5 @@ test("哨兵缓存：失败不缓存（下次仍重试）", () => {
   resetSentinelCache();
   assert.equal(sentinelCacheStats.hits, 0);
   assert.equal(sentinelCacheStats.misses, 0);
-  assert.equal(typeof riskOfSentinel, "function", "失败路径不缓存的语义在实现里由 try/catch 外抛保证");
+  assert.equal(typeof scoreRiskSentinel, "function", "失败路径不缓存的语义在实现里由 try/catch 外抛保证");
 });

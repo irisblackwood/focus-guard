@@ -1,14 +1,14 @@
 /**
  * 第 2 层·语义预判（可插拔）+ 观察模式（2026-10-27 从 pipeline.mjs 抽出，纯搬运）。
  *
- * 接口：`riskOf(cmd, tool)` 返回 {risk, category, reasons, backend}；
- * 默认实现真哨兵（sentinel.py），失败/缺失时由调用方保守 ask，不静默放行。
+ * 接口：`scoreRisk(cmd, tool)` 返回 {risk, category, reasons, backend}；
+ * 默认实现是真哨兵（sentinel.py），失败/缺失时由调用方保守 ask，不静默放行。
  * 观察模式：累计判定数未达标前，高危只留痕 + 告警、不返回 ask（由人类决定何时启用）。
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { auditAsk, auditDeny } from '../audit.mjs'
+import { auditAsk, auditObserved } from '../audit.mjs'
 import { RM_RF } from './redline.mjs'
 
 export const RISK_ASK_THRESHOLD = 0.85
@@ -48,7 +48,7 @@ function destructiveApiWeight(cmd) {
  * 启发式兜底实现。
  * @returns {{risk:number, category:string, reasons:string[]}}
  */
-export function riskOfHeuristic(cmd, tool) {
+export function scoreRiskHeuristic(cmd, tool) {
   const text = cmd ?? ''
   const hits = HEURISTIC_RULES.filter((r) => r.re.test(text)).map((r) => ({ cat: r.cat, w: r.w }))
   const destructive = destructiveApiWeight(text)
@@ -139,11 +139,16 @@ export function resetSentinelCache() {
 
 function runSentinel(cmd) {
   try {
+    // HF_HOME 只透传，不再给默认值（2026-12-03，CLIENT-INSTALL P2-6）。
+    // 原来写死 `E:\venvs\hf-cache`——开发机的私有目录，随包发给了所有人。
+    // 那是 Needle 取权重的位置，而 needle backend 挂起中，这条分支本来就不执行；
+    // 默认值唯一的作用是把开发者的盘符结构泄漏进产品。没设就让它空着，由 needle 自己报缺权重。
+    const env = { ...process.env, FG_SENTINEL_CALLER: 'focus-guard' }
     const out = execFileSync(SENTINEL_PYTHON, [SENTINEL_PY, '--cmd', String(cmd ?? '')], {
       encoding: 'utf8',
       timeout: SENTINEL_TIMEOUT_MS,
       windowsHide: true,
-      env: { ...process.env, HF_HOME: process.env.HF_HOME || 'E:\\venvs\\hf-cache', FG_SENTINEL_CALLER: 'focus-guard' },
+      env,
     })
     const line = String(out).trim().split(/\r?\n/).filter(Boolean).pop()
     if (!line) throw new Error('sentinel 无输出')
@@ -154,7 +159,7 @@ function runSentinel(cmd) {
     // 无 Python 的宿主（Windows 默认安装 / Android 上的 DSH）原先会在这里抛出，
     // 由 riskStage 转成保守 ask；宿主审批不可用时等于把所有 shell 锁死（ARCH-MAP #10）。
     // 兜底：用进程内启发式给出同样形状的结论，backend 标 rules-js 以便审计区分。
-    const verdict = riskOfHeuristic(cmd)
+    const verdict = scoreRiskHeuristic(cmd)
     return {
       ...verdict,
       backend: 'rules-js',
@@ -163,7 +168,7 @@ function runSentinel(cmd) {
   }
 }
 
-export function riskOfSentinel(cmd) {
+export function scoreRiskSentinel(cmd) {
   if (SENTINEL_CACHE_OFF) return runSentinel(cmd)
   const key = String(cmd ?? '')
   const hit = sentinelCache.get(key)
@@ -189,7 +194,7 @@ export function riskOfSentinel(cmd) {
  * 判定异常 → 保守 ask（不静默放行）；观察模式高危只留痕。
  */
 export async function riskStage(ctx) {
-  const { exec, warn, cmd, riskOf, observe } = ctx
+  const { exec, warn, cmd, scoreRisk, observe } = ctx
   if (!cmd) return null
   const tool = String((exec && exec.name) || '')
   // 2026-11-21（ARCH-MAP #12）：已由 fg_apply 授权的工具直接放行，不再走第 2 层 ask——
@@ -200,7 +205,7 @@ export async function riskStage(ctx) {
   }
   let verdict
   try {
-    verdict = await riskOf(cmd, tool)
+    verdict = await scoreRisk(cmd, tool)
   } catch (error) {
     warn('第2层判定失败，保守走审批：', (error && error.message) || error)
     auditAsk(exec, cmd, { trigger: 'judge_failed', level: 2 })
@@ -214,10 +219,24 @@ export async function riskStage(ctx) {
   if (reasons.length > 0) warn(`第2层启发式命中（risk=${risk}）：`, reasons.join(','))
   if (risk > RISK_ASK_THRESHOLD) {
     observe.highRisk += 1
-    // 观察模式：留痕 + 告警，但放行（不返回 ask），直到累计判定数达标并由人类启用
-    auditDeny(exec, `risk=${risk} category=${category} backend=${backend} | ${String(cmd).slice(0, 100)}`, {
+    // 已启用 ask：这一层真的拦了，写 needApproval。此前这里是先写一条 deny 再写 ask，
+    // 于是同一件事在日志里有两个互相矛盾的判决（C7 的一半）。
+    if (observe.effective) {
+      auditAsk(exec, `risk=${risk} category=${category} | ${String(cmd).slice(0, 100)}`, {
+        trigger: `risk:${category}`,
+        level: 2,
+      })
+      return buildAsk(cmd, risk, category)
+    }
+    // 观察模式：留痕 + 告警，但放行（不返回 ask），直到累计判定数达标并由人类启用。
+    // 2026-12-03（C7）：这里原先调 auditDeny——日志写"拒绝"、工具照跑。
+    // 放行就是放行，用 risk-observed 记；deny 只留给真正返回拦截的路径。
+    auditObserved(exec, `risk=${risk} category=${category} backend=${backend} | ${String(cmd).slice(0, 100)}`, {
       trigger: `risk:${category}`,
       level: 2,
+      risk,
+      category,
+      backend,
     })
     warn(
       `第2层高危但观察模式放行（risk=${risk} category=${category} backend=${backend} judgements=${observe.judgements}）：`,
@@ -228,13 +247,6 @@ export async function riskStage(ctx) {
       warn(
         `观察模式已累计 ${observe.judgements} 次判定（高危 ${observe.highRisk} 次），可评估是否启用 ask（由人类决定）`,
       )
-    }
-    if (observe.effective) {
-      auditAsk(exec, `risk=${risk} category=${category} | ${String(cmd).slice(0, 100)}`, {
-        trigger: `risk:${category}`,
-        level: 2,
-      })
-      return buildAsk(cmd, risk, category)
     }
   }
   return null

@@ -12,13 +12,16 @@
  * 只能发现"没在写"，等价于读文件本身。真 watchdog 必须是外部进程。
  *
  * 纪律：写入失败只 warn 一次，绝不抛出——心跳不能成为宿主的新故障点。
- * 路径：与 AUDIT.log 同目录（`audit.mjs` 同一套 `../../../../` 上溯规则），
- *      `FG_STATUS_FILE` 可重定向（测试必须用它，否则写进真实工作区）。
+ * 路径：**与会话工作区同目录**（`<ws>/.focus-guard/status.json`，2026-12-03 起）。
+ *      此前写「与 AUDIT.log 同目录，同一套 ../../../../ 上溯规则」——那句话在 2026-11-15
+ *      审计改接 provider 之后就过期了：审计去了用户工作区，心跳还留在包旁边，
+ *      两边各以为自己跟对方在一起。`FG_STATUS_FILE` 可重定向（测试必须用它，否则写进真实工作区）。
  */
 
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { resolveDataDir } from '../core/audit-writer.mjs'
 
 /** 心跳周期；`FG_HEARTBEAT_INTERVAL_MS` 可覆盖（测试用）。 */
 const HEARTBEAT_INTERVAL_MS = Number(process.env.FG_HEARTBEAT_INTERVAL_MS) || 10_000
@@ -29,9 +32,30 @@ export const STALE_AFTER_MS = Number(process.env.FG_STALE_AFTER_MS) || 30_000
 /** 插件文件位于 <仓库根>/packages/core/src/dsh/ → 上溯 4 级到仓库根。 */
 const STATUS_FILE = fileURLToPath(new URL('../../../../.focus-guard/status.json', import.meta.url))
 
-/** 心跳文件路径；与 `auditFilePath()` 同思路：`FG_STATUS_FILE` 可重定向，**测试必须**用它指向 tmpdir。 */
+/**
+ * 首次解析出的落点，**进程内锁死**（2026-12-03）。
+ *
+ * 为什么必须锁：心跳每 10s 覆写同一个文件，读的人靠「文件多久没更新」判断进程死活。
+ * 若落点在会话登记前后变化，旧文件会静止在那一刻——读的人看到的是「插件死了」，
+ * 而它活着，只是换了个地方写。**文件位置漂移比位置错更坏**。
+ */
+let lockedFile = ''
+
+/**
+ * 心跳文件路径；与 `auditFilePath()` 同思路：`FG_STATUS_FILE` 可重定向，**测试必须**用它指向 tmpdir。
+ *
+ * 只在**解析到工作区**时才锁定（2026-12-03）：首次调用发生在 `apply()` 里，那时还没有
+ * `agent/created`，`recentWorkspace()` 是空的。旧实现把那次的回退值一并锁死，
+ * 于是心跳永远写在包旁——后面虽然有会话了，文件位置也不会再改。
+ * 现在：没有工作区就返回回退常量（调用方据此跳过这一跳），有工作区才锁。
+ */
 export function statusFilePath() {
-  return process.env.FG_STATUS_FILE || STATUS_FILE
+  if (process.env.FG_STATUS_FILE) return process.env.FG_STATUS_FILE
+  if (lockedFile) return lockedFile
+  const root = resolveDataDir()
+  if (!root) return STATUS_FILE
+  lockedFile = join(root, 'status.json')
+  return lockedFile
 }
 
 // ── 启动自检：各执法模块报到表（2026-10-18，人类批示「哪个模块没报告就喊」）──
@@ -138,11 +162,15 @@ export function livenessBadge(opts = {}) {
  * @returns {() => void} 停止心跳
  */
 export function startHeartbeat({ warn } = {}) {
-  const file = statusFilePath()
   const startedAt = new Date().toISOString()
   let warned = false
 
   const beat = () => {
+    const file = statusFilePath()
+    // 还没有工作区（会话尚未建立）：**这一跳不写**，下一跳再试（2026-12-03）。
+    // 写下去只能落到包旁——那不是任何人的项目，读的人却会把它当成"插件的日志"，
+    // 而在项目里读不到又会被读成"插件没加载"。宁缺一轮，不要一个错位置的右值。
+    if (!process.env.FG_STATUS_FILE && file === STATUS_FILE) return
     const body = {
       // 2026-10-29：**不写 `status` 字段**。原先这里写死 `'ALIVE'`，只在启动时算一次，
       // 进程死了文件里也还是 ALIVE——实测 `.focus-guard/status.json` 的 last_heartbeat

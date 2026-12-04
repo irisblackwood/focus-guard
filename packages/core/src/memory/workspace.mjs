@@ -38,17 +38,32 @@
 
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { resolveDataDir } from '../core/audit-writer.mjs'
 import { resolveSid } from '../core/session.mjs'
 import { statePath, loadState } from '../core/state.mjs'
 
-/** 默认落点：仓库根 `.focus-guard/workspace.json`（该目录在本地 exclude 里，2026-10-30 起不再写进 .gitignore）。 */
+/** 兜底落点（仅在既无 cwd、也无 provider 时使用）：包相对上溯 4 级。 */
 const WORKSPACE_FILE = fileURLToPath(new URL('../../../../.focus-guard/workspace.json', import.meta.url))
 
-/** `FG_WORKSPACE_FILE` 可重定向——测试必须用它，否则会写进真实工作区。 */
-export function workspaceFilePath() {
-  return process.env.FG_WORKSPACE_FILE || WORKSPACE_FILE
+/**
+ * 默认落点：**工作区自己的** `.focus-guard/workspace.json`（2026-12-03 改）。
+ *
+ * 此前与心跳一样按包位置上溯 4 级。可这个模块**每个读写入口都带 cwd**——
+ * 真值就在手上，却去猜包在哪，装进 `node_modules` 后卷宗落在包旁边，
+ * 而 `workspace_hash` 校验的正是 cwd：文件在包目录、hash 属于用户项目，读回来只会
+ * 一条条判「不匹配」→ 卷宗等于不存在。判据 2026-11-15 已写在 `seams/shared.mjs`
+ *（「判据里缺了工作区自己」），这里补上。
+ *
+ * 优先级：`FG_WORKSPACE_FILE`（测试必须覆盖）→ `<cwd>/.focus-guard/` → provider 的最近工作区
+ * 　　　　→ 包相对上溯（无 cwd、无 provider 时的兜底，例如裸跑工具链）。
+ */
+export function workspaceFilePath(cwd) {
+  if (process.env.FG_WORKSPACE_FILE) return process.env.FG_WORKSPACE_FILE
+  if (cwd) return join(String(cwd), '.focus-guard', 'workspace.json')
+  const root = resolveDataDir()
+  return root ? join(root, 'workspace.json') : WORKSPACE_FILE
 }
 
 import { CASE_TAGS, parseTag, stripTag, isHiddenTag } from './tags.mjs'
@@ -79,7 +94,7 @@ export function workspaceHash(cwd) {
 
 /** 读卷宗；hash 不匹配或文件缺失返回 null（= 不注入）。 */
 export function readWorkspace(cwd) {
-  const file = workspaceFilePath()
+  const file = workspaceFilePath(cwd)
   const hash = workspaceHash(cwd)
   if (!hash || !existsSync(file)) return null
   try {
@@ -149,7 +164,7 @@ export function pickDecisionText(raw) {
 
 /** 合并写入（去重、截断、原子替换）。返回写入后的记录。 */
 export function mergeWorkspace(cwd, patch = {}) {
-  const file = workspaceFilePath()
+  const file = workspaceFilePath(cwd)
   const hash = workspaceHash(cwd)
   if (!hash) throw new Error('workspaceHash: cwd 为空')
   let prev = {}

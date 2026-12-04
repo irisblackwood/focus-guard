@@ -44,7 +44,7 @@
 
 ```
 python src/dsh/sentinel.py --cmd "<命令>"
-node -e "…riskOfHeuristic…"          # 见第二节
+node -e "…scoreRiskHeuristic…"          # 见第二节
 ```
 
 | 类别 | 样本 | 现状 |

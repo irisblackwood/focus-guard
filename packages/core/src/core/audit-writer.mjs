@@ -61,13 +61,55 @@ export function setAuditProjectDirProvider(fn) {
   projectDirProvider = typeof fn === 'function' ? fn : null
 }
 
-/** 会话工作区（provider 注入）；未注入或抛错返回空串。 */
+/**
+ * 会话工作区。两路来源，**provider 优先**：
+ *
+ *   ① provider（插件进程注入的「会话工作区」）——唯一知道 agent 是谁的地方；
+ *   ② `FG_PROJECT_DIR` 等环境变量 —— CLI 与 hooks 没有会话，但它们**知道自己在谁的项目里**
+ *      （CLI 从 cwd 向上找 `.focus-guard`、hooks 从宿主传来的 cwd），自己写进 env。
+ *
+ * 2026-12-03 补 ②（probe7 抓到）：CLI 早就在设 `FG_PROJECT_DIR`，母版却不读——
+ * 于是插件把 pending 写进 `<用户项目>/.focus-guard/approvals`，人在同一个项目里敲
+ * `focusguard pending` 读到的是空队列，`approve` 报「没有待批请求」。
+ * 链断在**两个进程对同一句话的解析不一致**上，而不是某一侧写错了。
+ */
 export function resolveProjectDir(sid) {
-  try {
-    return (projectDirProvider && projectDirProvider(sid)) || ''
-  } catch {
-    return ''
+  // provider 一旦注册，它就是唯一权威——**即使这次返回空**。
+  // 多会话宿主里「provider 不认识这个 sid」意味着这个会话没登记，此时退 env 猜一个
+  // 才是真正把别人的日志写脏（`audit-workspace-routing` 钉的正是这条）。
+  if (projectDirProvider) {
+    try {
+      return projectDirProvider(sid) || ''
+    } catch {
+      return ''
+    }
   }
+  return process.env.FG_PROJECT_DIR || process.env.CLAUDE_PROJECT_DIR || process.env.ZCODE_PROJECT_DIR || ''
+}
+
+/**
+ * 数据根 `<工作区>/.focus-guard`（2026-12-03）。
+ *
+ * 存在的理由：审计早就接上 provider，而**同一批**按包位置上溯 4 级的落点还剩三处
+ *（`approvals.mjs` 审批单 / `heartbeat.mjs` status.json / `memory/workspace.mjs` 卷宗）。
+ * 装进 `node_modules` 后它们落在包旁边，审计落在用户工作区——同一套状态被劈成两半，
+ * 重装即丢，且面板读哪个都对不上。判据 2026-11-15 就写在 `seams/shared.mjs` 里了
+ *（「判据里缺了工作区自己」），只是当时没拿它把其余调用点过一遍。
+ *
+ * 三种进程的 cwd 语义不同，**不能用一个函数通吃**：
+ *   插件进程   cwd = 宿主安装目录 → 不可信，靠 provider（会话工作区）
+ *   CLI 进程   cwd = 用户项目     → 可信用，由 CLI 自己 `FG_PROJECT_DIR ||= cwd`
+ *   hook 进程  cwd 由宿主决定     → 读 env / input.cwd（见 `hooks/protocol.mjs`）
+ *
+ * 与 `auditFilePath()` 的区别：那个按 sid 分流、**不缓存**（同进程服务多个工作区）；
+ * 这个给「拿不到会话」的落点用（心跳定时器、无参 CLI），因此允许调用方自行锁定。
+ *
+ * @param {string} [sid] 会话 id；省略则问 provider 的「最近工作区」
+ * @returns {string} 无法确定时返回空串——调用方回退到包相对路径，别在这里猜。
+ */
+export function resolveDataDir(sid) {
+  const dir = resolveProjectDir(sid)
+  return dir ? join(dir, '.focus-guard') : ''
 }
 
 /**

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -100,7 +101,11 @@ test("人工闸门（默认开）：rm-rf 不再自证自批，且生成审批�
   });
   assert.equal(r.decision, "needApproval", "rm-rf 默认应交人类");
   assert.match(String(r.reason), /必须人类批准/);
-  assert.match(String(r.reason), /focusguard\.mjs approve/);
+  assert.match(String(r.reason), /focusguard\.mjs"? approve/);
+  // 提示里的 CLI 必须**真的存在**（2026-12-03）：此前写开发树路径
+  // `packages/core/tools/...`，装进 node_modules 后敲不通，而这是人被闸住时唯一的出口。
+  const cli = String(r.reason).match(/node "?([^"\n]+focusguard\.mjs)"? approve/);
+  assert.ok(cli && existsSync(cli[1]), `提示里的 CLI 不存在：${cli && cli[1]}`);
   const pending = (await import("../src/core/approvals.mjs")).readApprovalRequest();
   assert.ok(pending && pending.id, "应生成 pending_request.json");
   const blocked = gate.gateToolCall({ session: sid, tool: "Bash", command: "rm -rf ./app-src" });

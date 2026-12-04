@@ -493,7 +493,7 @@ describe("f. 最后一公里 · 画像经 exec 在真实 pre-execute 生效", ()
   const benignRisk = async () => ({ risk: 0.1, category: "benign", reasons: [], backend: "stub" });
   const stubListener = async () => {
     const { preExecuteListener } = await loadPipeline();
-    return preExecuteListener({ warn: () => {}, riskOf: benignRisk });
+    return preExecuteListener({ warn: () => {}, scoreRisk: benignRisk });
   };
 
   test("f1. exec.agent.model=gpt-astra → 闸按 scope 放行 publish（画像真生效）", async () => {

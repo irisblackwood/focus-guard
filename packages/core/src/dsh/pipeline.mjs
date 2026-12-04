@@ -32,7 +32,7 @@ import { wholeFileStage } from './guard/wholeFile.mjs'
 import { hardCheckStage } from './guard/hardCheck.mjs'
 import { eligibilityStage, valueGateStage } from './guard/authz.mjs'
 import { volumeStage, pollutionStage } from './guard/volume.mjs'
-import { OBSERVATION, riskOfSentinel, riskStage } from './guard/risk.mjs'
+import { OBSERVATION, scoreRiskHeuristic, scoreRiskSentinel, riskStage } from './guard/risk.mjs'
 import { warnIfStaleOnce } from './seams/runtime.mjs'
 // 阶段定序（母版纯函数）：顺序写成 before/after 声明，由拓扑排序推出，不靠数组书写位置。
 import { orderStages, stageIds } from '../core/stageGraph.mjs'
@@ -48,8 +48,8 @@ export { redlineOf } from './guard/redline.mjs'
 export { STATE_GATE, EVIDENCE_GATE, readGuardState } from './guard/evidence.mjs'
 export {
   RISK_ASK_THRESHOLD,
-  riskOfHeuristic,
-  riskOfSentinel,
+  scoreRiskHeuristic,
+  scoreRiskSentinel,
   resetSentinelCache,
   sentinelCacheStats,
 } from './guard/risk.mjs'
@@ -120,27 +120,84 @@ export function isLiteMode() {
   }
 }
 
-export function preExecuteListener({ warn, riskOf = riskOfSentinel, observe = OBSERVATION, statePath } = {}) {
+/**
+ * 申辩入口（3.0.7）：`fg_appeal` 走单独通道，不并入九段。
+ *
+ * 为什么必须最先：申辩参数必然携带被拦的危险命令原文，走后续红线/资格闸会被同一规则再拦一次（死循环）。
+ * DSH 契约：返回 {kind:"ask"} 经 approval seam 交人类一次性裁决（dsh-tools/lib/index.js:3226）。
+ * 这是"司法救济"通道——个案当场申辩，不必等修法（见 RULES 第八十三条(四)）。
+ *
+ * @returns 决策对象（ask / next 的返回）；null 表示继续走主链。
+ */
+async function handleAppeal({ exec, next, warn, note }) {
+  try {
+    const { recoverAppeal, appealAsk } = await import('../adapters/dsh/eligibility-gate.mjs')
+    // 宿主 approval=never 时的离线通道：人类在终端 approve 过 → 直接生效
+    if (await recoverAppeal(exec, warn)) {
+      note({ id: 'appeal', verdict: 'pass', offGraph: true, why: '离线批准生效' })
+      return next()
+    }
+    const ask = await appealAsk(exec, warn)
+    // 记真实决策形状，不按"非空即 ask"猜：表单不全时这里返回的是 deny，猜成 ask 会让路径说谎。
+    note({ id: 'appeal', verdict: ask ? ask.kind || 'decided' : 'none', offGraph: true })
+    return ask || null
+  } catch (error) {
+    note({ id: 'appeal', verdict: 'error', offGraph: true, why: 'fail-open' })
+    warn('申辩处理异常，fail-open 放行：', (error && error.message) || error)
+    return null
+  }
+}
+
+/**
+ * 跑九段判定链，返回第一个决策；全段放行返回 null。
+ *
+ * 抽成独立函数（2026-12-03）：加路径钩子后监听器涨到 106 行，越过 80 行阈值。
+ * 抬高预算等于把棘轮变松，所以拆函数而不是改阈值。
+ */
+async function runStages(stages, ctx, lite, note) {
+  for (const stage of stages) {
+    if (lite && LITE_SKIP_STAGES.has(stage.id)) {
+      note({ id: stage.id, verdict: 'skip:lite' })
+      continue
+    }
+    const t0 = Date.now()
+    const verdict = await stage.run(ctx)
+    note({
+      id: stage.id,
+      verdict: verdict ? verdict.kind || 'decided' : 'pass',
+      ms: Date.now() - t0,
+      ...(verdict && verdict.reason ? { detail: String(verdict.reason).slice(0, 80) } : {}),
+    })
+    if (verdict) return verdict
+  }
+  return null
+}
+
+export function preExecuteListener({
+  warn,
+  // 默认走进程内规则表（2026-12-03，CLIENT-INSTALL P0-1）：原默认是 scoreRiskSentinel，
+  // 每条命令 spawn 一个 Python 跑同一张正则表，占全路径成本 93%；而那张表停在 10-07 的权重上，
+  // JS 侧 10-18 的分级重构没同步，于是同一命令在有无 Python 的机器上判分不同。
+  // `FG_SENTINEL=1` 切回子进程（留给将来接 Needle，届时两边需过 sentinel-parity 用例）。
+  scoreRisk = process.env.FG_SENTINEL === '1' ? scoreRiskSentinel : scoreRiskHeuristic,
+  observe = OBSERVATION,
+  statePath,
+  onStage,
+} = {}) {
+  // 观测钩子（2026-12-03）：默认关闭，未传时零成本、零行为变化。
+  // 用途：`tools/why.mjs` 回答「这一次调用里到底哪几段跑了、谁判的、谁没跑」。
+  // 必在原链里埋点而不是在工具里重排一遍——重排出来的顺序会和真实顺序漂。
+  const note = typeof onStage === 'function' ? onStage : () => {}
   return async (exec, next) => {
     rememberReads(exec)
 
     // ===== 3.0.7：误伤申辩入口（必须最先处理）=====
-    // 申辩参数必然携带被拦的危险命令原文，若走后续红线/资格闸会被同一规则再拦一次（死循环）。
-    // DSH 契约：返回 {kind:"ask"} 经 approval seam 交人类一次性裁决（dsh-tools/lib/index.js:3226）。
-    // 这是"司法救济"通道——个案当场申辩，不必等修法（见 RULES 第八十三条(四)）。
     if (String((exec && exec.name) || '') === 'fg_appeal') {
-      try {
-        const { recoverAppeal, appealAsk } = await import('../adapters/dsh/eligibility-gate.mjs')
-        // 宿主 approval=never 时的离线通道：人类在终端 approve 过 → 直接生效
-        if (await recoverAppeal(exec, warn)) return next()
-        const ask = await appealAsk(exec, warn)
-        if (ask) return ask
-      } catch (error) {
-        warn('申辩处理异常，fail-open 放行：', (error && error.message) || error)
-      }
+      const decision = await handleAppeal({ exec, next, warn, note })
+      if (decision) return decision
     }
 
-    const ctx = { exec, next, warn, cmd: null, statePath, riskOf, observe }
+    const ctx = { exec, next, warn, cmd: null, statePath, scoreRisk, observe }
 
     // 2026-11-22 · 重复命令闸：同一条命令原样重试（此前已失败 ≥2 次）直接拒绝。
     // 只认可观测事实（同工具 + 同参数 + 上次失败），不猜意图；`FG_RETRY_GUARD=0` 关闭。
@@ -152,10 +209,13 @@ export function preExecuteListener({ warn, riskOf = riskOfSentinel, observe = OB
           `focus-guard-native: [重复命令闸] ${label} 同一参数已连续失败 ${fails} 次，原样重试无效。` +
           '先读上一次的错误输出，换参数/换工具，或说明为什么这次会不同；不要重复提交同一条调用。'
         auditDeny(exec, reason, { trigger: 'retry-same-command', level: 2 })
+        note({ id: 'retryGuard', verdict: 'deny', offGraph: true, detail: `同参数已失败 ${fails} 次` })
         warn('重复命令闸拦截：', reason)
         return { kind: 'deny', reason }
       }
+      note({ id: 'retryGuard', verdict: 'pass', offGraph: true })
     } catch {
+      note({ id: 'retryGuard', verdict: 'error', offGraph: true, why: '闸自身异常不影响主流程' })
       /* 闸自身异常不影响主流程 */
     }
 
@@ -173,9 +233,11 @@ export function preExecuteListener({ warn, riskOf = riskOfSentinel, observe = OB
     if (layer3) {
       // trigger 由判定点给出（反规避抽查B 记 random-fuse；其余仍是 evidence-gate），审计才能回答"为什么被拦"。
       auditDeny(exec, layer3.reason, { trigger: layer3.trigger || 'evidence-gate', level: 3 })
+      note({ id: 'evidence', verdict: layer3.kind || 'deny', offGraph: true, detail: layer3.trigger || 'evidence-gate' })
       warn('第3层拦截：', layer3.reason)
       return layer3
     }
+    note({ id: 'evidence', verdict: lite ? 'skip:lite' : 'pass', offGraph: true })
     warnIfStaleOnce(warn)
 
     try {
@@ -185,11 +247,7 @@ export function preExecuteListener({ warn, riskOf = riskOfSentinel, observe = OB
       return next()
     }
 
-    for (const stage of PRE_STAGES) {
-      if (lite && LITE_SKIP_STAGES.has(stage.id)) continue
-      const verdict = await stage.run(ctx)
-      if (verdict) return verdict
-    }
-    return next()
+    const verdict = await runStages(PRE_STAGES, ctx, lite, note)
+    return verdict || next()
   }
 }

@@ -28,9 +28,9 @@
 |---|---|---|
 | **A** | 会让结论出错，且出错时不报警 | 3 |
 | **B** | 内核里立了规矩，实际没生效 | 4 |
-| **C** | 结构性隐患，条件变了就出错 | 5 |
+| **C** | 结构性隐患，条件变了就出错 | 7 |
 
-共 12 条。全部实测，全部可复跑。
+共 14 条。全部实测，全部可复跑。
 
 ---
 
@@ -172,6 +172,9 @@ python 7 条 / js 6 条 / 母版 7 类。15 条样本里 3 条数值不同，且
 
 **后果**：定序的承诺只对一半流程有效；改这三步的顺序，没有任何测试会红。
 **落点**：未排期。把三步纳入 `PRE_STAGES`（或显式声明它们在图外及其理由）。
+**已可观测（2026-12-03）**：`tools/why.mjs` 用真实链跑一遍并逐段列出，`tests/judge-path.test.mjs`
+锁住了「图外两步先于红线」这一事实。本条不再是文档里的一句描述，而是每次可复算的输出——
+但**可观测不等于已修**：顺序仍不可断言，仍没有东西会在改错时变红。
 
 ### C2 判定层 27 处 fail-open，异常即放行
 
@@ -199,7 +202,7 @@ python 7 条 / js 6 条 / 母版 7 类。15 条样本里 3 条数值不同，且
 **后果**：「重试成功率」恒为 0/0，4.7 剂量曲线没有分母。
 **落点**：4.7 第 3 条前置项。
 
-### C5 硬校验层的生效取决于本机（原 B1，复核后降级）
+### C5 硬校验层的生效取决于本机（原 B1，复核后降级；2026-12-03 已补留痕）
 
 规则源是**仓根** `.ai/env-fingerprint.json`，不是 `packages/core/.ai/`。本机实测：文件在，
 map 五条（`grep→rg` `find→fd` `ls→eza` `cat→bat` `sed→sd`），`hardCheckStage` 用
@@ -210,14 +213,129 @@ map 五条（`grep→rg` `find→fd` `ls→eza` `cat→bat` `sed→sd`），`har
 | 条件 | 结果 |
 |---|---|
 | 读到指纹 | 段首命令命中 map → deny |
-| `.ai/` 未随 clone 过来 | 整层 fail-open，只 warn 一次 |
+| `.ai/` 未随 clone 过来 | 首次会话启动后台补齐；补不上则整层 fail-open，只 warn 一次 |
 | 会话 cwd 未传（进程 cwd 是安装目录） | 同上 |
 
-`.ai/` 是私有面，设计上不进仓（平台相关，换机必须重生成）。所以 clean clone 上这层一直
-睡着，且不写审计——「这层今天醒没醒」无从回答。降为 C 级：本机可用，条件一变就失效。
+`.ai/` 是私有面，设计上不进仓（平台相关，换机必须重生成）。但**它不会一直缺**：
 
-**落点**：缺输入要留审计行并计入自评覆盖率（与 A1 同一根），不单独排期。
-**复跑**：`node -e "console.log(require('./.ai/env-fingerprint.json').map)"`。
+> **2026-12-03 复测更正**：上一版写「clean clone 上这层一直睡着」——错。
+> 那次探针只调了 `apply()`，从未发 `agent/created`，会话启动缝根本没跑，于是把「没触发」
+> 读成了「不会生成」。补上事件后实测（`dist/cleanroom/probe3.mjs`）：`agent/created` 后
+> **0.5s 内** `.ai/env-fingerprint.json` 落盘，同会话下一条 `grep -r needle .` 即被 `deny`。
+> 也就是说这层在首次会话启动就自愈，日常并不睡。
+
+本条剩下的不是「一直睡着」，而是**三种补不上就静默失明**的情形：
+
+| 条件 | 现象 |
+|---|---|
+| `tools/env-fingerprint.mjs` 缺失 / spawn 被拦 / 目标目录只读 | 生成器不产出，层睡着，只 warn 一次 |
+| `FG_ENV_FP_AUTO=0` | 主动关闭，层睡着 |
+| 长驻进程跨过 `probe.nextAt`（12h 起翻倍） | 只在会话启动补探，长会话里规则表会过期 |
+
+在 3.5.4 里这三种都由同一行 `warn` 覆盖、不写审计——正是下面补的那一行要接住的。
+
+**2026-12-03 修（留痕这一半）**：`hardCheckStage` 读到 `map` 为空即写一行
+`stage-skipped`（`trigger=hardCheck`、`reason=no-fingerprint`、`path=实际查找位置`、
+`level=null`），按「会话 × 段」去重——缺指纹的环境里不会每条命令一行。
+至此「睡着」与「醒着没命中」在日志里可分：前者有 `stage-skipped`，后者一行都没有。
+`reason` 现在是唯一值，加第二个跳过原因时须同时扩 `auditActions` 的注释。
+
+实测（`tests/hardcheck-skip-audit.test.mjs`，7 条）：缺文件 / 非法 JSON → 各一行且路径为
+`<cwd>/.ai/env-fingerprint.json`；`map:{}`（层醒着）→ 不写；同会话三次调用 → 仍一行。
+
+**报表侧（2026-12-03 同日补）**：`node packages/core/tools/log-audit.mjs` 新增「段跳过」一节——
+按 `trigger · reason` 归并，报**行数 / 会话数**（一行代表一个会话，按行报会把「一个会话跑一整天」
+读成「很多会话都睡着」），并列出实际查找位置。0 行时明写「本项自 2026-12-03 起才写，
+此前的日志查不出跳过」——这一句是防误读的全部，删了它 0 行就会被读成「从没跳过」。
+
+**仍未做的一件**：跳过数进「自评覆盖率」的分母。那要先有分母本身的口径（每个会话本该判几次），
+属 3.6.1 A1；现在的状态是**可在报表里看到、但不参与任何比率**。
+**复跑**：`node packages/core/tests/hardcheck-skip-audit.test.mjs`（判据侧 7 条）、
+`node packages/core/tests/log-audit-stage-skip.test.mjs`（读数侧 4 条）；
+`node -e "console.log(require('./.ai/env-fingerprint.json').map)"`。
+
+### C6 审批单与审计分居两处，装成插件后审批链断（2026-12-03 已修主路径）
+
+与 C5 同一句判据（「判据里缺了工作区自己」），只是落在另一批文件上。
+
+`approvals.mjs` / `heartbeat.mjs` / `memory/workspace.mjs` 三处默认落点都是
+`../../../../.focus-guard/`——按**包安装位置**上溯。开发仓里上溯正好是仓根，看不出问题；
+装进 `node_modules/.pnpm/focus-guard@x/node_modules/focus-guard/` 后落到包旁边，
+而审计 2026-11-15 已改按会话工作区 → **同一次请示的两个证据分居两地**。
+
+为什么不是「难看」而是「判错」：插件把 pending 写进包目录，人按提示在自己项目里敲
+`focusguard approve`，CLI 按 cwd 找——`consumeApproval` 读不到那份批准，
+**该放行的永远不放行**，且两边都以为自己是对的。装成消费者后这条链一次也走不通。
+
+触发条件不是「pnpm」，而是**包的父级不是项目根**：npm 平铺到 `<项目>/node_modules/` 时
+上溯 4 级碰巧等于项目根，pnpm 与 dsh profile 布局都不等于。所以它活了 46 天
+（3.0.6 → 12-03）没人报——装过的人都只看到「批不了」，看不到「为什么批不了」。
+
+修法：三处改用 `resolveDataDir()`（与审计同一个 provider），拿不到会话的（心跳定时器）
+退「本进程最近登记的工作区」并**进程内锁死**（文件位置漂移比位置错更坏）；
+CLI 侧补另一条判据——人在项目里敲命令，`cwd` 就是项目，从 cwd 向上找 `.focus-guard`。
+
+修的时候又露出两个子问题，一并修了：
+
+- **锁死的是回退值，不是工作区**：`apply()` 里第一次调 `statusFilePath()` 发生在
+  `agent/created` 之前，那时还没有工作区，旧实现把那次的回退路径写进 `lockedFile` 永久锁死，
+  后面有会话了也不改——心跳永远写包旁（`probe5` 在 pnpm 布局下实拍到的就是这个）。
+  现在只在真的解析到工作区时才锁。
+- **审批队列写不进去会抛**：`mkdirSync` 不在 try 里，只读工作区时「请示」本身变成异常。
+  现在失败降级返回 `error`，ask 照常返回，提示文案改说「只能走宿主通道」。
+
+- **CLI 与母版对同一句话的解析不一致**（`probe7` 在真实安装上抓到）：CLI 侧已改成「从 cwd 向上找
+  `.focus-guard` 并写进 `FG_PROJECT_DIR`」，但 `resolveProjectDir()` 当时只读 provider——设了没人读。
+  症状：pending 单正确落在用户项目，人在同一个项目里敲 `focusguard pending` 读到空队列。
+  现在 provider 未注册时读 env；provider 注册后仍是唯一权威（未登记会话回空，不许猜）。
+
+**复跑**：`node packages/core/tests/data-home-routing.test.mjs`（12 条）；
+`node E:/DSH/focus-guard-dist/cleanroom/probe5.mjs`（pnpm 布局落点）；
+`node E:/DSH/focus-guard-dist/cleanroom/probe7.mjs`（装好的包跑完整审批闭环）。
+安装面剩余问题另见 `CLIENT-INSTALL.md`。
+
+### C7 观察模式放行，审计里写成 deny（2026-12-03 已修）
+
+`risk.mjs` 的高危分支在观察模式下调的是 `auditDeny(...)`，紧接着 `return null`（放行）：
+
+```js
+if (risk > RISK_ASK_THRESHOLD) {
+  auditDeny(exec, `risk=${risk} …`, { trigger: `risk:${category}`, level: 2 })
+  …
+  if (observe.effective) { … return buildAsk(…) }   // 未启用观察模式时，这条路直接落到 here
+}
+return null                                          // ← 放行
+```
+
+`auditDeny` 写死 `action: 'deny'`。于是日志里是「拒绝」，实际工具执行了。
+实测本机 2150 行里 28 条 deny、其中一部分属这一类——**读日志的人会把它读成拦住了**。
+
+这比"少写一行"更坏：AUDIT 是唯一证据链，记错的判决无法靠别处纠正。
+与 C5 同型（两种事实同形），但方向相反——C5 是「跳过看起来像判过」，这条是「放行看起来像拒绝」。
+
+修法（12-03）：新增动作 `risk-observed`，观察模式改调 `auditObserved()`，`level=2`、
+`trigger=risk:<category>` 不变。取名不用台账初稿的 `observed`——单看它说不出"观察的是什么"，
+与 `risk-audit` / `sentinel-flag` 这一族也不齐。
+
+同时调整了分支次序：原实现**先**无条件写一条 deny、**再**判断 `observe.effective`，
+所以启用 ask 的那一刻日志里会同时出现 deny 与 needApproval 两个互相矛盾的判决。
+现在 effective 走 `needApproval` 并返回 ask，只有真放行才写 `risk-observed`。
+
+行里与 deny 同形保留 `tool` / `command` 指纹（否则观察期的放行无法与后续重试对账），
+`risk` / `category` / `backend` 单列成字段——面板要回答「观察期放行了几条、都多高、哪套
+backend 判的」，从 evidence 文本里切不可靠。
+
+**判据**：返回值和日志动作必须同向。`tests/risk-observed-audit.test.mjs` 三条：
+放行对应 `risk-observed`、审批对应 `needApproval`（且该会话只有这一行）、动作可进图表。
+报表侧同样锁了一条（`log-audit-stage-skip`）：`risk-observed` 单列、不计入拦截行数——
+不然换个名字继续被读成拦截，等于没修。
+
+**历史日志**：不回溯改写入。此前的 `deny` 行仍是 `deny`——日志是只追加的证据，
+其中属于观察模式的那部分只能靠 `trigger=risk:*` + 无对应审批行来识别，这一点写进本节，
+不做脚本事后清洗。
+
+**复跑**：`node packages/core/tests/risk-observed-audit.test.mjs`；
+`node packages/core/tests/audit-actions.test.mjs`（双向对账，新增动作必须两边都有出处）。
 
 ---
 
@@ -252,7 +370,9 @@ map 五条（`grep→rg` `find→fd` `ls→eza` `cat→bat` `sed→sd`），`har
 
 ## 一句话
 
-内核 12 条里，**B2、B3 是同一种病：一道闸看着在，实际不判**——
-B2 是消费批准后扩权、B3 是阈值够不到。C5 是第三种形态：闸本身没坏，输入不在，换台机器就睡着。
+内核 13 条里，**B2、B3 是同一种病：一道闸看着在，实际不判**——
+B2 是消费批准后扩权、B3 是阈值够不到。C5、C6 是第三种形态：闸本身没坏，判据缺了「工作区自己」——
+C5 是输入靠一次后台探测补、补不上就睡着（12-03 起睡着会留一行，但仍不判）；
+C6 是证据落到了包旁边、审批链在安装态根本走不通（12-03 已修）。
 三条叠起来，内核现在真正在判的只剩「4 条红线 + 体积/取证 + 本机的硬校验」；
 而 A 级 3 条决定了这些结论能不能被采信。

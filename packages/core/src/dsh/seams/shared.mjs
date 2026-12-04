@@ -61,6 +61,24 @@ export function projDirOf(agent) {
 const WORKSPACES = new Map()
 const WORKSPACES_MAX = 64
 
+/**
+ * 「本进程最近登记的工作区」（2026-12-03）。
+ *
+ * 给**拿不到会话**的落点用：心跳定时器、审批单、无参 CLI。
+ * 它们此前按包位置上溯 4 级，装进 `node_modules` 后落在包旁边，与审计（按会话工作区）
+ * 劈成两半。会话工作区永远比包位置更接近真值——这是同一批里最后一处补丁。
+ *
+ * 只记**最后一个**，不记列表：这些落点回答的是「这个插件进程在替哪个项目干活」，
+ * 多工作区时取最近一个足够，且必须**稳定**——心跳文件半路换位置比落错更坏
+ *（读的人会看到旧文件静止不动，误判成插件死了）。锁定由调用方做。
+ */
+let RECENT_WORKSPACE = ''
+
+/** 本进程最近登记的会话工作区；从未登记返回空串。 */
+export function recentWorkspace() {
+  return RECENT_WORKSPACE
+}
+
 /** 记下某会话的工作区。拿不到真值（只有 cwd 兜底）时不记。 */
 export function rememberWorkspace(agent) {
   const sid = sidOf(agent)
@@ -71,6 +89,7 @@ export function rememberWorkspace(agent) {
     process.env.ZCODE_PROJECT_DIR ||
     ''
   if (!sid || !dir) return
+  RECENT_WORKSPACE = dir
   if (WORKSPACES.size >= WORKSPACES_MAX && !WORKSPACES.has(sid)) {
     WORKSPACES.delete(WORKSPACES.keys().next().value)
   }

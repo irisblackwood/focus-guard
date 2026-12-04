@@ -24,10 +24,28 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
+import { resolveDataDir } from './audit-writer.mjs'
 
-/** 默认目录：<仓库根>/.focus-guard/approvals；FG_APPROVAL_DIR 可覆盖（测试必须覆盖）。 */
-function approvalDir() {
-  return process.env.FG_APPROVAL_DIR || fileURLToPath(new URL('../../../../.focus-guard/approvals', import.meta.url))
+/**
+ * 审批目录（2026-12-03 改）。
+ *
+ * 优先级：`FG_APPROVAL_DIR`（测试必须覆盖）→ 会话工作区 `<ws>/.focus-guard/approvals`
+ * 　　　　→ 包相对上溯 4 级（仅开发仓内正确，留作无 provider 场景的兜底）。
+ *
+ * 为什么要改：原先只走上溯，装进 `node_modules` 后审批单落在包旁边、审计落在用户工作区
+ *（审计 2026-11-15 已接 provider），同一次请示的两个证据分居两地。更坏的是**审批链会断**：
+ * 插件把 pending 写进包目录，人在自己项目里敲 `focusguard approve`，CLI 按 cwd 找不到——
+ * 批准永远批不上，而两边都以为自己是对的。
+ *
+ * 为什么**不缓存**：审批是「请求 / 批准 / 消费」三次独立读写，天然按会话成对；同进程服务
+ * 两个工作区时各写各的才对。缓存会把 B 的请示写进 A（心跳那种定时器才需要锁定）。
+ *
+ * @param {string} [session] 会话 id；省略则由 provider 退「最近登记的工作区」
+ */
+function approvalDir(session) {
+  if (process.env.FG_APPROVAL_DIR) return process.env.FG_APPROVAL_DIR
+  const root = resolveDataDir(session)
+  return root ? join(root, 'approvals') : fileURLToPath(new URL('../../../../.focus-guard/approvals', import.meta.url))
 }
 
 /** 同一工具+命令永远是同一个 id（重复申请复用，不刷屏）。 */
@@ -95,9 +113,23 @@ function ensureDir(dir) {
  * 生成/复用一条审批请求。
  * @returns {{id: string, file: string, created: boolean, request: object}}
  */
+/**
+ * 复用同 id 且同会话的 pending；换会话要刷新（避免上一个会话留下的待批请求被本会话误认）。
+ * 读坏了当没有——调用方随后覆盖写。
+ */
+function reusePending(file, id, session) {
+  if (!existsSync(file)) return null
+  try {
+    const prev = JSON.parse(readFileSync(file, 'utf8'))
+    return prev && prev.id === id && prev.session === session && prev.state === 'pending' ? prev : null
+  } catch {
+    return null
+  }
+}
+
 export function createApprovalRequest({ session, tool, command = '', gateId, reason = '' }) {
-  const dir = ensureDir(approvalDir())
   const id = approvalId(tool, command)
+  const dir = approvalDir(session)
   const file = join(dir, 'pending_request.json')
   const request = {
     id,
@@ -111,25 +143,25 @@ export function createApprovalRequest({ session, tool, command = '', gateId, rea
     reason: String(reason || '').slice(0, 300),
     state: 'pending',
   }
+  // 2026-12-03（CLIENT-INSTALL P1-3）：落盘失败**不许抛出**。
+  // 调用点是内核的 ask 分支——工作区只读（pnpm store、只读挂载）时，
+  // 「请示」这个最后的出口会变成异常，把一次待批准升级成一次工具崩溃。
+  // 失败只降级：ask 照常返回（宿主审批通道才是主通道），队列这一路记 error 供调用方改文案。
+  const fail = (error) => ({ id, file, created: false, request, error: (error && error.message) || String(error) })
   let created = false
-  // 复用同一 id 的 pending，但**换会话要刷新**：避免上一个会话留下的待批请求被本会话误当成自己的。
-  // 注意这只是写入侧的一半——真正的会话绑定在 `consumeApproval()` 的消费侧做（见纪律④）。
-  if (existsSync(file)) {
-    try {
-      const prev = JSON.parse(readFileSync(file, 'utf8'))
-      if (prev && prev.id === id && prev.session === request.session && prev.state === 'pending') {
-        return { id, file, created, request: prev }
-      }
-    } catch {
-      /* 损坏则覆盖 */
-    }
+  try {
+    ensureDir(dir)
+    const prev = reusePending(file, id, request.session)
+    if (prev) return { id, file, created, request: prev }
+    writeFileSync(file, JSON.stringify(request, null, 2) + '\n')
+    created = true
+  } catch (error) {
+    return fail(error)
   }
-  writeFileSync(file, JSON.stringify(request, null, 2) + '\n')
-  created = true
   return { id, file, created, request }
 }
 
-/** 读当前 pending（无则 null）。 */
+/** 读当前 pending（无则 null）。无会话参数：读「最近登记的工作区」那一份。 */
 export function readApprovalRequest() {
   const file = join(approvalDir(), 'pending_request.json')
   if (!existsSync(file)) return null
@@ -175,7 +207,7 @@ function clearPendingIfMatches(dir, id) {
  *            loose?: boolean, ageMs?: number, limitMs?: number}}
  */
 export function consumeApproval(tool, command, session = null) {
-  const dir = approvalDir()
+  const dir = approvalDir(session)
   const id = approvalId(tool, command)
   const file = join(dir, `approved-${id}.json`)
   if (!existsSync(file)) return { consumed: false }

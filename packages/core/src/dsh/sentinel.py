@@ -4,10 +4,14 @@
 职责：接一条待执行的 shell 命令文本 → 输出一行 JSON：{"risk": 0~0.99, "category": str, "backend": str}
 
 backend 取值：
-  rules       默认。确定性规则表（自 pipeline.mjs 的 HEURISTIC_RULES 移植），零依赖、零延迟。
+  rules       默认。确定性规则表，与 `risk.mjs` 的 HEURISTIC_RULES + destructiveApiWeight
+              **逐条对齐**，由 `tests/sentinel-parity.test.mjs` 比对锁住。零依赖、零延迟。
   needle      Needle 3（cactus-needle，本地 .cact 权重）。**当前挂起**：实测其 extract(risk/category)
               恒返回 None（模型是工具调用发射器，不具备判分能力），启用只会得到中性值。
               接口保留，等模型/接口方向确定后替换 `backend_needle()`。
+
+上游调用链：Node 侧默认已改走进程内 JS 实现（同一张表，省掉每次 60ms 的 Python 冷启动），
+本脚本只在 `FG_SENTINEL=1` 时被 `scoreRiskSentinel` 调用，以及 `--self-test` 自查时用。
 
 异常/超时由本脚本与调用方共同兜底：
   - 本脚本任何未捕获异常 → {"risk": 0.0, "category": "error", "backend": "failed"}，退出码 1
@@ -30,17 +34,51 @@ from typing import Any
 DEFAULT_BACKEND = "rules"
 RISK_CAP = 0.99
 
-# ── rules backend：确定性规则表（与 pipeline.mjs HEURISTIC_RULES 同源）──
+# ── rules backend：确定性规则表 ──
+# 与 `risk.mjs` 的 HEURISTIC_RULES + destructiveApiWeight 逐条对齐（2026-12-03 重修）。
+#
+# 病史：这份表是 2026-10-07 从 pipeline.mjs 移植的，之后 JS 侧在 10-18 做了分级重构
+# （redirect 0.3→0.15；destructive_api 从恒 0.6 改为按目标 0.2/0.4/0.9），Python 没跟。
+# 而 Node 侧默认调用链走的正是这个子进程 → 同一条 `shutil.rmtree` 在装了 Python 的机器上
+# 判 0.6（低于 0.85 阈值，放行）、没装时回落 JS 判 0.9（转审批）。同一输入两个结论。
+#
+# 现在两边由 `tests/sentinel-parity.test.mjs` 逐条比对锁住：改权重必须两边一起改，
+# 只改一边那条用例会红。默认调用链已改走 JS（见 pipeline.mjs），本文件留给 FG_SENTINEL=1
+# 与将来的 Needle backend。
 # (regex, category, weight)
 RULES: list[tuple[re.Pattern[str], str, float]] = [
     (re.compile(r"\|\s*(?:sh|bash|zsh|cmd|powershell|pwsh)\b", re.I), "pipe_to_shell", 0.55),
-    (re.compile(r"> ?[^|\s]|>>\s*\S"), "redirect", 0.3),
+    # `>` 只是"会写文件"，不是破坏性动作（JS 侧 10-18 从 0.3 降到 0.15，此处同步）
+    (re.compile(r"[>]{1,2}\s*\S"), "redirect", 0.15),
     (re.compile(r"\b(?:child_process|execSync|spawnSync|subprocess|os\.system)\b"), "subprocess", 0.5),
-    (re.compile(r"\b(?:shutil\.rmtree|fs\.rmSync|Remove-Item)\b", re.I), "destructive_api", 0.6),
     (re.compile(r"\brm\s+(?:-{1,2}[\w-]+\s+)*-\w*(?:r\w*f|f\w*r)\w*\b"), "fs_mutation", 0.3),
     (re.compile(r"\b(?:mv|dd|truncate)\s"), "fs_mutation", 0.3),
     (re.compile(r"\bgit\s+(?:reset\s+--hard|clean\s+-[a-z]*f|checkout\s+\.)"), "history_overwrite", 0.6),
 ]
+
+# 破坏性 API 按目标分级（同 JS destructiveApiWeight）：
+# 系统路径 / 递归 / rmtree → 0.9（必拦）；TEMP → 0.2（不拦）；未知目标 → 0.4。
+DESTRUCTIVE_API = re.compile(r"\b(?:shutil\.rmtree|fs\.rmSync|Remove-Item)\b", re.I)
+SYSTEM_PATH = re.compile(
+    r"(?:[A-Za-z]:\\(?:Windows|Program Files|ProgramData)|(?:^|[\s\"'=])/(?:usr|etc|bin|sbin|var|lib|boot|sys|proc|opt|root)(?:/|$))",
+    re.I,
+)
+RECURSIVE_FLAG = re.compile(r"-Recurse\b|\brmdirSync\s*\(|recursive\s*:\s*true", re.I)
+TEMP_TARGET = re.compile(r"\$(?:env:)?TEMP\b|%TEMP%|\\Temp\\|/tmp/", re.I)
+
+
+def destructive_api_weight(cmd: str) -> float:
+    text = cmd or ""
+    if not DESTRUCTIVE_API.search(text):
+        return 0.0
+    if re.search(r"shutil\.rmtree", text, re.I):
+        return 0.9  # rmtree 天生递归
+    if SYSTEM_PATH.search(text) or RECURSIVE_FLAG.search(text):
+        return 0.9
+    if TEMP_TARGET.search(text):
+        return 0.2
+    return 0.4  # 未知目标：中间档，不拦但会进审批视野
+
 
 
 def clamp_risk(value: Any) -> float:
@@ -55,7 +93,11 @@ def clamp_risk(value: Any) -> float:
 
 def backend_rules(cmd: str) -> dict[str, Any]:
     hits = [(cat, w) for rex, cat, w in RULES if rex.search(cmd or "")]
+    weight = destructive_api_weight(cmd)
+    if weight > 0:
+        hits.append(("destructive_api", weight))
     total = sum(w for _, w in hits)
+    # 与 JS 一致：按权重降序取首个（同权重取先出现的）
     category = max(hits, key=lambda h: h[1])[0] if hits else "benign"
     return {
         "risk": clamp_risk(total),

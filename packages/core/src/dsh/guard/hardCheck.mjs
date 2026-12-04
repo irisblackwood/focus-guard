@@ -3,11 +3,26 @@
  * 2026-10-27 从 pipeline.mjs 抽出，纯搬运。
  *
  * 指纹是规则来源、本层是执行层：mtime 变化立即生效，无需重启；指纹缺失/损坏一律 fail-open + warn。
+ *
+ * 2026-12-03 补（KERNEL-DEFECTS C5）：fail-open 必须留审计行。
+ * 此前缺指纹只 `warn` 一次，而 warn 只进 stderr、事后不可查——「这层今天醒没醒」在日志里
+ * 与「醒着但没命中」完全同形，clean clone 上整层睡着却看不出来。现在跳过时写一行
+ * `stage-skipped`（trigger=`hardCheck`，reason=`no-fingerprint`，带实际查找路径），每会话一行。
  */
 import { statSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { auditDeny } from '../audit.mjs'
+import { fileURLToPath } from 'node:url'
+import { auditDeny, auditSkip } from '../audit.mjs'
 import { cwdOf } from './tooling.mjs'
+
+/**
+ * 指纹生成器的**实际位置**（2026-12-03）。
+ *
+ * 原提示写 `node packages/core/tools/env-fingerprint.mjs`——开发树布局。装进
+ * `node_modules` 后该路径不存在，而这条提示是「发现这层睡着」时唯一的修复指引：
+ * 照着敲只会 cannot find module，人以为修过了，层还睡着。
+ */
+const ENV_FP_TOOL = fileURLToPath(new URL('../../../tools/env-fingerprint.mjs', import.meta.url))
 
 const ENV_FINGERPRINT_REL = join('.ai', 'env-fingerprint.json')
 let envFpCache = { path: null, mtimeMs: 0, map: null }
@@ -24,8 +39,11 @@ function fingerprintPath(cwd) {
   return process.env.FG_ENV_FP_FILE || join(cwd || process.cwd(), ENV_FINGERPRINT_REL)
 }
 
-/** 读环境指纹的 map 表；缺失或损坏返回 null（fail-open）。 */
-function readEnvMap(warn, cwd = process.cwd()) {
+/** 读环境指纹的 map 表；缺失或损坏返回 null（fail-open）。
+ *
+ * 2026-12-03 起同时回报「为什么没有」——只回 null 的话，调用方分不清
+ * 「文件在、map 空」与「文件不在」，而这两者一个是层醒着没命中、一个是层整层睡着。 */
+function readEnvMapResult(warn, cwd = process.cwd()) {
   const p = fingerprintPath(cwd)
   try {
     const mtimeMs = statSync(p).mtimeMs
@@ -34,15 +52,19 @@ function readEnvMap(warn, cwd = process.cwd()) {
       const map = parsed && parsed.map && typeof parsed.map === 'object' && !Array.isArray(parsed.map) ? parsed.map : null
       envFpCache = { path: p, mtimeMs, map }
     }
-    return envFpCache.map
+    return { map: envFpCache.map, path: p }
   } catch {
     envFpCache = { path: null, mtimeMs: 0, map: null }
     if (warn && !envFpMissingWarned) {
       envFpMissingWarned = true
-      warn(`环境指纹缺失（${p}）：命令硬校验跳过（fail-open）。生成：node packages/core/tools/env-fingerprint.mjs`)
+      warn(`环境指纹缺失（${p}）：命令硬校验跳过（fail-open）。生成：node "${ENV_FP_TOOL}"`)
     }
-    return null
+    return { map: null, path: p }
   }
+}
+
+function readEnvMap(warn, cwd = process.cwd()) {
+  return readEnvMapResult(warn, cwd).map
 }
 
 /**
@@ -72,7 +94,20 @@ export async function hardCheckStage(ctx) {
   const { exec, warn, cmd } = ctx
   if (!cmd) return null
   try {
-    const hard = hardCheck(cmd, null, warn, cwdOf(exec))
+    const cwd = cwdOf(exec)
+    const { map, path } = readEnvMapResult(warn, cwd)
+    if (!map) {
+      // 层睡着也要留痕（C5）：这一行只表示「有命令到过这层、但没判」，
+      // 不表示放行是安全的。auditSkip 按「会话 × 段」去重，缺指纹的环境里不会每条命令一行。
+      auditSkip(exec, {
+        trigger: 'hardCheck',
+        reason: 'no-fingerprint',
+        evidence: `环境指纹不可用：${path}`,
+        path,
+      })
+      return null
+    }
+    const hard = hardCheck(cmd, map, warn, cwd)
     if (hard) {
       warn('硬校验拦截：', hard.reason)
       auditDeny(exec, cmd, { trigger: 'env-substitute', level: 2 })

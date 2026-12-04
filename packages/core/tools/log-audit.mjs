@@ -45,6 +45,35 @@ for (const [k, v] of top(byAction)) console.log(`  ${String(v).padStart(6)}  ${k
 console.log('\n== 触发分布（top18）==')
 for (const [k, v] of top(byTrigger)) console.log(`  ${String(v).padStart(6)}  ${k}`)
 
+// ── 段跳过（2026-12-03，KERNEL-DEFECTS C5 的报表侧）──────────────────────
+// `stage-skipped` 一行 = 有调用到过这个段、但**没有判定**（目前只有 hardCheck 缺环境指纹）。
+//
+// 这一节存在的理由：跳过与「判过但没命中」在日志里此前完全同形——都是零行。
+// 现在两者可分，但只报**跳过**这一侧，不推算「判了几段」：分母（每个会话本该判几次）
+// 日志里没有，硬算出来的比例是造的。会话数才是这里能负责的量。
+//
+// 数不出历史：本行从 2026-12-03 起才写，之前的日志里没有它。0 行不等于没跳过过。
+const skipped = ok.filter((r) => r.action === 'stage-skipped')
+console.log('\n== 段跳过（有调用到、但没有判定）==')
+if (!skipped.length) {
+  console.log('  0 行。本项自 2026-12-03 起才写——**此前的日志查不出跳过，别读成「从没跳过」**。')
+} else {
+  const byStage = new Map()
+  for (const r of skipped) {
+    const k = `${r.trigger || '?'} · ${r.reason || '未记原因'}`
+    if (!byStage.has(k)) byStage.set(k, { rows: 0, sessions: new Set(), paths: new Set() })
+    const g = byStage.get(k)
+    g.rows += 1
+    g.sessions.add(r.session || 'unknown')
+    if (r.path) g.paths.add(r.path)
+  }
+  for (const [k, g] of [...byStage].sort((a, b) => b[1].rows - a[1].rows)) {
+    console.log(`  ${k}：${g.rows} 行 / ${g.sessions.size} 会话`)
+    for (const p of [...g.paths].slice(0, 2)) console.log(`    查找位置：${p}`)
+  }
+  console.log('  ↑ 跳过 ≠ 放行安全：那一次这层没有判定。先看路径是「本机确实没有」还是「读错了地方」。')
+}
+
 // 可疑行：evidence 里带 error/undefined/null/NaN
 const suspect = ok.filter((r) => /error|undefined|null|NaN|\[object/.test(String(r.evidence || '')))
 console.log(`\n== 可疑行（evidence 含 error/undefined/NaN）${suspect.length} 条，前 6 ==`)
@@ -156,6 +185,14 @@ console.log(
   `  带 tool+command 指纹 ${withPrint.length}/${blocks.length} 行` +
     (withPrint.length < blocks.length ? '（2026-11-28 之前的行没有指纹，字段口径从本轮起才准）' : ''),
 )
+// 观察模式的放行此前记成 `deny`（KERNEL-DEFECTS C7），读日志的人会把它算进拦截。
+// 现在单列动作并在这里点一句：它**不是**拦截，不进上面的分母；看到 deny 数变少先看这一行。
+const observedPass = ok.filter((r) => r.action === 'risk-observed').length
+if (observedPass) {
+  console.log(
+    `  另有 ${observedPass} 行 risk-observed = 判为高危但**放行**（观察模式），不计入上面的拦截数`,
+  )
+}
 if (byField.length) {
   console.log(`  字段口径重复 ${byField.length} 组，多拦 ${extraOf(byField)} 次`)
 }

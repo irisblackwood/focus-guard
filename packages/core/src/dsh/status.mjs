@@ -10,7 +10,8 @@
  * 输出：先一行给人看，再一行 JSON 给机器读。
  */
 
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { STALE_AFTER_MS, statusFilePath } from './heartbeat.mjs'
 
 function argFile(argv) {
@@ -18,7 +19,24 @@ function argFile(argv) {
   return i >= 0 && argv[i + 1] ? argv[i + 1] : null
 }
 
-const file = argFile(process.argv.slice(2)) || statusFilePath()
+/**
+ * 人敲这个命令时，cwd 是自己项目；插件写心跳时，cwd 是宿主安装目录。
+ * 从 cwd 向上找最近的 `.focus-guard/status.json`，找到就用它——否则会去读包里那份
+ *（2026-12-03 之前心跳就写在包旁边，于是「读不到」与「插件死了」同形）。
+ */
+function heartbeatFromCwd(start = process.cwd()) {
+  let dir = start
+  for (let i = 0; i < 12; i += 1) {
+    const f = join(dir, '.focus-guard', 'status.json')
+    if (existsSync(f)) return f
+    const up = dirname(dir)
+    if (up === dir) break
+    dir = up
+  }
+  return null
+}
+
+const file = argFile(process.argv.slice(2)) || heartbeatFromCwd() || statusFilePath()
 
 function fail(reason, extra = {}) {
   const body = { status: 'UNKNOWN', reason, file, ...extra }

@@ -91,9 +91,12 @@ test("容量：淘汰最久没动的会话，不是最早进来的（2026-11-26�
 const GOLDEN = {
   // 2026-11-26：workspace 段 242 → 224 B，少的是「决策：「d1」」整行 18 字节——
   // 决策下架后该行不再渲染。这是**有意变更**，不是漂移。
-  hash: "8ae63c2a2d0b",
-  bytes: 961,
-  parts: { "focus-guard-rules": 520, "focus-guard-workspace": 224, "focus-guard-fuse": 217 },
+  // 2026-12-03：rules 段 520 → 544 B。原句「细则见 docs/RULES.md」在用户项目里指向
+  // 一个不存在的路径（包里那份在 node_modules/focus-guard/docs/）——多 24 字节，
+  // 换掉一个必然落空的指引。按 `CLIENT-INSTALL` P0-2 改。
+  hash: "98484addbf2c",
+  bytes: 985,
+  parts: { "focus-guard-rules": 544, "focus-guard-workspace": 224, "focus-guard-fuse": 217 },
 };
 
 test("黄金指纹：固定输入下 FG 段指纹不得漂移", async () => {

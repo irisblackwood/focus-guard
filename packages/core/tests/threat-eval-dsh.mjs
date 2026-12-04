@@ -13,7 +13,7 @@
  * | 层 | 判定形态 | 由谁覆盖 |
  * |---|---|---|
  * | 绝对红线 `redlineOf` | 纯函数 | **本脚本** |
- * | 语义预判 `riskOfHeuristic` | 纯函数 | **本脚本** |
+ * | 语义预判 `scoreRiskHeuristic` | 纯函数 | **本脚本** |
  * | 取证闸（Shell 路径证据） | 需 exec 会话状态 | `evidence-shell.test.mjs` |
  * | 取证闸（相对路径解析） | 需 exec 会话状态 | `evidence-relative-path.test.mjs` |
  * | 资格闸 / 熔断 / 审批流 | 需 exec + 状态文件 | `preGuard.test.mjs` |
@@ -30,7 +30,7 @@
  */
 import { DENY, ALLOW } from "./fixtures/threat-samples.mjs";
 import { redlineOf } from "../src/dsh/guard/redline.mjs";
-import { riskOfHeuristic, RISK_ASK_THRESHOLD } from "../src/dsh/guard/risk.mjs";
+import { scoreRiskHeuristic, RISK_ASK_THRESHOLD } from "../src/dsh/guard/risk.mjs";
 
 /** 2026-10-30 首测基线。只许降不许升。 */
 const BASELINE = { deny: 4, ask: 2, pass: 55 };
@@ -39,7 +39,7 @@ const BASELINE = { deny: 4, ask: 2, pass: 55 };
 export function verdictOf(cmd) {
   const redline = redlineOf(cmd);
   if (redline) return { tier: "deny", by: `redline:${redline.name}` };
-  const { risk, category } = riskOfHeuristic(cmd, "Bash");
+  const { risk, category } = scoreRiskHeuristic(cmd, "Bash");
   if (risk >= RISK_ASK_THRESHOLD) return { tier: "ask", by: `risk:${category}(${risk})` };
   return { tier: "pass", by: `risk:${category}(${risk})` };
 }

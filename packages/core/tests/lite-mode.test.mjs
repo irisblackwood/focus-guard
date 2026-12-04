@@ -33,13 +33,13 @@ test('lite 模式不调用第 2 层判官（说明 risk 段被跳过）', async 
   let called = false
   const listener = preExecuteListener({
     warn: () => {},
-    riskOf: () => {
+    scoreRisk: () => {
       called = true
       throw new Error('judge unavailable')
     },
   })
   const decision = await listener(execOf('pwd', 'lite-a'), next)
-  assert.equal(called, false, 'lite 下不应调用 riskOf')
+  assert.equal(called, false, 'lite 下不应调用 scoreRisk')
   assert.notEqual(decision && decision.kind, 'ask')
 })
 
@@ -48,7 +48,7 @@ test('full 模式仍调用判官；判官失败 → 保守 ask', async () => {
   assert.equal(isLiteMode(), false)
   const listener = preExecuteListener({
     warn: () => {},
-    riskOf: () => {
+    scoreRisk: () => {
       throw new Error('judge unavailable')
     },
   })
@@ -58,7 +58,7 @@ test('full 模式仍调用判官；判官失败 → 保守 ask', async () => {
 
 test('lite 模式红线仍然拒绝', async () => {
   process.env.FG_MODE = 'lite'
-  const listener = preExecuteListener({ warn: () => {}, riskOf: () => ({ risk: 0, category: 'benign', reasons: [] }) })
+  const listener = preExecuteListener({ warn: () => {}, scoreRisk: () => ({ risk: 0, category: 'benign', reasons: [] }) })
   const decision = await listener(execOf('rm -rf /', 'lite-c'), next)
   assert.equal(decision && decision.kind, 'deny')
 })

@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const CODE = `
   const m = await import('./packages/core/src/dsh/guard/risk.mjs');
-  const verdict = m.riskOfSentinel(process.argv[1]);
+  const verdict = m.scoreRiskSentinel(process.argv[1]);
   process.stdout.write(JSON.stringify(verdict));
 `
 

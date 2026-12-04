@@ -22,7 +22,7 @@ import { recordWorkspaceTurn } from '../memory/index.mjs'
 import { augmentDeny } from './repeatGuard.mjs'
 import { registerGateTools } from './tools.mjs'
 import { setProjectDirProvider } from '../core/audit.mjs'
-import { workspaceOf } from './seams/shared.mjs'
+import { workspaceOf, recentWorkspace } from './seams/shared.mjs'
 // 熔断告知（2026-10-27）：文案在母版，宿主缝只决定"何时注入"。
 import { FUSE_NOTICE } from '../core/constants.mjs'
 import { loadState, statePath } from '../core/state.mjs'
@@ -36,7 +36,12 @@ import { appendAudit, buildAuditRow } from '../core/audit-writer.mjs'
 // 于是 provider 恒返回空串 → 母版审计全部回退到 `%TEMP%/focus-guard/`，
 // 用户工作区里一条也看不到。现在先问「本会话的工作区」（由 `agent/created` /
 // `agent/pre-step` 登记，见 `seams/shared.mjs::rememberWorkspace`），再退环境变量。
-setProjectDirProvider((sid) => workspaceOf(sid) || process.env.FG_PROJECT_DIR || '')
+// 2026-12-03：**给了 sid 却没登记**时不再借用别人/最近的工作区——审计宁可回退包相对，
+// 也不写进另一个项目。只有**压根没给 sid**（心跳定时器、无参 CLI）才用「最近登记的工作区」，
+// 这是同一批落点（审批单 / status.json / 卷宗）唯一能拿到的真值。
+setProjectDirProvider((sid) =>
+  workspaceOf(sid) || (sid ? '' : recentWorkspace()) || process.env.FG_PROJECT_DIR || '',
+)
 import { installTraceMeta, recordFuseWaste } from './traceMeta.mjs'
 
 /**
@@ -153,12 +158,24 @@ export function prefixObserverListener() {
 export { notePrefixShift, prefixTracker }
 
 export const name = 'focus-guard'
+
+/** 已装载的宿主上下文：同一 ctx 重复 apply 要挡，换 ctx 是新宿主实例要装。 */
+const appliedContexts = new WeakSet()
 // 2026-10-18：`ctx.tools` 是 Cordis 服务，未声明 inject 就访问会抛
 // `cannot get property "tools" without inject` —— 这正是 fg_apply/fg_appeal
 // 注册失败的真实原因（此前只写进 warn，模块自检里看不到）。
 export const inject = ['tools']
 
 export function apply(ctx) {
+  // 幂等（2026-12-03，CLIENT-INSTALL P2-2）：重复 apply 会叠心跳定时器，两个定时器
+  // 写同一个 status.json——外面看到的是「心跳忽快忽慢」，不是「装了两份」。
+  if (ctx && typeof ctx === 'object' && appliedContexts.has(ctx)) {
+    const note = '[focus-guard-native] 同一上下文重复 apply 已跳过；如需重载请重启宿主进程。'
+    console.warn(note)
+    typeof ctx.logger?.warn === 'function' && ctx.logger.warn(note)
+    return
+  }
+  if (ctx && typeof ctx === 'object') appliedContexts.add(ctx)
   // 2026-10-18：执行体声明改为**参数传递**（见 seams.mjs 的 detectEnv 调用），
   // 不再写 process.env.FG_SHELL —— 宿主进程设的环境变量会被子进程（含 npm test）继承，
   // 实测直接打红 4 条环境检测用例。
