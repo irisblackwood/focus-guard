@@ -176,7 +176,7 @@ R4 的 `repeatGuard` 读「刚被拦了什么」再给换法提示，不改结�
 
 ### D 文档
 
-`packages/core/docs/` 二十五份（含 `drafts/` 七份）、`docs/` 十八份（含归档十份）、
+`packages/core/docs/` 十九份（含 `drafts/` 一份）、`docs/` 十八份（含归档十份）、
 仓根说明四份（`README` `CHANGELOG` `CONTRIBUTING` `INSTALL`）。
 `HANDOFF.md` 虽在仓根，但**不进仓**，归 P。
 
@@ -195,7 +195,7 @@ R4 的 `repeatGuard` 读「刚被拦了什么」再给换法提示，不改结�
 
 | 类 | 必过 | 缺陷记在哪 |
 |---|---|---|
-| **K 内核** | `bench:decision` 保持 100% + `layers:audit` + `gate:fast` | `drafts/KERNEL-DEFECTS.md` |
+| **K 内核** | `bench:decision` 保持 100% + `layers:audit` + `gate:fast` | `wip/exp-lab-*` 的 KERNEL-DEFECTS |
 | **R 外围** | `gate:fast` | `ARCH-MAP.md` 的缺口行 |
 | **H 封存** | 行数基线不涨 | 不记（不修） |
 | **M 记忆** | `memory:audit`、`memory:recall` | `MEMORY-4.5-PLAN.md` |
@@ -206,7 +206,7 @@ R4 的 `repeatGuard` 读「刚被拦了什么」再给换法提示，不改结�
 | **P 私有面** | `privacy:gate` | 不入库 |
 
 内核的额外一条：**改判据必须同时给复跑方式**。没有复跑的判定改动，等于没有改动——
-这是 `KERNEL-DEFECTS.md` 每条都带命令的原因。
+这是分支 `wip/exp-lab-*` 上那份 `KERNEL-DEFECTS.md` 每条都带命令的原因。
 
 ## 十、复核
 

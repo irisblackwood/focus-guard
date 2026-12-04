@@ -87,8 +87,10 @@
 | [AB-SESSION.md](../packages/core/docs/AB-SESSION.md) | 一次 A/B 会话记录 | 台账（一次记录，属证据） |
 | [deepseek-pricing-audit.md](../packages/core/docs/deepseek-pricing-audit.md) | 价目核对 | 台账（外部事实，带日期可追溯） |
 
-> **未定稿的远期计划不进本清单**（2026-12-01）：档位未定、开工前置未满足的计划，收在
-> `packages/core/docs/drafts/`（该目录被文档扫描整体跳过），正文按档位折叠，不登记入口。
+> **未定稿的远期计划不进本清单**（2026-12-01）：档位未定、开工前置未满足的计划，整体留在
+> 分支 `wip/exp-lab-*` 的 `packages/core/docs/drafts/`，**不进 `main`**（该目录被文档扫描整体跳过），
+> 正文按档位折叠，不登记入口。`main` 的 `drafts/` 只剩 `CLIENT-INSTALL.md`——它是当期安装面
+> 问题清单，源码注释里按条目号引它。
 > 理由：登记即公开，公开即承诺；这类内容一旦被当作已排期，后面每次调整都要对外解释一次。
 > 定为「已定档、可执行」时再迁出并补入口。
 

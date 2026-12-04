@@ -59,7 +59,7 @@
 
 ### 审批 UI：一张卡缺四样东西（2026-12-03）
 
-- docs: 新增 `packages/core/docs/drafts/APPROVAL-UI.md`——十条实测，逐条带复跑方式
+- docs: 新增 APPROVAL-UI 草稿（现住 `wip/exp-lab-*`）——十条实测，逐条带复跑方式
   - **审的是什么**：`rm-rf` 那条 GUI 卡片。`strictGateHit` 只对 `rm-rf` 为真，其余五类不可逆操作
     走 `fg_apply`，那条路没有界面——六类里只有一类见得到卡。
   - **最重的一条**：递归删目录不问、点名删单文件要问。`rm -r` / `--recursive` 不匹配特征式，
@@ -81,7 +81,7 @@
   - **隔离**：审计 / 审批单 / 案卷 / 会话状态全部重定向到临时目录，真实工作区零增长。
 - test: 新增 `tests/judge-path.test.mjs`（7 条）锁住钩子——九段全跑的顺序、图外两步先于红线、
   拒绝即短路、不传钩子行为不变、每段耗时被记下
-- docs: 新增 `packages/core/docs/drafts/JUDGE-PATH.md`——含生产侧落地方案（仅 `deny`/`ask` 写一行，
+- docs: 新增 JUDGE-PATH 草稿（现住 `wip/exp-lab-*`）——含生产侧落地方案（仅 `deny`/`ask` 写一行，
   按现量估 1%），标注待批；`KERNEL-DEFECTS` C1 补「已可观测但未修」的边界
 
 ### 硬校验：层睡着时也得留一行（2026-12-03）
