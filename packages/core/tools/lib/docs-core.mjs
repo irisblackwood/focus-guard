@@ -33,6 +33,7 @@ export const VERSION_FILES = [
 export const AUTHORITATIVE_DOCS = [
   'README.md',
   'docs/ARCHITECTURE.md',
+  'docs/BOUNDARY.md',
   'INSTALL.md',
   'CHANGELOG.md',
   'packages/core/docs/RULES.md',

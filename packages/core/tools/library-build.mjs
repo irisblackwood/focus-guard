@@ -205,10 +205,10 @@ function main() {
     }
   }
 
-  // 源已消失的积木：标 retired（不物理删——档案不改写原则）
+  // 源不在本次扫描范围、或内容已变（同标题不同指纹会新建一条）：标 retired（不物理删——档案不改写原则）
   const activeIds = new Set(rows.map((r) => r.id));
   for (const v of index.rows) {
-    if (!activeIds.has(v.id)) rows.push({ id: v.id, file: v.file, title: v.title, sha: v.sha, src: "(源已移除)", status: "retired" });
+    if (!activeIds.has(v.id)) rows.push({ id: v.id, file: v.file, title: v.title, sha: v.sha, src: "(源已移出或内容已变)", status: "retired" });
   }
 
   writeFileSync(index.path, renderIndex({ rows, built, kept, today, table: buildTable(rows) }), "utf8");
