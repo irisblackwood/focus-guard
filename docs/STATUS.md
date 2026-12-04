@@ -1,6 +1,6 @@
 # 文档状态总表（自动生成）
 
-> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-12-04
+> **状态**：权威 · 适用版本 3.5.5 · 最后核对 2026-12-04
 
 > 由 `npm run docs:status` 从各文档自己的状态头生成，**不要手改**——手改会被 `docs:lint` 判 `status-table-stale`。
 > 真值只有一个：每份文档开头那行 `> **状态**：…`。本表只是把它们拼成一页。
@@ -14,23 +14,23 @@
 |---|---|---|---|---|---|
 | [`CHANGELOG.md`](../CHANGELOG.md) | 权威 | 3.5.4 | 2026-12-04 | 0 | 0 |
 | [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) | 权威 | 3.5.4 | 2026-12-04 | 0 | 0 |
-| [`docs/BOUNDARY.md`](../docs/BOUNDARY.md) | 权威 | 3.5.4 | 2026-12-03 | 1 | 0 |
+| [`docs/BOUNDARY.md`](../docs/BOUNDARY.md) | 权威 | 3.5.4 | 2026-12-04 | 0 | 0 |
 | [`docs/DESIGN-CONSTRAINTS.md`](../docs/DESIGN-CONSTRAINTS.md) | 权威 | 3.5.3 | 2026-11-30 | 4 | 0 |
-| [`docs/INDEX.md`](../docs/INDEX.md) | 权威 | 3.5.4 | 2026-12-03 | 1 | 0 |
-| [`docs/MODULES.md`](../docs/MODULES.md) | 权威 | 3.5.4 | 2026-12-04 | 0 | 0 |
-| [`docs/README.md`](../docs/README.md) | 权威 | 3.5.4 | 2026-12-03 | 1 | 0 |
+| [`docs/INDEX.md`](../docs/INDEX.md) | 权威 | 3.5.4 | 2026-12-04 | 0 | 0 |
+| [`docs/MODULES.md`](../docs/MODULES.md) | 权威 | 3.5.5 | 2026-12-04 | 0 | 0 |
+| [`docs/README.md`](../docs/README.md) | 权威 | 3.5.4 | 2026-12-04 | 0 | 0 |
 | [`INSTALL.md`](../INSTALL.md) | 权威 | 3.5.4 | 2026-11-30 | 4 | 0 |
-| [`packages/core/docs/ARCH-MAP.md`](../packages/core/docs/ARCH-MAP.md) | 权威 | 3.5.4 | 2026-12-03 | 1 | 0 |
+| [`packages/core/docs/ARCH-MAP.md`](../packages/core/docs/ARCH-MAP.md) | 权威 | 3.5.4 | 2026-12-04 | 0 | 0 |
 | [`packages/core/docs/BENCH.md`](../packages/core/docs/BENCH.md) | 权威 | 3.5.3 | 2026-12-04 | 0 | 0 |
 | [`packages/core/docs/MEMORY-HYBRID.md`](../packages/core/docs/MEMORY-HYBRID.md) | 权威 | 3.5.3 | 2026-11-30 | 4 | 0 |
 | [`packages/core/docs/PROFILE-TUNING.md`](../packages/core/docs/PROFILE-TUNING.md) | 权威 | 3.5.4 | 2026-11-30 | 4 | 0 |
-| [`packages/core/docs/RELEASE-POLICY.md`](../packages/core/docs/RELEASE-POLICY.md) | 权威 | 3.5.4 | 2026-12-02 | 2 | 0 |
-| [`packages/core/docs/RULES.md`](../packages/core/docs/RULES.md) | 权威 | 3.5.3 | 2026-12-03 | 1 | 0 |
+| [`packages/core/docs/RELEASE-POLICY.md`](../packages/core/docs/RELEASE-POLICY.md) | 权威 | 3.5.4 | 2026-12-04 | 0 | 0 |
+| [`packages/core/docs/RULES.md`](../packages/core/docs/RULES.md) | 权威 | 3.5.3 | 2026-12-04 | 0 | 0 |
 | [`packages/core/docs/THREAT-MODEL.md`](../packages/core/docs/THREAT-MODEL.md) | 权威 | 3.5.3 | 2026-11-30 | 4 | 0 |
-| [`packages/core/docs/VERSION-PLAN.md`](../packages/core/docs/VERSION-PLAN.md) | 权威 | 3.5.4 | 2026-12-03 | 1 | 0 |
+| [`packages/core/docs/VERSION-PLAN.md`](../packages/core/docs/VERSION-PLAN.md) | 权威 | 3.5.4 | 2026-12-04 | 0 | 0 |
 | [`packages/core/docs/WRITING-STYLE.md`](../packages/core/docs/WRITING-STYLE.md) | 权威 | 3.5.3 | 2026-11-30 | 4 | 0 |
 | [`packages/core/skills/focus-plan/SKILL.md`](../packages/core/skills/focus-plan/SKILL.md) | 权威 | 3.5.3 | 2026-11-26 | 8 | 0 |
-| [`packages/core/skills/focus-rules/SKILL.md`](../packages/core/skills/focus-rules/SKILL.md) | 权威 | 3.5.3 | 2026-12-03 | 1 | 0 |
+| [`packages/core/skills/focus-rules/SKILL.md`](../packages/core/skills/focus-rules/SKILL.md) | 权威 | 3.5.3 | 2026-12-04 | 0 | 0 |
 | [`packages/core/skills/focus-thinking/SKILL.md`](../packages/core/skills/focus-thinking/SKILL.md) | 权威 | 3.5.3 | 2026-11-30 | 4 | 0 |
 | [`README.md`](../README.md) | 权威 | 3.5.4 | 2026-11-30 | 4 | 0 |
 | [`CONTRIBUTING.md`](../CONTRIBUTING.md) | 参考 | 3.3.0 | 2026-10-28 | 37 | — |
@@ -55,23 +55,23 @@
 <!-- status-key（判据用，勿改）
 CHANGELOG.md|权威|3.5.4|2026-12-04
 docs/ARCHITECTURE.md|权威|3.5.4|2026-12-04
-docs/BOUNDARY.md|权威|3.5.4|2026-12-03
+docs/BOUNDARY.md|权威|3.5.4|2026-12-04
 docs/DESIGN-CONSTRAINTS.md|权威|3.5.3|2026-11-30
-docs/INDEX.md|权威|3.5.4|2026-12-03
-docs/MODULES.md|权威|3.5.4|2026-12-04
-docs/README.md|权威|3.5.4|2026-12-03
+docs/INDEX.md|权威|3.5.4|2026-12-04
+docs/MODULES.md|权威|3.5.5|2026-12-04
+docs/README.md|权威|3.5.4|2026-12-04
 INSTALL.md|权威|3.5.4|2026-11-30
-packages/core/docs/ARCH-MAP.md|权威|3.5.4|2026-12-03
+packages/core/docs/ARCH-MAP.md|权威|3.5.4|2026-12-04
 packages/core/docs/BENCH.md|权威|3.5.3|2026-12-04
 packages/core/docs/MEMORY-HYBRID.md|权威|3.5.3|2026-11-30
 packages/core/docs/PROFILE-TUNING.md|权威|3.5.4|2026-11-30
-packages/core/docs/RELEASE-POLICY.md|权威|3.5.4|2026-12-02
-packages/core/docs/RULES.md|权威|3.5.3|2026-12-03
+packages/core/docs/RELEASE-POLICY.md|权威|3.5.4|2026-12-04
+packages/core/docs/RULES.md|权威|3.5.3|2026-12-04
 packages/core/docs/THREAT-MODEL.md|权威|3.5.3|2026-11-30
-packages/core/docs/VERSION-PLAN.md|权威|3.5.4|2026-12-03
+packages/core/docs/VERSION-PLAN.md|权威|3.5.4|2026-12-04
 packages/core/docs/WRITING-STYLE.md|权威|3.5.3|2026-11-30
 packages/core/skills/focus-plan/SKILL.md|权威|3.5.3|2026-11-26
-packages/core/skills/focus-rules/SKILL.md|权威|3.5.3|2026-12-03
+packages/core/skills/focus-rules/SKILL.md|权威|3.5.3|2026-12-04
 packages/core/skills/focus-thinking/SKILL.md|权威|3.5.3|2026-11-30
 README.md|权威|3.5.4|2026-11-30
 CONTRIBUTING.md|参考|3.3.0|2026-10-28

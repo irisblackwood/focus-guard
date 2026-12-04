@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/packages/core/hooks/guard.mjs\" start",
+            "command": "node -e \"const p=require('path'),f=require('fs'),b=process.env.CLAUDE_PLUGIN_ROOT||'.',g=['packages/core/hooks/guard.mjs','hooks/guard.mjs'].map(x=>p.join(b,x)).find(f.existsSync),r=require('child_process').spawnSync(process.execPath,[g,'start'],{stdio:'inherit'});process.exit(r.status??1)\"",
             "timeoutMs": 10000,
             "statusMessage": "聚焦护栏：注入会话约定"
           }
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/packages/core/hooks/guard.mjs\" reset",
+            "command": "node -e \"const p=require('path'),f=require('fs'),b=process.env.CLAUDE_PLUGIN_ROOT||'.',g=['packages/core/hooks/guard.mjs','hooks/guard.mjs'].map(x=>p.join(b,x)).find(f.existsSync),r=require('child_process').spawnSync(process.execPath,[g,'reset'],{stdio:'inherit'});process.exit(r.status??1)\"",
             "timeoutMs": 10000,
             "statusMessage": "聚焦护栏：重置回合预算"
           }
@@ -29,7 +29,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/packages/core/hooks/guard.mjs\" pre",
+            "command": "node -e \"const p=require('path'),f=require('fs'),b=process.env.CLAUDE_PLUGIN_ROOT||'.',g=['packages/core/hooks/guard.mjs','hooks/guard.mjs'].map(x=>p.join(b,x)).find(f.existsSync),r=require('child_process').spawnSync(process.execPath,[g,'pre'],{stdio:'inherit'});process.exit(r.status??1)\"",
             "timeoutMs": 10000,
             "statusMessage": "聚焦护栏：熔断状态检查"
           }
@@ -41,7 +41,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/packages/core/hooks/guard.mjs\" post",
+            "command": "node -e \"const p=require('path'),f=require('fs'),b=process.env.CLAUDE_PLUGIN_ROOT||'.',g=['packages/core/hooks/guard.mjs','hooks/guard.mjs'].map(x=>p.join(b,x)).find(f.existsSync),r=require('child_process').spawnSync(process.execPath,[g,'post'],{stdio:'inherit'});process.exit(r.status??1)\"",
             "timeoutMs": 10000,
             "statusMessage": "聚焦护栏：检查回合预算"
           }
@@ -53,7 +53,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/packages/core/hooks/guard.mjs\" postfail",
+            "command": "node -e \"const p=require('path'),f=require('fs'),b=process.env.CLAUDE_PLUGIN_ROOT||'.',g=['packages/core/hooks/guard.mjs','hooks/guard.mjs'].map(x=>p.join(b,x)).find(f.existsSync),r=require('child_process').spawnSync(process.execPath,[g,'postfail'],{stdio:'inherit'});process.exit(r.status??1)\"",
             "timeoutMs": 10000,
             "statusMessage": "聚焦护栏：检查连续失败熔断"
           }
@@ -65,7 +65,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/packages/core/hooks/guard.mjs\" stop",
+            "command": "node -e \"const p=require('path'),f=require('fs'),b=process.env.CLAUDE_PLUGIN_ROOT||'.',g=['packages/core/hooks/guard.mjs','hooks/guard.mjs'].map(x=>p.join(b,x)).find(f.existsSync),r=require('child_process').spawnSync(process.execPath,[g,'stop'],{stdio:'inherit'});process.exit(r.status??1)\"",
             "timeoutMs": 10000,
             "statusMessage": "聚焦护栏：违禁语与熔断声明检查"
           }

@@ -1,6 +1,6 @@
 {
   "name": "focus-guard-monorepo",
-  "version": "3.5.4",
+  "version": "3.5.5",
   "private": true,
   "description": "司会（Keepward）monorepo：packages/core（focus-guard，零依赖范本）+ packages/extended（focus-guard-extended，外接三件套衍生包）。下载核心包永不拉取扩展依赖。",
   "workspaces": [
@@ -18,6 +18,7 @@
     "privacy:gate": "node packages/core/tools/privacy-guard.mjs",
     "test:all": "node packages/core/tests/audit-isolation.mjs",
     "selftest": "node packages/core/tools/selftest.mjs",
+    "client:verify": "node packages/core/tools/client-verify.mjs",
     "test:bridges": "node --test packages/extended/tests/bridges.test.mjs",
     "test:eligibility": "node --test packages/core/tests/eligibility.test.mjs",
     "library": "node packages/core/tools/library-build.mjs",

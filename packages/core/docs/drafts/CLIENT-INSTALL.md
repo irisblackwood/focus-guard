@@ -144,15 +144,22 @@ ask 照常返回，宿主审批通道才是主通道。
 
 开发用的全套脚本仍在仓根 `package.json`，开发者不受影响。
 
-### 12. `hooks/` 不再随 npm 包分发（原 P1-4）
+### 12. `hooks/` 随包分发，装配声明的第一跳自适应两种布局（原 P1-4）
 
-`hooks/hooks.json` 六条命令写 `${CLAUDE_PLUGIN_ROOT}/packages/core/hooks/guard.mjs`，
-包里没有 `packages/core/` 这一层；包也不含 `.claude-plugin/plugin.json`，
-Claude Code 本来就不会把这个 npm 包装成插件。**这份装配声明永远不会被消费。**
+原判据是「`hooks/hooks.json` 六条命令写 `${CLAUDE_PLUGIN_ROOT}/packages/core/hooks/guard.mjs`，
+包里没有 `packages/core/` 这一层，所以这份装配声明永远不会被消费」——**结论对，但把因果
+记反了**：路径写死仓库层级才是不被消费的原因，不是 `hooks/` 本身该退出交付面。
 
-它只对「整仓当插件」成立（仓根 `.claude-plugin/plugin.json` 的 `hooks` 指向
-`./packages/core/hooks/hooks.json`），那条路径走 GitHub 分发。所以从 `files` 摘掉，
-文件本身留在仓里。
+代价是装包的人拿不到钩子：npm 装只有原生插件那一半（`src/dsh/`），想走官方桥或给
+ZCode / Claude Code 用就必须去 GitHub 拉整仓——这也正是「装包用户得 clone」的来源。
+
+改法：六条命令的第一跳改成两候选探测，先 `<插件根>/packages/core/hooks/guard.mjs`
+（整仓当插件时成立），再 `<插件根>/hooks/guard.mjs`（npm 包当插件时成立）；子命令原样
+透传，`spawnSync` 的退出码用 `process.exit` 带回——硬拦截的 exit 2 不能在这一跳丢掉。
+`hooks` 重回 `files`，包体 120 → 123 文件 / 472K → 500K。
+
+实测：包根布局与仓库根布局各跑一次 `SessionStart`，注入文本一致；包根布局喂
+`git push --force` 仍 exit 2。
 
 ### 13. `apply()` 幂等（原 P2-2）
 

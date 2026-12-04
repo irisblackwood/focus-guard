@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { escapeRe, lineAt, lineOf, linesOf, locate, renderFinding, sourceLine, where } from '../tools/lib/where.mjs'
@@ -74,8 +75,10 @@ test('模块台账的报点指到清单里那一行，不是第 1 行', () => {
     { id: 'adapters', name: '乙' },
   ])
   assert.equal(dup.length, 1)
-  assert.equal(dup[0].file, 'packages/core/tools/lib/modules-list.mjs')
   assert.ok(dup[0].line > 1, `应指到 id 那一行，实际 ${dup[0].line}`)
+  // 清单拆两册后，报点跟着 id 走：指到的那一行必须真写着这个 id，而不是固定说 list 文件
+  const written = readFileSync(join(ROOT, dup[0].file), 'utf8').split('\n')[dup[0].line - 1]
+  assert.match(written, /id: 'adapters'/, `报点 ${dup[0].file}:${dup[0].line} 得真的写着 adapters`)
 
   // 谁都不认领：病灶是"清单里少一条"，指回数组声明行是对的，同样不能是 1
   const unowned = checkModuleCoverage(ROOT, [])

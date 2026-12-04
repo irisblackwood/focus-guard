@@ -1494,7 +1494,7 @@ describe("工程自检（防版本与文档漂移）", () => {
       for (const g of groups) {
         for (const h of g.hooks) {
           assert.equal(h.type, "command", `${ev} 钩子类型应为 command`);
-          const m = String(h.command).match(/guard\.mjs"?\s+(\w+)/);
+          const m = String(h.command).match(/\[g,['"](\w+)['"]\]/);
           assert.ok(m, `${ev} 的命令未指向 guard.mjs 子命令`);
           assert.ok(guard.includes(`mode === "${m[1]}"`), `${ev} -> mode "${m[1]}" 引擎无实现`);
         }

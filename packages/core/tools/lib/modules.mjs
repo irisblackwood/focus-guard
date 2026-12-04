@@ -62,39 +62,61 @@ export const LEVEL_RANK = { 无法定位: 4, 久未动: 3, 临期: 2, 偏冷: 1,
  */
 export const LIST_FILE = 'packages/core/tools/lib/modules-list.mjs'
 
-/** 一次运行里清单会被四道判据各读一遍，缓存按 repo 分桶（测试会指到夹具目录）。 */
-const listCache = new Map()
-function listSource(repo) {
-  if (!listCache.has(repo)) {
+/**
+ * 清单 2026-12 拆成两册数据 + 一个合并文件，声明分散在三处。
+ *
+ * 报点必须跳到**写着那一行的那一册**：`modules-list.mjs` 现在只剩两条 import 与合并，
+ * 在里面找 `id: 'adapters'` 只会得到 0——行号假成 0 比没有更费时，人还得自己翻三册。
+ */
+const LIST_BOOKS = [
+  'packages/core/tools/lib/modules-engine.mjs',
+  'packages/core/tools/lib/modules-support.mjs',
+  LIST_FILE,
+]
+
+/** 一次运行里清单会被四道判据各读一遍，缓存按 repo+文件分桶（测试会指到夹具目录）。 */
+const textCache = new Map()
+function bookText(repo, file) {
+  const key = `${repo}\n${file}`
+  if (!textCache.has(key)) {
     let text = ''
     try {
-      text = readFileSync(join(repo, LIST_FILE), 'utf8')
+      text = readFileSync(join(repo, file), 'utf8')
     } catch {
       text = ''
     }
-    listCache.set(repo, text)
+    textCache.set(key, text)
   }
-  return listCache.get(repo)
+  return textCache.get(key)
 }
 
-/** `id: 'xxx'` 的行号；`nth` 取第几次出现（重复 id 要报后来那条）。 */
-function idLine(repo, id, nth = 0) {
-  const hits = linesOf(listSource(repo), new RegExp(`id:\\s*['"]${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"]`))
-  return hits.length ? hits[Math.min(nth, hits.length - 1)] : 0
+/** 跨册找第 `nth` 次出现，返回真正写着它的文件与行号；越界取最后一次，一册都没有就是 `LIST_FILE:0`。 */
+function locateInBooks(repo, probe, nth = 0) {
+  const hits = []
+  for (const file of LIST_BOOKS) {
+    for (const line of linesOf(bookText(repo, file), probe)) hits.push({ file, line })
+  }
+  if (!hits.length) return { file: LIST_FILE, line: 0 }
+  return hits[Math.min(nth, hits.length - 1)]
 }
 
-/** 路径字面量的行号；`nth` 取第几次出现（重叠要报后登记的那张）。 */
-function pathLine(repo, p, nth = 0) {
+/** `id: 'xxx'` 的位置；`nth` 取第几次出现（重复 id 要报后来那条）。 */
+function idAt(repo, id, nth = 0) {
+  return locateInBooks(repo, new RegExp(`id:\\s*['"]${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"]`), nth)
+}
+
+/** 路径字面量的位置；`nth` 取第几次出现（重叠要报后登记的那张）。 */
+function pathAt(repo, p, nth = 0) {
   for (const q of [`'${p}'`, `"${p}"`]) {
-    const hits = linesOf(listSource(repo), q)
-    if (hits.length) return hits[Math.min(nth, hits.length - 1)]
+    const hit = locateInBooks(repo, q, nth)
+    if (hit.line) return hit
   }
-  return 0
+  return { file: LIST_FILE, line: 0 }
 }
 
 /** 数组声明行：有文件谁都不认领时，病灶就是"这里少了一条"，指回清单开头是对的。 */
 function modulesHeadLine(repo) {
-  return lineOf(listSource(repo), /export const MODULES\s*=\s*\[/)
+  return lineOf(bookText(repo, LIST_FILE), /export const MODULES\s*=\s*\[/)
 }
 
 /**
@@ -275,7 +297,7 @@ export function checkModulePaths(repo, modules = MODULES) {
     for (const p of m.paths) {
       if (EXCLUDE.test(p)) continue // 排除项不是路径，别拿它去 existsSync
       if (!existsSync(join(repo, p))) {
-        findings.push({ rule: 'modules-path-missing', file: LIST_FILE, line: pathLine(repo, p), detail: `${m.id} 的路径不存在：${p}` })
+        findings.push({ rule: 'modules-path-missing', ...pathAt(repo, p), detail: `${m.id} 的路径不存在：${p}` })
       }
     }
   }
@@ -288,7 +310,7 @@ export function checkModuleIds(repo, modules = MODULES) {
   const findings = []
   for (const m of modules) {
     if (seen.has(m.id)) {
-      findings.push({ rule: 'modules-id-duplicate', file: LIST_FILE, line: idLine(repo, m.id, 1), detail: `id \`${m.id}\` 重复（${seen.get(m.id)} 与 ${m.name}）` })
+      findings.push({ rule: 'modules-id-duplicate', ...idAt(repo, m.id, 1), detail: `id \`${m.id}\` 重复（${seen.get(m.id)} 与 ${m.name}）` })
     } else {
       seen.set(m.id, m.name)
     }
@@ -310,7 +332,7 @@ export function checkModuleOverlap(repo, modules = MODULES) {
     for (const f of tracked) {
       if (!matches(m.paths, f)) continue
       if (owner.has(f) && owner.get(f) !== m.id) {
-        findings.push({ rule: 'modules-path-overlap', file: LIST_FILE, line: pathLine(repo, f, 1), detail: `${f} 同时属于 ${owner.get(f)} 与 ${m.id}` })
+        findings.push({ rule: 'modules-path-overlap', ...pathAt(repo, f, 1), detail: `${f} 同时属于 ${owner.get(f)} 与 ${m.id}` })
       } else {
         owner.set(f, m.id)
       }

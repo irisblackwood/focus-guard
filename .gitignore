@@ -43,3 +43,8 @@ __pycache__/
 # 生成物不入库——它随时可从源重建，入库只会让它和源分叉。
 # 份数不写在这里：文档一涨这行就是假话（同日 INDEX.md 的「40 份」即此类）。
 docs/book.html
+
+# 客户版交付物（2026-12-04）：`cd packages/core && npm pack --pack-destination ../../dist`
+# 的产物。它是 `packages/core` 的 `files` 白名单压出来的 tarball，随时可重建；
+# 入库没有意义，只会让「装的是哪一份」多一个真值。
+dist/

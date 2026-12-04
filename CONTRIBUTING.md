@@ -24,6 +24,8 @@
 
 ## 二、提交前自检
 
+提交前跑一次，不跳步：
+
 ```powershell
 npm run check          # test:all + eval + selftest + bridges，必须全绿
 npm run bench:decision # 判定基准，准确率须为 100%
