@@ -206,7 +206,9 @@ CHANGELOG.md                                 最新条目（须等于上述版�
 5. `npm run check`（含 schema 指纹、真实夹具回归、等变矩阵、受众口径）；全绿才允许提交
 6. 本地提交；**攒批期内所有改动并入同一提交**（新改动用 `git commit --amend`，不新增提交次数），
    一次攒批只留一个提交。**推送随攒批窗口**——按 第一节 的「10 条下限 / 30 条上限」一次推，
-   不满 10 条只留本地提交；不再按每天 20:00 定点推。推送时 pre-push 钩子会强制跑 `npm run check`。
+   不满 10 条只留本地提交；不再按每天 20:00 定点推。推送时 pre-push 钩子跑 `npm run check`，
+   红了先修、修绿了再推，不是把红推上去。发布与推送是两条路：`publish.yml` 只有
+   `workflow_dispatch` 与 `release: published` 两个触发，另有一道 ref 守卫兜底，推送到不了 npm。
 7. **打 tag + 建 Release**——这一步本身就是 npm 发布。`publish.yml` 由 `release: published` 触发，
    建 Release 就等于发 npm。**2026-11-26 起不再手打三条命令**，用单一入口（见「四·补」）：
    ```bash

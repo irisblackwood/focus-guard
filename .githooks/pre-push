@@ -3,6 +3,9 @@
 # 推送前强制跑 npm run check（全量测试 + 对抗评测 + 各闸），任一失败即阻止推送。
 # 依 FG-纪审〔2026〕第1号处理意见书落地。启用：git config core.hooksPath .githooks
 # 强行绕过（--no-verify）按法规须先批示——钩子留痕只在正常触发时写入，绕过即失察。
+#
+# 红了的处置是**修完再推**，不是把红推上去。推送与发布是两条路：publish.yml 只认
+# tag 与 Release（`on:` 里没有 push，另有 ref 守卫兜底），推送永远到不了 npm。
 
 set -u
 cd "$(git rev-parse --show-toplevel)"

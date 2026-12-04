@@ -16,6 +16,9 @@ on:
   workflow_dispatch:
   release:
     types: [published]
+# 没有 push：**推送永不发布**。红了照推是本仓的显式政策（见 .githooks/pre-push），
+# 前提就是这一段里不许出现 push——加了它，一次 red main 的推送就会把红代码发到 npm。
+# 下面另有一道 ref 守卫兜底：真被谁加进来，管道会在 checkout 之后立刻停。
 
 # 同一时间只允许一个发布作业：并发触发会让后一个撞上 "cannot publish over" 而红。
 concurrency:
@@ -37,6 +40,18 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+
+      # 发布只认 tag（2026-12-04）。与 `on:` 里「没有 push」是一条规则的两面：
+      # 推送放行、发布不放行。守卫放在 checkout 之后第一步——真被 push 触发进来，
+      # 也在装依赖之前就停，不浪费 runner，也不给 npm 侧留半截状态。
+      - name: 发布只认 tag
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -notlike 'refs/tags/*') {
+            Write-Error "发布只从 tag 触发，当前 ref=$env:GITHUB_REF。要发版请先打 tag 再建 Release。"
+            exit 1
+          }
+          Write-Output "ref=$env:GITHUB_REF"
 
       - uses: actions/setup-node@v4
         with:
