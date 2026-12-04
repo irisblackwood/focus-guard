@@ -36,6 +36,7 @@ const OUT = join(REPO, ".focus-guard", "brain.html");
 
 const quiet = process.argv.includes("--quiet");
 const strict = process.argv.includes("--strict");
+const indexOnly = process.argv.includes("--index-only");
 
 const hasAsset = existsSync(BUILDER);
 if (!hasAsset && strict) {
@@ -49,12 +50,20 @@ if (!hasAsset && strict) {
 
 /* 两条路各 import 一次 `brain.mjs`——**不能**先 data-only 再完整跑一遍：
    ESM 模块只执行一次，第二次 import 拿到的是缓存，什么也不会发生。 */
-if (hasAsset) {
+if (indexOnly) {
+  /* 只推进游标、重写索引：闸门要的是这一份，渲染 brain.html 是给人看的，几百毫秒到几秒不等。 */
+  process.argv.push("--data-only");
+  await import("./brain.mjs");
+} else if (hasAsset) {
   process.argv.push("--data-only");
   await import("./brain.mjs");
   await import(pathToFileURL(BUILDER).href);
 } else {
   await import("./brain.mjs");
+}
+
+if (indexOnly) {
+  process.exit(0);
 }
 
 process.stdout.write(`脑已更新：${pathToFileURL(OUT).href}\n`);

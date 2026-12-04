@@ -13,7 +13,7 @@
     "check": "node packages/core/tests/audit-isolation.mjs --wrap \"npm run check:inner\"",
     "check:inner": "npm run test:all && npm run eval && npm run eval:dsh && npm run selftest && npm run test:bridges && npm run gate:fast && npm run gate:slow",
     "ci:parity": "node packages/core/tools/ci-parity.mjs",
-    "gate:fast": "npm run privacy:gate && npm run knowledge:gate && npm run quality:audit:brief && npm run manifest:check && npm run docs:lint:gate && npm run modules:audit && npm run modules:check-doc && npm run lint:gate && npm run ci:parity && npm run legacy:gate && npm run smells:gate && npm run schema:verify && npm run install:check && npm run docs:drift:strict && npm run docs:refs:strict && npm run index:stale",
+    "gate:fast": "node packages/core/tools/gate-fast.mjs",
     "gate:slow": "npm run install:gate",
     "privacy:gate": "node packages/core/tools/privacy-guard.mjs",
     "test:all": "node packages/core/tests/audit-isolation.mjs",
@@ -70,7 +70,7 @@
     "case:audit": "node packages/core/tools/case-audit.mjs",
     "knowledge": "node packages/core/tools/knowledge.mjs",
     "knowledge:gate": "node packages/core/tools/knowledge.mjs --check-live",
-    "index:stale": "node packages/core/tools/index-stale.mjs",
+    "index:stale": "node packages/core/tools/index-stale.mjs --fix",
     "manifest:check": "node packages/core/tools/manifest-sync.mjs",
     "manifest:sync": "node packages/core/tools/manifest-sync.mjs --write",
     "gate:inputs": "node packages/core/tools/gate-inputs.mjs",
@@ -90,7 +90,9 @@
     "release:notes": "node packages/core/tools/release.mjs --notes",
     "release:status": "node packages/core/tools/release.mjs --status",
     "docs:refs": "node packages/core/tools/docs-refs.mjs",
-    "docs:refs:strict": "node packages/core/tools/docs-refs.mjs --strict"
+    "docs:refs:strict": "node packages/core/tools/docs-refs.mjs --strict",
+    "brain:index": "node packages/core/tools/brain-cosmic.mjs --quiet --index-only",
+    "index:stale:check": "node packages/core/tools/index-stale.mjs"
   },
   "license": "AGPL-3.0-only",
   "engines": {

@@ -68,7 +68,7 @@ export const INDEXES = [
     kind: '事件共现图',
     update: 'incremental',
     producedBy: 'packages/core/tools/brain-cosmic.mjs',
-    rebuild: 'npm run brain:build',
+    rebuild: 'npm run brain:index',
     gate: null,
     consumers: ['packages/core/tools/memory-distill.mjs'],
     sources: ['.focus-guard/AUDIT.log'],

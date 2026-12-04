@@ -59,6 +59,7 @@ export const SUPPORT_MODULES = [
       'packages/core/tools/lib/dup-block.mjs',
       'packages/core/tools/smells.mjs',
       'packages/core/tools/selftest.mjs',
+      'packages/core/tools/gate-fast.mjs',
       'packages/core/tools/client-verify.mjs',
       'packages/core/tools/mutate.mjs',
       'packages/core/tools/lib/mutation-ops.mjs',

@@ -23,11 +23,22 @@
  *   - `sources: null`：手写件（`docs/INDEX.md`），没有「源」这个概念，
  *     覆盖性由它自己的闸守。
  *
- * 退出码：0 全部不落后 / 1 有落后 / 2 登记表为空（表坏了，不是索引坏了）
+ * ## `--fix`：先治，再判
+ *
+ * 索引落后不是「人做错了什么」，是**时间流逝**：`AUDIT.log` 每次工具调用都在长，
+ * 脑索引一分钟就可能落后。让每个提交都因此红一次，换来的是「学会忽略这条红」。
+ * `--fix` 跑一遍登记表里的 `rebuild`，再重新判；重建本身失败才报错。
+ * 闸门跑的是 `--fix`，`index:stale:check` 留给「只想问一句」的场合。
+ *
+ * 退出码：0 全部不落后（或在 `--fix` 下已治好）/ 1 有落后 / 2 登记表为空（表坏了，不是索引坏了）
  */
+import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, statSync } from 'node:fs'
-import { basename, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { INDEXES } from './lib/index-registry.mjs'
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 
 /** `MM-DD HH:mm`，只用于输出，不参与比较。 */
 const fmt = (ms) => {
@@ -93,13 +104,35 @@ const LABEL = {
   'no-source': '源不存在，跳过',
 }
 
+/** 按登记表重建落后的几份；返回真重建了几份。 */
+function repair(stale) {
+  let ran = 0
+  for (const r of stale) {
+    if (!r.entry.rebuild) continue
+    const p = spawnSync(r.entry.rebuild, { cwd: ROOT, shell: true, encoding: 'utf8' })
+    if (p.status === 0) {
+      console.log(`[index-stale] 已重建 ${r.id}（${r.entry.rebuild}）`)
+      ran++
+    } else {
+      console.error(`[index-stale] 重建 ${r.id} 失败（退出 ${p.status}）：${String(p.stderr || '').trim().slice(0, 160)}`)
+    }
+  }
+  return ran
+}
+
 function main() {
+  const fix = process.argv.includes('--fix')
   if (!INDEXES.length) {
     console.error('[index-stale] 登记表是空的——表坏了，不是索引坏了')
     process.exit(2)
   }
-  const rows = INDEXES.map((e) => ({ entry: e, ...checkIndex(e) }))
-  const stale = rows.filter((r) => r.state === 'stale')
+  const scan = () => INDEXES.map((e) => ({ entry: e, ...checkIndex(e) }))
+  let rows = scan()
+  let stale = rows.filter((r) => r.state === 'stale')
+  if (fix && stale.length && repair(stale)) {
+    rows = scan()
+    stale = rows.filter((r) => r.state === 'stale')
+  }
 
   for (const r of rows) {
     const head = `[index-stale] ${r.id.padEnd(10)} ${r.entry.path}`
