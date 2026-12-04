@@ -1,10 +1,10 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { tempDir } from '../src/core/temp.mjs';
 
 // 两处「手写线性查找」换成一次性索引（2026-11-28）
 //
@@ -29,7 +29,7 @@ const run = (tool, argv) => {
   return r.stdout;
 };
 
-const tmp = (tag) => mkdtempSync(join(tmpdir(), `fg-${tag}-`));
+const tmp = (tag) => tempDir('x');
 
 describe("audit-chain：因果图按索引渲染", () => {
   test("重复 seq 取首条；父边与跨链虚线按链首事件连", () => {

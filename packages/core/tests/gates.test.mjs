@@ -16,15 +16,16 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, rmSync, writeFileSync, truncateSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { tempFile } from '../src/core/temp.mjs';
 
-const AUDIT_TMP = join(tmpdir(), `fg-gates-audit-${process.pid}-${Date.now()}.log`);
+const AUDIT_TMP = tempFile('gates-audit', 'log');
 process.env.FG_AUDIT_FILE = AUDIT_TMP;
 
 const { preExecuteListener } = await import("../src/dsh/pipeline.mjs");
 const { statePath, loadState, saveState } = await import("../src/core/state.mjs");
 const { OUTPUT_GATE_BYTES } = await import("../src/core/constants.mjs");
 
-const ROOT = join(tmpdir(), `fg-gates-${process.pid}-${Date.now()}`);
+const ROOT = tempFile('gates', '');
 mkdirSync(ROOT, { recursive: true });
 const allow = () => ({ kind: "allow" });
 const noop = () => {};

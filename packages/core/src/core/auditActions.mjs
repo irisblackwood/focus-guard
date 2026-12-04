@@ -201,7 +201,7 @@ export const LEVELED_ACTIONS = Object.freeze([
  * 新增退役名时必须写明「被谁取代」，否则下次看到会以为是漏登记。
  */
 export const RETIRED_ACTIONS = Object.freeze({
-  "start-fired": "由 reset-fired 承接（会话启动不再单独记一行）",
+  "start-fired": "由 rules-registered 承接（会话启动不单独记一行）",
   "subagent-start": "由 subagent-spawn 取代",
   "compaction-watch-ready": "压缩观测已并入 stop 阶段，不再单独记",
 });

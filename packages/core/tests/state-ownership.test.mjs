@@ -14,16 +14,17 @@ import assert from "node:assert/strict";
 import { existsSync, rmSync, writeFileSync, readFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { tempFile } from '../src/core/temp.mjs';
 
 const { preExecuteListener } = await import("../src/dsh/pipeline.mjs");
 const { statePath, loadState, saveState } = await import("../src/core/state.mjs");
 
-const ROOT = join(tmpdir(), `fg-ownership-${process.pid}-${Date.now()}`);
+const ROOT = tempFile('ownership', '');
 // —— 审计沙箱：必须在任何会触发 auditDeny 的调用之前生效 ——
 // 2026-10-10 补：本文件此前只"声称"重定向到 tmpdir，实际从未设置 FG_AUDIT_FILE，
 // 于是 preExecuteListener 的 deny 路径经 auditDeny 写进了真实工作区（实测 own- 前缀 39 条）。
 // 与 integration.test.mjs 的 after() 同源问题：纪律写在注释里，不等于执行了。
-const AUDIT_TMP = join(tmpdir(), `fg-ownership-audit-${process.pid}-${Date.now()}.log`);
+const AUDIT_TMP = tempFile('ownership-audit', 'log');
 process.env.FG_AUDIT_FILE = AUDIT_TMP;
 // 真实工作区指纹：模块加载时拍一次，末尾用例比对（原来那条断言是恒真的，见文末）
 const fpOf = (p) => (existsSync(p) ? `${readFileSync(p, "utf8").length}:${readFileSync(p, "utf8").slice(-64)}` : "-");

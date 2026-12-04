@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync, statSync } from "node:fs";
+import { readFileSync, writeFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
+import { tempDir } from "../src/core/temp.mjs";
 import { pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
 
@@ -15,7 +15,7 @@ import { execFileSync } from "node:child_process";
 // 为什么用子进程：`warnedDegenerate` 是**每进程只标一次**的模块级守卫，
 // 同一进程里第二次调用根本走不到标记逻辑——在进程内测幂等等于什么都没测。
 
-const TMP = mkdtempSync(join(tmpdir(), "fg-cost-status-"));
+const TMP = tempDir("cost-status");
 const CASE = join(TMP, "CASE_FILE.md");
 const PROBE = join(TMP, "probe.mjs");
 const MODULE = pathToFileURL(join(import.meta.dirname, "..", "src", "dsh", "cost-ledger.mjs")).href;
@@ -128,7 +128,7 @@ test("卷宗里没有【五】→ 不擅自开节，也不崩", () => {
 // 开发仓里两者碰巧重合（`link:` 指向仓库自身），装到别处就分家：用户在自己项目里翻卷宗，
 // 【五】永远是一张空表，成本行写进了插件目录下的另一个 `.ai/`。
 test("成本行落进会话项目的卷宗，不是插件安装目录", () => {
-  const proj = mkdtempSync(join(tmpdir(), "fg-cost-proj-"));
+  const proj = tempDir("cost-proj");
   runProbe({
     ts: "2026-11-08T10:00:00.000Z",
     model: "deepseek-flash",

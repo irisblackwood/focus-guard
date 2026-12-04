@@ -41,8 +41,8 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
+import { tempFile } from '../src/core/temp.mjs'
 import { checkAckFreshness } from './lib/docs-ack.mjs'
 // 产物面的四个真值在 `lib/release-faces.mjs`（注释比代码长，留在这里会把本文件顶过行数阈值）。
 import { productStatus, publishRun } from './lib/release-faces.mjs'
@@ -153,7 +153,7 @@ if (NOTES) {
     console.error(`[release] CHANGELOG 里没有 ${ver} 段——发布页的正文没有可回刷的来源`)
     process.exit(2)
   }
-  const file = join(tmpdir(), `fg-notes-${ver}.md`)
+  const file = tempFile("notes", "md")
   writeFileSync(file, `${releaseNotes(sec.body)}\n`)
   execFileSync('gh', ['release', 'edit', target, '--notes-file', file], { cwd: ROOT, stdio: 'inherit' })
   console.log(`[release] ${target} 正文已按 CHANGELOG ${ver} 段回刷（正文是快照，段改过就重跑这条）`)
@@ -283,7 +283,7 @@ if (tagAtHead) {
   console.log(`[release] 已推送 ${tag}`)
 }
 
-const notesFile = join(tmpdir(), `fg-release-${version}.md`)
+const notesFile = tempFile("release", "md")
 writeFileSync(notesFile, `${releaseNotes(section.body)}\n`)
 // Release 也可能已经存在（上次 `create` 失败、或补建历史版本）：那就只更新正文，不重建。
 const releaseExists = (() => {

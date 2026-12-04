@@ -9,13 +9,13 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, statSync, writeFileSync, utimesSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync, statSync, writeFileSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { loadCaseRecords, saveCaseRecords, casePath, fingerprint } from "../src/core/state.mjs";
+import { tempDir } from '../src/core/temp.mjs';
 
 test("卷宗往返：连存三次体积不变、路径还原", () => {
-  const dir = mkdtempSync(join(tmpdir(), "fg-case-esc-"));
+  const dir = tempDir('case-esc');
   try {
     const winPath = "C:\\Users\\tester\\AppData\\Local\\Temp\\a.txt";
     const rec = {
@@ -56,7 +56,7 @@ test("卷宗往返：连存三次体积不变、路径还原", () => {
 // 后果不是报错，是**静默丢行**：该文件永远进不了 caseCache，免重读失效，每次重读都烧 token。
 // POSIX 文件名合法含 `|`（Windows 不可能），所以这是跨平台潜在缺陷而非本机现象。
 test("卷宗往返：含竖线的路径必须能读回（转义先保护再切列）", () => {
-  const dir = mkdtempSync(join(tmpdir(), "fg-case-pipe-"));
+  const dir = tempDir('case-pipe');
   try {
     const posixPath = "/tmp/a|b/c.mjs";
     saveCaseRecords(dir, {
@@ -76,7 +76,7 @@ test("卷宗往返：含竖线的路径必须能读回（转义先保护再切�
 // 但那是巧合不是契约——再加一个转义符（比如换行、比如 HTML）就会互相吞。
 // 路径已 `normalize` 成正斜杠，所以真正能带 `\` 的只剩 `ttlOverride`（人工覆盖列）。
 test("卷宗往返：反斜杠必须先转义，不得与竖线互吞", () => {
-  const dir = mkdtempSync(join(tmpdir(), "fg-case-bs-"));
+  const dir = tempDir('case-bs');
   try {
     const p = "/tmp/c.mjs";
     const ttl = "a\\|b"; // 真实值：a 反斜杠 竖线 b
@@ -99,7 +99,7 @@ test("卷宗往返：反斜杠必须先转义，不得与竖线互吞", () => {
 // 永远判"文件变了"，两个提示分支都进不去。手写卷宗/外部工具写的时间串全中招。
 // 这里用带小数的秒数写 mtime，稳定造出小数毫秒，不靠运气。
 test("指纹毫秒取整与 Date 截断一致（否则卷宗里的时间串永远对不上）", () => {
-  const dir = mkdtempSync(join(tmpdir(), "fg-case-fp-"));
+  const dir = tempDir('case-fp');
   try {
     const f = join(dir, "doc.txt");
     writeFileSync(f, "v1\n");

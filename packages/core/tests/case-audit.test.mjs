@@ -5,19 +5,19 @@
 //   · halfLifeOf —— 档位边界必须连续（这是替换阶梯的**唯一理由**）
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { auditCase } from "../tools/case-audit.mjs";
 import { halfLifeOf, retention } from "../src/core/state.mjs";
 import { TTL_CEIL, TTL_FLOOR } from "../src/core/constants.mjs";
+import { tempDir } from '../src/core/temp.mjs';
 
 const ROW = "| 读取时间 | 修改时间 | 字节 | 指纹 | 变更 | 重读期限 | 文件 |";
 const SEP = "|---|---|---|---|---|---|---|";
 
 /** 造一个只含【三】的临时卷宗，返回临时目录。FG_CASE_FILE 让 casePath 指向它。 */
 function fixture(rows) {
-  const dir = mkdtempSync(join(tmpdir(), "fg-case-audit-"));
+  const dir = tempDir('case-audit');
   writeFileSync(join(dir, "CASE_FILE.md"), `# 卷宗\n\n### 【三】侦查记录\n\n${[ROW, SEP, ...rows].join("\n")}\n`);
   process.env.FG_CASE_FILE = join(dir, "CASE_FILE.md");
   return dir;

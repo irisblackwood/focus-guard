@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
+import { tempDir, tempFile } from "../src/core/temp.mjs";
 
 // 授权 ttl 回收（2026-10-18 补口）
 // 病根：grants.mjs 自己写着"ttl 只记录、不生效；计时与自动回收见第五步"，第五步一直没做，
@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 //
 // ⚠ 审计必须重定向：sweepGrants / turnStoppingListener 都会写 AUDIT.log，
 //   不设 FG_AUDIT_FILE 就会污染真实工作区（隔离守卫会抓，实测 Δ2 行）。
-process.env.FG_AUDIT_FILE = join(tmpdir(), `fg-ttl-audit-${process.pid}-${Date.now()}.log`);
+process.env.FG_AUDIT_FILE = tempFile("ttl-audit", "log");
 process.env.FG_SHELL = "";
 
 const { createGrantTable, TTL_MAX_MS } = await import("../src/core/grants.mjs");
@@ -60,7 +60,7 @@ test("接线：turn-stopping 真的把 turn 档授权回收掉（端到端）", 
   const { turnStoppingListener } = await import("../src/dsh/seams.mjs");
   const { statePath } = await import("../src/core/state.mjs");
 
-  const dir = mkdtempSync(join(tmpdir(), "fg-ttl-e2e-"));
+  const dir = tempDir("ttl-e2e");
   mkdirSync(join(dir, ".ai"), { recursive: true });
   writeFileSync(join(dir, ".ai", "env-fingerprint.json"), JSON.stringify({ map: {} }));
   const sid = `ttl-e2e-${process.pid}`;

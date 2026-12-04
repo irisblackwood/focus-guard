@@ -1,15 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from '../src/core/temp.mjs';
 
 // KPI 可见性（2026-10-22，人类反馈"KPI 感觉不到"）
 // 事实：KPI 全仓只有写入与结算，**没有任何读取做判定** —— 所以它天然不可感知。
 // 本组锁三件事：① 结算后可写快照；② 快照进 status.json；③ 快照进 livenessBadge（FG 说话时才露出）。
 // 纪律：只做展示，绝不影响允许/拒绝。
 
-const WORK = mkdtempSync(join(tmpdir(), "fg-kpi-vis-"));
+const WORK = tempDir('kpi-vis');
 process.env.FG_STATUS_FILE = join(WORK, "status.json");
 process.env.FG_AUDIT_FILE = join(WORK, "AUDIT.log");
 process.env.FG_SHELL = "";
@@ -44,7 +44,7 @@ test("快照写进 status.json（外部可读）", async () => {
 test("KPI 快照不影响判定（拦/放与 KPI 无关）", async () => {
   const { statePath: sp, saveState: ss } = await import("../src/core/state.mjs");
   const sid = `kpi-vis-${process.pid}`;
-  const dir = mkdtempSync(join(tmpdir(), "fg-kpi-gate-"));
+  const dir = tempDir('kpi-gate');
   const listener = preExecuteListener({ warn: () => {} });
   const run = async (kpi) => {
     hb.setKpiSnapshot({ kpi, delegateBudget: 20 });

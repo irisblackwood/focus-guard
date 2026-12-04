@@ -11,11 +11,11 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { tempDir } from '../src/core/temp.mjs'
 
-const tmp = mkdtempSync(join(tmpdir(), 'fg-observed-'))
+const tmp = tempDir('observed')
 process.env.FG_AUDIT_FILE = join(tmp, 'AUDIT.log')
 
 const { riskStage } = await import('../src/dsh/guard/risk.mjs')

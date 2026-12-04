@@ -1,8 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rmSync } from "node:fs";
+import { tempDir, tempFile } from '../src/core/temp.mjs';
 
 // 委派闸覆盖面（2026-10-22，A 项）
 // 病根：`RE_AGENT` 只认 `agent|subagent`，而 DSH 原生委派工具是 `subagent_fork`、
@@ -10,14 +9,14 @@ import { join } from "node:path";
 // 于是 KPI（只经由委托池起作用）等于空转，熔断期也能起团队。
 // 本组用真实工具名锁住：消耗委托池、熔断期拒绝、池尽拒绝。
 
-const AUDIT = join(tmpdir(), `fg-deleg-audit-${process.pid}-${Date.now()}.log`);
+const AUDIT = tempFile('deleg-audit', 'log');
 process.env.FG_AUDIT_FILE = AUDIT;
 process.env.FG_SHELL = "";
 
 const { preGuardListener } = await import("../src/dsh/preGuard.mjs");
 const { statePath, saveState, loadState } = await import("../src/core/state.mjs");
 
-const DIR = mkdtempSync(join(tmpdir(), "fg-deleg-"));
+const DIR = tempDir('deleg');
 const listener = preGuardListener({ warn: () => {} });
 const allow = () => ({ kind: "allow" });
 let seq = 0;

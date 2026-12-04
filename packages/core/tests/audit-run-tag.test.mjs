@@ -11,11 +11,10 @@
  */
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
-
-const SANDBOX = mkdtempSync(join(tmpdir(), "fg-audit-run-"));
+import { tempDir } from '../src/core/temp.mjs';
+const SANDBOX = tempDir('audit-run');
 const FILE = join(SANDBOX, "AUDIT.log");
 process.env.FG_AUDIT_FILE = FILE;
 process.on("exit", () => rmSync(SANDBOX, { recursive: true, force: true }));

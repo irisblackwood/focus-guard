@@ -13,9 +13,9 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, existsSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { tempDir } from '../src/core/temp.mjs'
 
 // 测试必须重定向，否则会写进真实工作区（audit-isolation 守卫会抓）。
 process.env.FG_APPROVAL_DIR = ''
@@ -33,7 +33,7 @@ const { setAuditProjectDirProvider, resolveDataDir } = await import('../src/core
 const { createApprovalRequest, readApprovalRequest } = await import('../src/core/approvals.mjs')
 const { workspaceFilePath, mergeWorkspace } = await import('../src/memory/workspace.mjs')
 
-const box = mkdtempSync(join(tmpdir(), 'fg-data-home-'))
+const box = tempDir('data-home')
 function wsOf(name) {
   const d = join(box, name)
   mkdirSync(d, { recursive: true })

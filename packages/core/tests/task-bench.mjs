@@ -15,10 +15,10 @@
  * 退出码：0 全组通过 / 1 有失败组
  */
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { tempDir } from '../src/core/temp.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url))
 const SUITE = join(here, 'task-suite.json')
@@ -27,7 +27,7 @@ const jsonOut = args.includes('--json')
 const onlyIdx = args.indexOf('--group')
 const only = onlyIdx >= 0 ? args[onlyIdx + 1] : null
 
-const WORK = mkdtempSync(join(tmpdir(), 'fg-tasks-'))
+const WORK = tempDir('tasks')
 process.env.FG_AUDIT_FILE = join(WORK, 'AUDIT.log')
 process.env.FG_CASE_FILE = join(WORK, 'CASE_FILE.md')
 process.env.FG_SHELL = ''

@@ -1,13 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
-
+import { tempFile } from '../src/core/temp.mjs';
 // 原生侧批量审批（2026-10-18，主图 L3 FGA「合并出示 / 静默秒批」）
 // 母版 approval.mjs 的 highRiskQueue/queueNote 只服务 ZCode；原生侧此前每条高危都要
 // "申请 + 重试"两次往返。本组锁定：待批队列合并提示、一次申请批量授权、授权后清队列。
 
-process.env.FG_AUDIT_FILE = join(tmpdir(), `fg-batch-audit-${process.pid}-${Date.now()}.log`);
+process.env.FG_AUDIT_FILE = tempFile('batch-audit', 'log');
 process.env.FG_SHELL = "";
 
 const gate = await import("../src/adapters/dsh/eligibility-gate.mjs");

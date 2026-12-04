@@ -16,10 +16,11 @@
  * 退出码：0 通过 / 1 不达基线 / 2 环境准备失败
  */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { tempDir } from '../src/core/temp.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url))
 const BASELINE = join(here, '..', 'docs', 'BENCH-BASELINE.json')
@@ -65,7 +66,7 @@ const jsonOut = args.includes('--json')
 const update = args.includes('--update')
 
 // ── 隔离：审计/状态/卷宗全部指向 tmpdir ──
-const WORK = mkdtempSync(join(tmpdir(), 'fg-bench-'))
+const WORK = tempDir('bench')
 process.env.FG_AUDIT_FILE = join(WORK, 'AUDIT.log')
 process.env.FG_CASE_FILE = join(WORK, 'CASE_FILE.md')
 process.env.FG_SHELL = ''
@@ -248,8 +249,9 @@ if (jsonOut) {
 // 按 pid 前缀删，不会碰到真实会话的 focus-guard-<uuid>.json。
 try {
   const prefix = `focus-guard-bench-${process.pid}-`
-  for (const f of readdirSync(tmpdir())) {
-    if (f.startsWith(prefix)) rmSync(join(tmpdir(), f), { force: true })
+  const T = tmpdir()
+  for (const f of readdirSync(T)) {
+    if (f.startsWith(prefix)) rmSync(join(T, f), { force: true })
   }
 } catch {
   /* 清理失败不影响基准结论 */

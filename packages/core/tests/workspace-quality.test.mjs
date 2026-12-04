@@ -1,15 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from '../src/core/temp.mjs';
 
 // 卷宗质量筛选（2026-10-22 人类批示"A 并做质量筛选"）
 // 病根：clean() 满 10 条就 break → 保留的是**最早**的 10 条，于是卷宗塞满会话开头的废话
 // （终端报错、骂人话、8 任务表格），最近的决策进不来。现改为保留最新，
 // 并加 pickDecisionText() 过滤：表格/代码块/报错/子代理回执/超长转述都不算"人类指令"。
 
-process.env.FG_WORKSPACE_FILE = join(mkdtempSync(join(tmpdir(), "fg-ws-")), "workspace.json");
+process.env.FG_WORKSPACE_FILE = join(tempDir('ws'), "workspace.json");
 process.env.FG_SHELL = "";
 
 const ws = await import("../src/memory/index.mjs");
@@ -45,7 +45,7 @@ test("质量筛选：正常指令保留第一行并压平空白", () => {
 // 下架验收（2026-11-26）：这条守的是「不写」，与 handoff-quick 的「不注入」互补。
 // 缺了它，下次有人把 pickDecisionText 接回落账路径，测试全绿而缺陷复发。
 test("下架：recordWorkspaceTurn 不再写 decisions，原文不落盘", () => {
-  const TMP = mkdtempSync(join(tmpdir(), "fg-turn-"));
+  const TMP = tempDir('turn');
   const stateDir = join(TMP, "state");
   const proj = join(TMP, "proj");
   mkdirSync(stateDir, { recursive: true });

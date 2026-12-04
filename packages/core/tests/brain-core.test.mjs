@@ -8,13 +8,13 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import {
   applyEvent, applySeqLinks, classify, decayTo, emptyIndex, entitiesOf, isNoise, loadConfig, prune, readNewLines, regionOf,
 } from "../tools/lib/brain-core.mjs";
 import { inferRelations, pmi } from "../tools/lib/brain-relate.mjs";
+import { tempDir } from '../src/core/temp.mjs';
 
 test("分区：条号与高危进脑干，工具与机械动作进小脑，代码进左脑，文档进右脑", () => {
   assert.equal(regionOf("rule", "第43条"), "stem");
@@ -118,7 +118,7 @@ test("脑干永不遗忘：半衰期为无穷时，四年后强度仍是原值",
 });
 
 test("增量幂等：同一份日志读第二遍，返回 0 行（不重复计数）", () => {
-  const dir = mkdtempSync(join(tmpdir(), "fg-brain-"));
+  const dir = tempDir('brain');
   try {
     const log = join(dir, "AUDIT.log");
     writeFileSync(log, `${JSON.stringify({ ts: "2026-10-01T00:00:00Z", action: "deny", tool: "Bash", evidence: "src/a.mjs" })}\n`);

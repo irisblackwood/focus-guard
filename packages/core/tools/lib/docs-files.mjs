@@ -12,7 +12,7 @@
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 // `HANDOFF.md` 是本机私有备忘（在 .git/info/exclude 里），不属于公开文档面，
 // 混进来会让"文档口径"这个数字同时反映私有文件——口径不纯。
@@ -64,6 +64,27 @@ export function listMarkdownFiles(root) {
 }
 
 /**
+ * `root` 自己就是仓库根吗？
+ *
+ * 必须问这一句：`git ls-files` 会**向上查找** `.git`，所以传一个仓库内的子目录进去同样
+ * 执行成功，返回的却是「相对该子目录、属于整个仓库」的文件清单。两种情况都不对：
+ * 子目录里没有入库文件时返回 `[]`（真值），把磁盘遍历短路掉，检查器于是看不到任何文件；
+ * 子目录里**有**入库文件时返回相对路径，`join(root, rel)` 又拼出一层重复前缀。
+ *
+ * 2026-12-04 暴露：临时目录从 `%TEMP%` 搬进 `<项目>/.focus-guard/tmp` 之后，夹具目录
+ * 落在仓库内，`docs-lint` 的四条用例一起变绿——不是判据失守，是输入变成了空清单。
+ */
+function isRepoRoot(root) {
+  try {
+    const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: root, encoding: 'utf8' }).trim()
+    // Windows 路径大小写不敏感，两边同源才比得准
+    return resolve(top).toLowerCase() === resolve(root).toLowerCase()
+  } catch {
+    return false
+  }
+}
+
+/**
  * 全部入库路径（任意扩展名）；非 git 目录返回 null。
  *
  * 判据问的是「**别人的检出**里有没有这个文件」，只有 git 答得了。`existsSync` 答的是
@@ -71,6 +92,7 @@ export function listMarkdownFiles(root) {
  * `.focus-guard/` 都是本机有、不入库。3.5.4 的发布闸就是被这类文件拦下的（见 CHANGELOG）。
  */
 export function trackedPaths(root) {
+  if (!isRepoRoot(root)) return null
   try {
     const raw = execFileSync('git', ['ls-files', '-z'], {
       cwd: root,
@@ -85,6 +107,7 @@ export function trackedPaths(root) {
 
 /** 入库的 Markdown；非 git 目录（`mutate` 副本、打包后的树）返回 null，交由磁盘遍历兜底。 */
 function trackedMarkdown(root) {
+  if (!isRepoRoot(root)) return null
   try {
     const raw = execFileSync('git', ['ls-files', '-z', '*.md'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
     return raw

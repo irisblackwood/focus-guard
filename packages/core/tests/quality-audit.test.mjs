@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { tempDir } from '../src/core/temp.mjs';
 
 // 质量门审计工具自身的验收（2026-10-27）
 //
@@ -65,7 +65,7 @@ const FIXTURE = `# 夹具（不参与运行，仅喂给 quality-audit --rules）
 | 第七十六条 | 乙 | 未机械化 |
 `;
 
-const dir = mkdtempSync(join(tmpdir(), "fg-qa-"));
+const dir = tempDir('qa');
 const FIXTURE_PATH = join(dir, "RULES.md");
 writeFileSync(FIXTURE_PATH, FIXTURE);
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));

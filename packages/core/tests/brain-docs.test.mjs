@@ -12,17 +12,17 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { readDocs, syncDocs } from "../tools/lib/brain-docs.mjs";
 import { emptyIndex } from "../tools/lib/brain-core.mjs";
+import { tempDir } from '../src/core/temp.mjs';
 
 const SRC = [{ path: "rules.md", kind: "rule", label: "法条", region: "stem", defaultW: 8, start: /^- \*\*第/ }];
 
 /** 建一个临时仓库、写一份 rules.md、跑完删掉。四个用例共用同一套脚手架。 */
 function withRepo(body, fn) {
-  const dir = mkdtempSync(join(tmpdir(), "fg-docs-"));
+  const dir = tempDir('docs');
   try {
     writeFileSync(join(dir, "rules.md"), body);
     return fn(dir);

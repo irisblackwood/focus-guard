@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, appendFileSync, existsSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, existsSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from '../src/core/temp.mjs';
 
 // 母版层 API 形态锁定（2026-10-25 模块普查）
 // 发现：outputGate 三个判定函数返回**三种不同形态**——不是 bug，但极易被调用方误用
@@ -35,7 +35,7 @@ test("judgeCatGate 返回字符串二态", () => {
 });
 
 test("rotateAuditIfNeeded：需轮转返回路径，无需轮转返回 null", () => {
-  const dir = mkdtempSync(join(tmpdir(), "fg-rot-"));
+  const dir = tempDir('rot');
   const log = join(dir, "AUDIT.log");
   for (let i = 0; i < 30; i += 1) appendFileSync(log, JSON.stringify({ i, pad: "x".repeat(600) }) + "\n");
   const archived = aw.rotateAuditIfNeeded(log, 5000);

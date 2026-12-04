@@ -7,12 +7,11 @@
  * 跑法：`node packages/core/tests/defect-repro-b2.mjs`
  * 它不是测试（不进 `*.test.mjs` 清单），是给台账「可复跑」那一栏用的。
  */
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { tempDir } from '../src/core/temp.mjs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const HOME = mkdtempSync(join(tmpdir(), 'fg-b2-'))
+const HOME = tempDir('b2')
 process.env.FG_AUDIT_FILE = join(HOME, 'AUDIT.log')
 
 const SRC = fileURLToPath(new URL('../src', import.meta.url))

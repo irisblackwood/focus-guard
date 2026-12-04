@@ -42,9 +42,11 @@
  *   node tools/install-check.mjs --install    # 再加一次真装
  *   node tools/install-check.mjs --strict     # 有任何 finding 即 exit 1
  */
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { stateDir } from '../src/core/tempPath.mjs'
+import { tempDir } from '../src/core/temp.mjs'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
@@ -65,7 +67,9 @@ if (process.env.FG_TRACE) {
  * 有人重置了环境）。改成系统临时目录里的锁文件：不依赖环境继承，只看「有没有人在跑」。
  * 持有者 pid 已死则接管，避免崩溃留下死锁。
  */
-const LOCK = join(tmpdir(), 'fg-install-check.lock')
+// 2026-12-04：锁文件也收进 stateDir。它是跨进程同步点，放 `%TEMP%` 根只有一个后果——
+// 崩一次就在用户看得见的临时目录里留一个 `fg-install-check.lock`。
+const LOCK = join(stateDir(), 'install-check.lock')
 
 function acquireLock() {
   const me = JSON.stringify({ pid: process.pid, ppid: process.ppid, at: Date.now(), argv: process.argv.slice(1) })
@@ -204,16 +208,14 @@ function checkInstall(pkg) {
     notes.push('skip 安装档：本机没有可用的 dsh 命令（静态四项已覆盖根因）')
     return
   }
-  // 现场放系统临时目录，不放包内 node_modules：pnpm 对「另一个包 node_modules 下的 tarball」
-  // 有额外语义（实测会装成空 bundle），把测量工具自己的位置变成一个变量。
-  const tmp = join(tmpdir(), `fg-install-check-${process.pid}`)
+  // 现场走统一临时入口（`src/core/temp.mjs`），不放包内 node_modules：pnpm 对「另一个包
+  // node_modules 下的 tarball」有额外语义（实测会装成空 bundle），把测量工具自己的位置变成一个变量。
+  const tmp = tempDir('install-check')
   const name = `fg-selfcheck-${process.pid}`
   let packed = ''
   /** 现场目录在 finally 里拆——**任何提前 return 都不能留下 profile**。 */
   let profileDir = ''
   try {
-    rmSync(tmp, { recursive: true, force: true })
-    mkdirSync(tmp, { recursive: true })
     const pack = spawnSync(BIN('npm'), ['pack'], { cwd: ROOT, encoding: 'utf8', shell: WIN })
     if (pack.status !== 0) {
       findings.push({ rule: 'install-skip', detail: `npm pack 失败：${(pack.stderr || '').trim().slice(0, 200)}` })

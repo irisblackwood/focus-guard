@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from '../src/core/temp.mjs';
 
 // 私有面守卫（2026-10-30）
 //
@@ -61,7 +61,7 @@ test("匹配器：逐条语义", () => {
 });
 
 test("匹配器：与真实 git 对拍（oracle，不信自己的直觉）", () => {
-  const root = mkdtempSync(join(tmpdir(), "fg-privacy-oracle-"));
+  const root = tempDir('privacy-oracle');
   try {
     execFileSync("git", ["init", "-q"], { cwd: root });
     // 夹具参数必须抄真实调用记录：直接把同一份规则写给 git，两边吃同样的输入
@@ -127,7 +127,7 @@ test("findLeakedRules：通用后缀规则不误报（`*.log` 字面前缀为空
 
 /** 在临时目录里摆一对 canonical/exclude 夹具，跑完自动清掉。 */
 function withFixture(name, canonicalText, excludeText, fn) {
-  const root = mkdtempSync(join(tmpdir(), `fg-privacy-${name}-`));
+  const root = tempDir('privacy');
   try {
     const canonical = join(root, "canonical.exclude");
     const exclude = join(root, "exclude");

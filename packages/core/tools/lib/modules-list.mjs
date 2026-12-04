@@ -163,8 +163,25 @@ export const MODULES = [
   {
     id: 'cleanup',
     name: '清理与备份',
-    note: '陈旧产物清理、备份、首跑清扫——不显眼，脏了才发现',
-    paths: ['packages/core/src/core/scratch.mjs', 'packages/core/src/core/backup.mjs', 'packages/core/tools/first-run-sweep.mjs'],
+    note: '陈旧产物清理、反查、备份、首跑清扫——不显眼，脏了才发现',
+    paths: [
+      'packages/core/src/core/scratch.mjs',
+      'packages/core/src/core/temp.mjs',
+      // 账本的**读侧**单独成文件，是因为 `temp.mjs` 已贴 400 行阈值（结构异味闸）：
+      // 「造/删」与「读/判定」是两件事，分开放才不用抬阈值。
+      'packages/core/src/core/tempLedger.mjs',
+      // 多轴查询（tag/run/site/argv/cwd）独立，同理：再塞回去就把阈值顶破
+      'packages/core/src/core/tempQuery.mjs',
+      // 忽略规则也是独立判据（写进用户仓库的东西得先被忽略），与清扫不是一件事
+      'packages/core/src/core/ignoreRules.mjs',
+      'packages/core/src/core/backup.mjs',
+      'packages/core/tools/first-run-sweep.mjs',
+      'packages/core/tools/baseline.mjs',
+      // `tmp-why.mjs` 是账本与 `scratch.mjs` 判据的读侧：跟着这三个文件变。
+      'packages/core/tools/tmp-why.mjs',
+      // 反查的输出层：判据在 tmp-why、排版在这里，分开是为了不顶行数阈值
+      'packages/core/tools/lib/tmp-report.mjs',
+    ],
   },
   {
     id: 'prefix',

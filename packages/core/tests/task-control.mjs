@@ -14,10 +14,10 @@
  * 用法：node tests/task-control.mjs [--json]
  */
 
-import { readFileSync, readdirSync, writeFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, readdirSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { tempDir } from '../src/core/temp.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url))
 const jsonOut = process.argv.includes('--json')
@@ -30,7 +30,7 @@ if (srcRefs.length > 0) {
   process.exit(2)
 }
 
-const WORK = mkdtempSync(join(tmpdir(), 'fg-control-'))
+const WORK = tempDir('control')
 const FIX = join(WORK, 'fx')
 mkdirSync(join(FIX, '.ai'), { recursive: true })
 mkdirSync(join(FIX, '.github', 'workflows'), { recursive: true })

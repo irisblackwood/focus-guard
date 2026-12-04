@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir, tempFile } from "../src/core/temp.mjs";
 
 // 改动面闸（2026-10-25）
 // 人类判据："改大量文件只换来一个小彩灯"——判的是**改动面 × 收益量级**，不是 token ROI。
@@ -10,13 +10,13 @@ import { join } from "node:path";
 //         ⑤ 人类指令已声明收益时不介入。
 // 注意：其他闸（取证/资格）也可能拒同一条调用，所以断言只看理由里有没有"改动面闸"。
 
-process.env.FG_AUDIT_FILE = join(tmpdir(), `fg-vg-audit-${process.pid}-${Date.now()}.log`);
+process.env.FG_AUDIT_FILE = tempFile("vg-audit", "log");
 process.env.FG_SHELL = "";
 const { preExecuteListener } = await import("../src/dsh/pipeline.mjs");
 const { statePath, saveState } = await import("../src/core/state.mjs");
 const vg = await import("../src/dsh/guard/value-gate.mjs");
 
-const DIR = mkdtempSync(join(tmpdir(), "fg-vg-"));
+const DIR = tempDir("vg");
 writeFileSync(join(DIR, "existing.mjs"), "x");
 const listener = preExecuteListener({ warn: () => {} });
 const allow = () => ({ kind: "allow" });

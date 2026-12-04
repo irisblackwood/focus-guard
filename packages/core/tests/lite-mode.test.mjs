@@ -5,12 +5,12 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { tempDir } from '../src/core/temp.mjs'
 
 // 审计必须重定向到临时文件——否则红线用例会把测试行写进真实 AUDIT.log（audit-isolation 会判红）。
-const HOME = mkdtempSync(join(tmpdir(), 'fg-lite-home-'))
+const HOME = tempDir('lite-home')
 process.env.FG_AUDIT_FILE = join(HOME, 'AUDIT.log')
 process.env.DSH_HOME = HOME
 

@@ -13,20 +13,49 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, copyFileSync, writeFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
+import { mkdirSync, copyFileSync, writeFileSync, readFileSync, rmSync } from "node:fs";
+import { join, basename, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { tempDir } from '../src/core/temp.mjs';
 
 const GUARD = fileURLToPath(new URL("./audit-isolation.mjs", import.meta.url));
 
+/**
+ * 把 `src` 及其**相对 import 的闭包**复制到 `destDir`（保持扁平，这些文件互相只按
+ * 基名引用）。判据只认 `from './x.mjs'` / `from '../core/x.mjs'` 这类相对路径；
+ * 裸模块（`node:fs`）跳过。
+ */
+function copyClosure(src, destDir, seen = new Set()) {
+  const base = basename(src);
+  if (seen.has(base)) return;
+  seen.add(base);
+  copyFileSync(src, join(destDir, base));
+  const code = readFileSync(src, "utf8");
+  for (const m of code.matchAll(/from\s+['"]\.{1,2}\/[^'"]*\/([A-Za-z0-9_.-]+\.mjs)['"]/g)) {
+    copyClosure(join(dirname(src), m[1]), destDir, seen);
+  }
+  for (const m of code.matchAll(/from\s+['"]\.\/([A-Za-z0-9_.-]+\.mjs)['"]/g)) {
+    copyClosure(join(dirname(src), m[1]), destDir, seen);
+  }
+}
+
 /** 造一个最小仓库骨架：守卫副本 + 空审计日志 + 一个往日志里写一行的写手 */
 function sandbox() {
-  const dir = mkdtempSync(join(tmpdir(), "fg-iso-"));
-  mkdirSync(join(dir, "packages", "core", "tests"), { recursive: true });
+  const dir = tempDir('iso');
   mkdirSync(join(dir, ".focus-guard"), { recursive: true });
   writeFileSync(join(dir, ".focus-guard", "AUDIT.log"), "");
+  // 守卫副本 import 了 `../src/core/temp.mjs`。按原目录结构把**真文件**复制过去。
+  // 手写替代实现是旧做法，也正是「同一个入口存在两份代码」的来源之一：替代品和真品
+  // 一旦分叉，这份测试就在保护一个仓库里不存在的东西。
+  //
+  // 依赖清单**不写死**：`temp.mjs` 这一轮拆成了 `temp.mjs` / `tempLedger.mjs` /
+  // `tempQuery.mjs` 三个文件，写死的清单当场就漏了。现在按 import 关系递归复制，
+  // 以后再拆也不会漏——判据跟着代码走，不跟着记忆走。
+  const tempSrc = join(dir, "packages", "core", "src", "core");
+  mkdirSync(tempSrc, { recursive: true });
+  mkdirSync(join(dir, "packages", "core", "tests"), { recursive: true });
   copyFileSync(GUARD, join(dir, "packages", "core", "tests", "audit-isolation.mjs"));
+  copyClosure(join(import.meta.dirname, "..", "src", "core", "temp.mjs"), tempSrc);
   writeFileSync(
     join(dir, "writer.mjs"),
     `import { appendFileSync } from 'node:fs'

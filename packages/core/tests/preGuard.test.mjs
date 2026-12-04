@@ -15,6 +15,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { sandbox } from "./lib/harness.mjs";
+import { tempFile } from '../src/core/temp.mjs';
 
 // ── 状态文件隔离（2026-10-27 修，此前是偶发失败的根源）────────────────────────
 //
@@ -43,7 +44,7 @@ const { preStepListener } = await import("../src/dsh/seams.mjs");
 const { statePath, loadState, saveState } = await import("../src/core/state.mjs");
 const { DELEGATE_DEFAULT } = await import("../src/core/constants.mjs");
 
-const ROOT = join(tmpdir(), `fg-pre-${process.pid}-${Date.now()}`);
+const ROOT = tempFile('pre', '');
 mkdirSync(ROOT, { recursive: true });
 const noop = () => {};
 const pass = () => ({ kind: "allow" });

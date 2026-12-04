@@ -12,17 +12,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { statePath } from "../src/core/state.mjs";
+import { tempDir } from '../src/core/temp.mjs';
 
 const GUARD = fileURLToPath(new URL("../hooks/guard.mjs", import.meta.url));
 const SID = `case-cwd-${process.pid}-${Date.now()}`;
 
 test("SessionStart：环境变量都没有时，按载荷 cwd 落卷宗", () => {
-  const dir = mkdtempSync(join(tmpdir(), "fg-case-cwd-"));
+  const dir = tempDir('case-cwd');
   try {
     const env = { ...process.env };
     // 三个「工作区根」变量全部清掉：本用例要验的就是它们都不在时的行为。

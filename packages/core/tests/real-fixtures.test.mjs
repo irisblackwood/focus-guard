@@ -3,8 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpdir } from "node:os";
-
+import { tempFile } from '../src/core/temp.mjs';
 // 真实调用回归（2026-10-22）：直接吃 `tools/capture-fixtures.mjs` 从**真实会话**导出的夹具。
 // 纪律：本文件的输入不得手写；只允许跳过"依赖会话状态"的样本（取证闸第二次即放行那类）。
 // 这样"实现作者手写参数"这条自欺路径就被堵死了。
@@ -18,7 +17,7 @@ const FIXTURES = join(HERE, "fixtures", "real-calls");
 const REPO_ROOT = join(HERE, "..", "..", "..");
 const absOf = (p) => (p && !isAbsolute(p) ? join(REPO_ROOT, p) : p);
 
-process.env.FG_AUDIT_FILE = join(tmpdir(), `fg-real-fx-${process.pid}-${Date.now()}.log`);
+process.env.FG_AUDIT_FILE = tempFile('real-fx', 'log');
 process.env.FG_SHELL = "";
 
 const { preExecuteListener } = await import("../src/dsh/pipeline.mjs");
@@ -38,7 +37,7 @@ const WHOLE_FILE_LIMIT = Number(process.env.FG_WHOLE_FILE_MAX_LINES) || 300;
 // 所以夹具自带 `envMap`（采集时一并写下），重放时用 `FG_ENV_FP_FILE` 指到临时文件还原现场。
 // 没有 `envMap` 的老样本前提不可复原，只能跳过——与「整文件闸要求目标文件存在」同类。
 const envPremiseMissing = (fx) => /本机环境/.test(String(fx.reason || "")) && !fx.envMap;
-const ENV_TMP = join(tmpdir(), `fg-envmap-${process.pid}-${Date.now()}`);
+const ENV_TMP = tempFile('envmap', '');
 function lineCountOf(file) {
   const buf = readFileSync(absOf(file));
   let n = 0;

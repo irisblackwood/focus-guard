@@ -3,7 +3,7 @@ process.env.FG_APPROVAL_SEAM = "cli";
 // 2026-10-29：审批目录也要沙箱。此前只重定向了 FG_AUDIT_FILE，于是本文件里触发 strictGateHit 的用例
 // 会把 `pending_request.json` 写进**真实** `.focus-guard/approvals/`——实测确认（md5 变化 + mtime 更新）。
 // 审计隔离守卫只看 AUDIT.log，所以它一直报零增长 PASS。教训同源：隔离要包住整个记录面，不只审计一条线。
-process.env.FG_APPROVAL_DIR = join(tmpdir(), `fg-eligibility-approvals-${process.pid}-${Date.now()}`);
+process.env.FG_APPROVAL_DIR = tempFile('eligibility-approvals', '');
 // 2026-10-22 分层：母版只认语义类别，宿主工具名由适配层注册（本文件直接调 checkEligibility）。
 await import("../src/adapters/dsh/tool-kinds.mjs");
 
@@ -18,7 +18,7 @@ await import("../src/adapters/dsh/tool-kinds.mjs");
 import { test, describe, after } from "node:test";
 
 // —— 审计沙箱（必须在任何 audit 调用之前生效）——
-const AUDIT_TMP = join(tmpdir(), `fg-eligibility-audit-${process.pid}-${Date.now()}.log`);
+const AUDIT_TMP = tempFile('eligibility-audit', 'log');
 process.env.FG_AUDIT_FILE = AUDIT_TMP;
 after(() => {
   rmSync(AUDIT_TMP, { force: true });
@@ -35,9 +35,8 @@ import {
 import { createGrantTable, TTL_KINDS } from "../src/core/grants.mjs";
 import { redlineExempt } from "../src/core/redlines.mjs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { readFileSync, rmSync } from "node:fs";
-
+import { tempDir, tempFile } from '../src/core/temp.mjs';
 // 复刻适配层 ABSOLUTE_REDLINES 的形状（母版测试不反向依赖适配层）
 const REDLINES = [
   { name: "rm-rf-root", re: /\brm\s+(?:-{1,2}[\w-]+\s+)*-\w*(?:r\w*f|f\w*r)\w*\s+["']?[\/~][\/\s"']*(?=\s|["']|$)/ },
@@ -511,7 +510,7 @@ describe("3.0.6 P0 · 绝对红线上下文豁免（HANDOFF §八）", () => {
 
   test("验收③：豁免写 redline-exempt 审计（重定向 tmpdir，不碰真实审计）", async () => {
     const { auditRedlineExempt } = await import("../src/dsh/audit.mjs");
-    const tmp = join(tmpdir(), `fg-exempt-${Date.now()}.log`);
+    const tmp = tempFile('exempt', 'log');
     process.env.FG_AUDIT_FILE = tmp;
     try {
       auditRedlineExempt({ sessionId: "test-session" }, "$samples = @('rm -rf /')", {
@@ -602,7 +601,7 @@ describe("3.0.7 · 误伤申辩（司法救济通道）", () => {
 
   test("申辩审计：filed / granted 留痕（tmpdir 重定向）", async () => {
     const g = await load();
-    const tmp = join(tmpdir(), `fg-appeal-${Date.now()}.log`);
+    const tmp = tempFile('appeal', 'log');
     process.env.FG_AUDIT_FILE = tmp;
     try {
       await g.appealAsk(
@@ -632,7 +631,7 @@ describe("审计日志体积轮转（2026-10-09）", () => {
   test("超上限 → 归档到 archive/ 且记录不丢、原件重建为空；未超限 → 不轮转", async () => {
     const { appendAudit, rotateAuditIfNeeded } = await import("../src/dsh/audit.mjs");
     const { mkdtempSync, writeFileSync, existsSync } = await import("node:fs");
-    const dir = mkdtempSync(join(tmpdir(), "fg-rotate-"));
+    const dir = tempDir('rotate');
     const file = join(dir, "AUDIT.log");
     const read = (p) => readFileSync(p, "utf8");
 

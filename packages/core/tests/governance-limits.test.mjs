@@ -14,10 +14,8 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
-
-const AUDIT_TMP = join(tmpdir(), `fg-govlimit-audit-${process.pid}-${Date.now()}.log`);
+import { tempFile } from '../src/core/temp.mjs';
+const AUDIT_TMP = tempFile('govlimit-audit', 'log');
 process.env.FG_AUDIT_FILE = AUDIT_TMP;
 
 const { governanceLimitsOf, loadProfile, PROFILES } = await import("../src/core/profileLoader.mjs");

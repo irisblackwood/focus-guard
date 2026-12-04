@@ -10,20 +10,21 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync } from "node:fs";
 import { join } from 'node:path'
 import { auditTarget, setProjectDirProvider } from '../src/core/audit.mjs'
 import { rememberWorkspace, workspaceOf } from '../src/dsh/seams/shared.mjs'
+import { tempDir } from '../src/core/temp.mjs';
+import { stateDir } from '../src/core/tempPath.mjs';
 
-test('审计落点：按会话登记的工作区分流，未登记退临时目录', () => {
+test('审计落点：按会话登记的工作区分流，未登记退状态目录', () => {
   // 显式重定向优先级最高，会把本用例短路掉；套件里可能被外层设上，先摘下来再放回去。
   const saved = process.env.FG_AUDIT_FILE
   delete process.env.FG_AUDIT_FILE
   // 与 `src/dsh/index.js` 里注册的 provider 同形——被测的正是「宿主侧怎么接」。
   setProjectDirProvider((sid) => workspaceOf(sid) || process.env.FG_PROJECT_DIR || '')
-  const a = mkdtempSync(join(tmpdir(), 'fg-audit-a-'))
-  const b = mkdtempSync(join(tmpdir(), 'fg-audit-b-'))
+  const a = tempDir('audit-a')
+  const b = tempDir('audit-b')
   const sidA = `ws-a-${process.pid}-${Date.now()}`
   const sidB = `ws-b-${process.pid}-${Date.now()}`
   try {
@@ -31,10 +32,12 @@ test('审计落点：按会话登记的工作区分流，未登记退临时目�
     rememberWorkspace({ session: { header: { id: sidB, cwd: b } } })
     assert.equal(auditTarget(sidA), join(a, '.focus-guard', 'AUDIT.log'))
     assert.equal(auditTarget(sidB), join(b, '.focus-guard', 'AUDIT.log'), '第二个会话不得复用第一个的路径')
-    // 未登记：必须落临时目录。猜一个工作区比落临时目录更坏——那是把别人的日志写脏。
-    const orphan = auditTarget(`orphan-${process.pid}-${Date.now()}`)
-    assert.ok(orphan.includes('.focus-guard') === false, '未登记会话不应落到任何工作区')
-    assert.match(orphan, /focus-guard-orphan-.*-AUDIT\.log$/)
+    // 未登记：不落任何已登记的工作区，退状态目录。猜一个工作区比这更坏——那是把别人的
+    // 日志写脏。2026-12-04 起状态目录跟工作区走（`<项目>/.focus-guard`），不再退 %TEMP%。
+    const sid = `orphan-${process.pid}-${Date.now()}`
+    const orphan = auditTarget(sid)
+    assert.ok(!orphan.startsWith(a) && !orphan.startsWith(b), '未登记会话不应落到已登记的工作区')
+    assert.equal(orphan, join(stateDir(), `focus-guard-${sid}-AUDIT.log`))
   } finally {
     setProjectDirProvider(null)
     if (saved !== undefined) process.env.FG_AUDIT_FILE = saved

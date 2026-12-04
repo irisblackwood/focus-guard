@@ -30,6 +30,13 @@ npm run bench:decision # 判定基准，准确率须为 100%
 ```
 
 - 新增/修改判定逻辑 → 必须补测试（`packages/core/tests/`），并说明"哪条闸、什么输入、期望决策"
+- **基线对比不要用 `git stash` / `git checkout --`**：本机实测这两条会把被替换的文件送进回收站
+  （一次近百个文件的改动 ≈ 几百条），事后翻回收站会误读成"测试又把源码删了"。改用
+  `node packages/core/tools/baseline.mjs -- <命令>`：`git archive HEAD` 导到临时目录再跑，仓内零写入。
+- 要造临时文件/目录 → 一律 `tempDir('tag')` / `tempFile('tag', 'ext')`（`src/core/temp.mjs`），
+  tag 写字面量；不要自己 `mkdtempSync`，`tmp-hygiene` 会红。
+  现场有残留时用 `node packages/core/tools/tmp-why.mjs <名字>` 反查是谁造的，
+  `--all` 按代次分类（现役 / 12-04 前旧代 / 状态文件）。
 - 改动能力 → 同步 `packages/core/docs/ARCH-MAP.md` 的状态表
 - 改动面向使用者 → 在 `CHANGELOG.md` 的「未发版」节追加一条（**不要**自行 bump 版本）
 - 提交信息用 `fix:` / `feat:` / `docs:` / `test:` / `chore:` 前缀，正文写"为什么"，不写"改了什么"

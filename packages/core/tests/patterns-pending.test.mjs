@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
+import { tempDir } from "../src/core/temp.mjs";
 import { appendPatternStub, pendingPatternStubs } from "../src/core/patterns.mjs";
 import { systemPromptRulesListener } from "../src/dsh/seams/prompt-rules.mjs";
 
@@ -13,7 +13,7 @@ import { systemPromptRulesListener } from "../src/dsh/seams/prompt-rules.mjs";
 // 因为模型看不见"还欠几笔"。本文件锁两件事：数得出来、数出来就注入。
 
 test("骨架写了就要数得出来；回填后归零", () => {
-  const proj = mkdtempSync(join(tmpdir(), "fg-patterns-"));
+  const proj = tempDir("patterns");
   appendPatternStub(proj, { sid: "sess_p1", reason: "明示熔断" });
   assert.equal(pendingPatternStubs(proj), 1, "写了骨架就该记 1 笔欠账");
 
@@ -26,7 +26,7 @@ test("骨架写了就要数得出来；回填后归零", () => {
 });
 
 test("有待补才注入提醒；干净时一段都不多", async () => {
-  const proj = mkdtempSync(join(tmpdir(), "fg-patterns-inject-"));
+  const proj = tempDir("patterns-inject");
   const agent = { session: { header: { id: "sess_p2", cwd: proj } } };
   const run = () =>
     systemPromptRulesListener({})({}, { agent }, async () => ({ sections: [] }));

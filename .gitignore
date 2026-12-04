@@ -22,6 +22,10 @@ _test.mjs
 .stryker-tmp/
 reports/
 
+# 手工跑 mutate / 副本类工具留下的树（2026-12-04）：整份仓库副本，含 embedded .git，
+# 一次 `git add -A` 就会把它连同 500 多个文件塞进提交
+.tmp-*/
+
 # 环境与系统
 node_modules/
 .DS_Store

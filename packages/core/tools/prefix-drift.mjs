@@ -25,8 +25,8 @@
 
 import { basename, dirname, join } from 'node:path'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync } from 'node:fs'
+import { tempDir } from '../src/core/temp.mjs'
 import { decodeSession, firstDiff, textOfMessage, walkSessionFiles } from './lib/sessionDump.mjs'
 import { attachPanel, runCost } from './lib/prefix-cost.mjs'
 
@@ -123,7 +123,7 @@ if (COST) {
  * 实测两个真实会话的卷宗段都是 2 个版本，分歧点就在「上次会话」那一行。
  */
 async function runAB() {
-  const TMP = mkdtempSync(join(tmpdir(), 'fg-prefix-ab-'))
+  const TMP = tempDir('prefix-ab')
   const savedWs = process.env.FG_WORKSPACE_FILE
   const savedAudit = process.env.FG_AUDIT_FILE
   process.env.FG_WORKSPACE_FILE = join(TMP, 'workspace.json')

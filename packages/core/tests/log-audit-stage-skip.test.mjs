@@ -13,10 +13,10 @@
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { tempDir } from '../src/core/temp.mjs';
 
 const TOOL = join(dirname(fileURLToPath(import.meta.url)), '../tools/log-audit.mjs')
 
@@ -35,7 +35,7 @@ const skipRow = (over = {}) => ({
 })
 
 function runWith(rows) {
-  const dir = mkdtempSync(join(tmpdir(), 'fg-log-audit-'))
+  const dir = tempDir('log-audit')
   const file = join(dir, 'AUDIT.log')
   writeFileSync(file, rows.map((r) => JSON.stringify(r)).join('\n') + '\n')
   const r = spawnSync('node', [TOOL], { encoding: 'utf8', env: { ...process.env, FG_AUDIT_FILE: file } })
@@ -76,7 +76,7 @@ describe('log-audit · 段跳过读数', () => {
 
 describe('log-audit · 放行不冒充拦截（C7 报表侧）', () => {
   test('risk-observed 单列，且不计入拦截行数', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'fg-log-audit-'))
+    const dir = tempDir('log-audit')
     const file = join(dir, 'AUDIT.log')
     const ts = new Date().toISOString()
     const rows = [

@@ -12,10 +12,10 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { tempFile } from '../src/core/temp.mjs';
 
-const AUDIT_TMP = join(tmpdir(), `fg-evidence-rel-${process.pid}-${Date.now()}.log`);
+const AUDIT_TMP = tempFile('evidence-rel', 'log');
 process.env.FG_AUDIT_FILE = AUDIT_TMP;
 
 // 仓库根：本文件在 <repo>/packages/core/tests/ → 上溯 3 级。

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
+import { tempDir, tempFile } from "../src/core/temp.mjs";
 import { execFileSync } from "node:child_process";
 
 // 2026-10-22：本文件专门测 **CLI 审批通道**（文件 + focusguard approve），
@@ -14,8 +14,8 @@ import { fileURLToPath } from "node:url";
 // 人类终端 `focusguard approve <id>` → 模型下一轮消费批准并放行**一次**。
 // 锁定四件事：请求生成与 id 绑定、批准幂等/防批错、消费一次性、CLI 真能写状态。
 
-process.env.FG_AUDIT_FILE = join(tmpdir(), `fg-seam-audit-${process.pid}-${Date.now()}.log`);
-process.env.FG_APPROVAL_DIR = join(tmpdir(), `fg-seam-approvals-${process.pid}-${Date.now()}`);
+process.env.FG_AUDIT_FILE = tempFile("seam-audit", "log");
+process.env.FG_APPROVAL_DIR = tempDir("seam-approvals");
 process.env.FG_SHELL = "";
 
 const gate = await import("../src/adapters/dsh/eligibility-gate.mjs");

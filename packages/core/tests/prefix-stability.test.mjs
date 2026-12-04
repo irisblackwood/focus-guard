@@ -186,12 +186,12 @@ test("跟踪器：audit 抛错不影响跟踪（观测不能拖垮装配）", ()
 // ── 接线：审计行真的会被写出来吗（2026-10-29）──────────────────────────────
 // 前面测的是纯函数；这一条测"接线在不在"。没有它，纯函数全绿也可能根本没被调用。
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from "../src/core/temp.mjs";
 
 test("接线：FG 段变了 → 写一条 prompt-prefix-shift（七字段齐）", async () => {
-  const TMP = mkdtempSync(join(tmpdir(), "fg-prefix-wire-"));
+  const TMP = tempDir("prefix-wire");
   const auditFile = join(TMP, "AUDIT.log");
   const saved = { audit: process.env.FG_AUDIT_FILE, ws: process.env.FG_WORKSPACE_FILE };
   process.env.FG_AUDIT_FILE = auditFile;
@@ -236,7 +236,7 @@ test("接线：FG 段变了 → 写一条 prompt-prefix-shift（七字段齐）"
 //   ① 观测器拿到的是 next() 返回的最终装配（含 cost 段）
 //   ② 只有 fuse 段翻转（熔断开关）时不写审计（已知合法切换,别把真抖动淹掉）
 test("接线：观测器看最终装配（含 cost 段），fuse 单独翻转不写审计", async () => {
-  const TMP = mkdtempSync(join(tmpdir(), "fg-prefix-observer-"));
+  const TMP = tempDir("prefix-observer");
   const auditFile = join(TMP, "AUDIT.log");
   const saved = { audit: process.env.FG_AUDIT_FILE, ws: process.env.FG_WORKSPACE_FILE };
   process.env.FG_AUDIT_FILE = auditFile;
@@ -309,7 +309,7 @@ test("接线：观测器看最终装配（含 cost 段），fuse 单独翻转不
 // 注释原文 "Listeners run outermost-first"）：注册在前的先跑 = 最外层。
 
 test("注册顺序：apply 后观测器在最外层，基线含 rules 追加的 workspace 段", async () => {
-  const TMP = mkdtempSync(join(tmpdir(), "fg-prefix-order-"));
+  const TMP = tempDir("prefix-order");
   const saved = { ws: process.env.FG_WORKSPACE_FILE, audit: process.env.FG_AUDIT_FILE };
   process.env.FG_WORKSPACE_FILE = join(TMP, "workspace.json");
   process.env.FG_AUDIT_FILE = join(TMP, "AUDIT.log");
@@ -385,7 +385,7 @@ test("注册顺序：apply 后观测器在最外层，基线含 rules 追加的 
 // fuse 白名单是**限次免检**，不是免检（2026-10-30）：
 // 正常熔断拨一下，连续拨第四次说明它在抖（state 读错/写错），必须报。
 test("fuse 单独翻转超过阈值 → 判 churn 并写审计", async () => {
-  const TMP = mkdtempSync(join(tmpdir(), "fg-prefix-churn-"));
+  const TMP = tempDir("prefix-churn");
   const auditFile = join(TMP, "AUDIT.log");
   const saved = { audit: process.env.FG_AUDIT_FILE, ws: process.env.FG_WORKSPACE_FILE };
   process.env.FG_AUDIT_FILE = auditFile;

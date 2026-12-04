@@ -1,8 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rmSync } from "node:fs";
+import { tempDir, tempFile } from "../src/core/temp.mjs";
 
 // 人工审批必须"看得见"（2026-10-22 人类反馈）
 // 病根：不可逆类别（rm-rf）此前只写 .focus-guard/approvals 并发 CLI 命令，而人类在 GUI 里对话，
@@ -10,14 +9,14 @@ import { join } from "node:path";
 // CLI 通道保留为 headless 兜底。
 // 本组锁：① rm-rf 返回 ask（而非 deny）；② 理由里带可读命令与请求号；③ FG_APPROVAL_SEAM=cli 可退回 deny。
 
-process.env.FG_AUDIT_FILE = join(tmpdir(), `fg-ask-audit-${process.pid}-${Date.now()}.log`);
+process.env.FG_AUDIT_FILE = tempFile("ask-audit", "log");
 process.env.FG_SHELL = "";
-process.env.FG_APPROVAL_DIR = join(tmpdir(), `fg-ask-approvals-${process.pid}`);
+process.env.FG_APPROVAL_DIR = tempDir("ask-approvals");
 
 const { gateToolCall } = await import("../src/adapters/dsh/eligibility-gate.mjs");
 const { statePath, saveState } = await import("../src/core/state.mjs");
 
-const DIR = mkdtempSync(join(tmpdir(), "fg-ask-"));
+const DIR = tempDir('ask');
 const sid = `ask-${process.pid}`;
 
 function gate(command) {

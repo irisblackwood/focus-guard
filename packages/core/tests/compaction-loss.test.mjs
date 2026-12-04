@@ -15,11 +15,12 @@
 
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, rmSync, mkdtempSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { tempDir } from '../src/core/temp.mjs';
 
-const SANDBOX = mkdtempSync(join(tmpdir(), 'fg-cl-'))
+const SANDBOX = tempDir('cl')
 const AUDIT_TMP = join(SANDBOX, 'AUDIT.log')
 process.env.FG_AUDIT_FILE = AUDIT_TMP
 

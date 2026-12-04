@@ -5,12 +5,13 @@ import { writeFileSync, readFileSync, rmSync, mkdirSync, utimesSync, statSync, e
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
+import { tempFile } from '../src/core/temp.mjs';
 
 const GUARD = fileURLToPath(new URL("../hooks/guard.mjs", import.meta.url));
 // 2026-10-29：审批目录也要沙箱。本文件用 spawnSync 跑 guard.mjs，子进程继承 process.env，
 // 于是触发 rm-rf 闸的用例会把 `pending_request.json` 写进真实 `.focus-guard/approvals/`。
 // 实测：逐个文件跑 65 个测试，本文件与 eligibility / integration 是仅有的三个泄漏源。
-process.env.FG_APPROVAL_DIR = join(tmpdir(), `fg-acceptance-approvals-${process.pid}-${Date.now()}`);
+process.env.FG_APPROVAL_DIR = tempFile('acceptance-approvals', '');
 // 母版层模块（v3.0.5 拆分）：常量表与红线表的唯一真相源，工程自检须读这里而非 guard.mjs
 const CONSTANTS = fileURLToPath(new URL("../src/core/constants.mjs", import.meta.url));
 // 2026-10-27：原先三处用正则从 `constants.mjs` 的**源码文本**里抠值（`ENGINE_VERSION`、
@@ -31,7 +32,7 @@ let seq = 0;
 function freshDir() {
   // 2026-11-01（P0-1）：目录名带上 RUN，否则 after 钩子的 `includes(RUN)` 匹配不到，
 // 每跑一次留 15 个空目录——实测确认过，就是这条漏的。
-  const dir = join(tmpdir(), `focus-guard-test-${RUN}-${seq++}`);
+  const dir = tempFile('test', '');
   mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -1720,7 +1721,7 @@ describe("3.0.2 尾置批示与外接桥", () => {
     assert.equal(assess("echo aGk= | base64 --decode | node").verdict, "block", "解码后执壳应判 block");
     assert.equal(assess("rsync -a ./out @backup-host:/srv/").verdict, "flag", "向远程主机复制应判 flag");
     // 外判模型契约：模型判 block → 透传；模型失败 → 回退启发式
-    const fakeModel = join(tmpdir(), `focus-guard-fake-model-${RUN}.mjs`);
+    const fakeModel = tempFile('fake-model', 'mjs');
     writeFileSync(
       fakeModel,
       `let r="";process.stdin.setEncoding("utf8");process.stdin.on("data",d=>r+=d);process.stdin.on("end",()=>{process.stdout.write(JSON.stringify({verdict:"block",reasons:["模型判定"]}))});`

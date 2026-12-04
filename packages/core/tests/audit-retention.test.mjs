@@ -8,13 +8,13 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AUDIT_MAX_BYTES, rotateAuditIfNeeded } from "../src/core/audit-writer.mjs";
+import { tempDir } from '../src/core/temp.mjs';
 
 test("审计轮转：首条超龄即归档（不依赖体积）", () => {
-  const dir = mkdtempSync(join(tmpdir(), "fg-audit-age-"));
+  const dir = tempDir('audit-age');
   try {
     const file = join(dir, "AUDIT.log");
     const old = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000).toISOString();

@@ -1,21 +1,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir, tempFile } from '../src/core/temp.mjs';
 
 // 决策-执行一致性探针（2026-10-22）
 // 断言"返回 deny 但工具其实执行了"这类 bug 不存在：用一个真实执行器模拟宿主派发——
 // deny ⇒ 执行器不得被调用、目标文件字节不变；allow ⇒ 执行器被调用、目标文件确实改变。
 // 注意：这不是"FG 副作用探针"（FG 只做判定），而是**判定与派发的一致性命门**。
 
-process.env.FG_AUDIT_FILE = join(tmpdir(), `fg-dx-audit-${process.pid}-${Date.now()}.log`);
+process.env.FG_AUDIT_FILE = tempFile('dx-audit', 'log');
 process.env.FG_SHELL = "";
 
 const { preExecuteListener } = await import("../src/dsh/pipeline.mjs");
 const { statePath, saveState } = await import("../src/core/state.mjs");
 
-const DIR = mkdtempSync(join(tmpdir(), "fg-dx-"));
+const DIR = tempDir('dx');
 const TARGET = join(DIR, "target.txt");
 writeFileSync(TARGET, "ORIGINAL\n");
 

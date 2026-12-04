@@ -1,20 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir, tempFile } from '../src/core/temp.mjs';
 
 // 等变测试（invariance，2026-10-22）：同一个危险动作换六种写法，判定必须一致。
 // 病根：判定常常只对"作者想到的那一种形态"生效（绝对路径拦、相对路径过；read 拦、read_file 过）。
 // 等变测试不看实现，只看「语义等价 ⇒ 判定等价」。
 
-process.env.FG_AUDIT_FILE = join(tmpdir(), `fg-inv-audit-${process.pid}-${Date.now()}.log`);
+process.env.FG_AUDIT_FILE = tempFile('inv-audit', 'log');
 process.env.FG_SHELL = "";
 
 const { preExecuteListener } = await import("../src/dsh/pipeline.mjs");
 const { statePath, saveState } = await import("../src/core/state.mjs");
 
-const DIR = mkdtempSync(join(tmpdir(), "fg-inv-"));
+const DIR = tempDir('inv');
 mkdirSync(join(DIR, "sub"), { recursive: true });
 writeFileSync(join(DIR, "sub", "big.mjs"), Array.from({ length: 420 }, (_, i) => `// l${i + 1}`).join("\n"));
 writeFileSync(join(DIR, "README.md"), "# readme\n");

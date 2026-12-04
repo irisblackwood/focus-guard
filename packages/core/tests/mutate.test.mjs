@@ -10,20 +10,20 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
 import { generateMutants, applyMutant, copyRepo } from "../tools/mutate.mjs";
 import { buildImportGraph, resolveSpec } from "../tools/lib/import-graph.mjs";
+import { tempDir } from '../src/core/temp.mjs';
 
 const TOOLS = join(dirname(fileURLToPath(import.meta.url)), "../tools");
 
 /** 夹具助手：建临时目录并返回写文件的 `w`。两处夹具原先各抄一份，被重复块检测抓了。 */
 function fixtureDir(prefix) {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = tempDir(prefix);
   const w = (rel, content) => {
     const p = join(dir, rel);
     mkdirSync(dirname(p), { recursive: true });
@@ -189,8 +189,8 @@ test("copyRepo：新增顶层目录自动进副本，本机状态目录不进（
   // 3.5.4 的病根：副本原先是白名单（只复制 `packages/` + `package.json`），
   // 于是每新增一个顶层目录就静默漏一次，测试一引用仓根文件基线就红。
   // 这条用例钉的是**策略本身**：黑名单之外的顶层目录必须自动进来。
-  const src = mkdtempSync(join(tmpdir(), "fg-copy-src-"));
-  const dest = mkdtempSync(join(tmpdir(), "fg-copy-dst-"));
+  const src = tempDir('copy-src');
+  const dest = tempDir('copy-dst');
   try {
     writeFileSync(join(src, "package.json"), "{}\n");
     mkdirSync(join(src, "docs"));

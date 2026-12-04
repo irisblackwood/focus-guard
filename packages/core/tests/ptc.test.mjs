@@ -1,8 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
+import { tempDir, tempFile } from "../src/core/temp.mjs";
 
 // FGA-PTC 两块补口（2026-10-18，主图 L3）
 //   FGA1 默认只读：写类工具 / 变更型 shell 未授权即拦（此前只有"高危清单"这一层，
@@ -11,9 +10,9 @@ import { tmpdir } from "node:os";
 //        不可逆类别（rm-rf / drop-database / git-push-force / write-system-path）仍走人工
 // 两个开关都默认关，测试里显式打开，避免主线语义被悄悄改掉。
 
-process.env.FG_AUDIT_FILE = join(tmpdir(), `fg-ptc-audit-${process.pid}-${Date.now()}.log`);
+process.env.FG_AUDIT_FILE = tempFile("ptc-audit", "log");
 // 审批目录必须指向 tmpdir：人工闸门会写 pending_request.json，不能污染真实工作区
-process.env.FG_APPROVAL_DIR = join(tmpdir(), `fg-ptc-approvals-${process.pid}-${Date.now()}`);
+process.env.FG_APPROVAL_DIR = tempDir("ptc-approvals");
 process.env.FG_SHELL = "";
 
 const gate = await import("../src/adapters/dsh/eligibility-gate.mjs");

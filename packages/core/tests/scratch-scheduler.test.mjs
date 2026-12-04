@@ -11,10 +11,19 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync, utimesSync, readdirSync, rmSync, readFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync, utimesSync, readdirSync, rmSync, readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { planRule, sweep, scratchAlert, ZONES, EVICT_FLOOR_MS, FG_SCRATCH_FILE_RE, FG_SCRATCH_DIR_RE } from '../src/core/scratch.mjs'
-import { tmpDir } from './lib/tmp.mjs'
+import {
+  planRule,
+  sweep,
+  scratchAlert,
+  ZONES,
+  EVICT_FLOOR_MS,
+  FG_SCRATCH_FILE_RE,
+  FG_SCRATCH_DIR_RE,
+  FG_SCRATCH_PATH_RE,
+} from '../src/core/scratch.mjs'
+import { tempDir, tempFile, readLedger } from '../src/core/temp.mjs'
 
 /** 目录树里所有 .mjs 的绝对路径（不用 shell grep：跨平台引号与盘符路径都要额外处理）。 */
 function walkMjs(dirUrl) {
@@ -73,7 +82,7 @@ test('规划：本会话状态文件豁免上限淘汰（否则会清空自己�
 })
 
 test('调度：目录连带内容一起删，类型不符的跳过', () => {
-  const dir = tmpDir('sched')
+  const dir = tempDir('sched')
   try {
     for (let i = 0; i < 4; i++) {
       const d = join(dir, `fg-t-old-${i}`)
@@ -105,21 +114,63 @@ test('调度：目录连带内容一起删，类型不符的跳过', () => {
   }
 })
 
-test('调度：失败进 failures 而不是消失——这是三次失效都没被发现的根因', () => {
-  const missing = join(tmpDir('gone'), 'not-there')
-  rmSync(join(missing, '..'), { recursive: true, force: true }) // 父目录也删掉
-  const report = sweepDir(missing, [{ id: 'f', kind: 'file', re: FG_SCRATCH_FILE_RE, cap: 0 }])
+test('调度：无扩展名的 path 不会被目录规则遮住（类型不符要能走到下一条）', () => {
+  // `tempFile(tag, '')` 造的是 `fg-t-<tag>-<pid>-<seq>`，**没有扩展名**。这个形状同时
+  // 匹配目录正则；原实现只按名字取第一条规则，取了目录规则后因类型不符 `continue`，
+  // 不会回退到下一条文件规则——于是这类文件永远清不掉，被 kill 一次就永久留一个。
+  const dir = tempDir('path-kind')
+  try {
+    const stale = new Date(Date.now() - 2 * 3600e3)
+    const p = join(dir, 'fg-t-shape-1234-0')
+    writeFileSync(p, 'x')
+    utimesSync(p, stale, stale)
+    mkdirSync(join(dir, 'fg-t-shape-ABCDEF')) // 真目录：不许被 path 规则删
 
-  assert.equal(report.removed, 0)
-  assert.equal(report.failures.length, 1, 'readdir 失败必须被记录')
-  assert.equal(report.failures[0].phase, 'readdir')
-  const line = scratchAlert(report)
-  assert.match(line, /清理失败 1 项/, '必须能生成给模型看的告警')
-  assert.match(line, /EPERM\/EBUSY/, '必须给出可执行的下一步，而不是只报「失败了」')
+    const report = sweepDir(dir, [
+      { id: 'dir', kind: 'dir', re: FG_SCRATCH_DIR_RE, ttlMs: 3600e3 },
+      { id: 'path', kind: 'file', re: FG_SCRATCH_PATH_RE, ttlMs: 3600e3 },
+    ])
+    assert.equal(report.removed, 1, '只该删那个过期的 path 文件')
+    assert.equal(existsSync(p), false, '无扩展名的 path 必须被清')
+    assert.equal(existsSync(join(dir, 'fg-t-shape-ABCDEF')), true, '目录不该被 path 规则收走')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('调度：目录不存在算跳过，真失败才进 failures', () => {
+  // 不存在 = 没有东西可清，不是清理失败。此前两种都进 failures，于是新装环境首次运行
+  // 必然报一条 ENOENT，把真正的 EPERM/EBUSY 埋进噪音（2026-12-04 加 tmp 区时暴露）。
+  const missing = join(tempDir('gone'), 'not-there')
+  const skipped = sweepDir(missing, [{ id: 'f', kind: 'file', re: FG_SCRATCH_FILE_RE, cap: 0 }])
+  assert.equal(skipped.failures.length, 0, '不存在的目录不该记成失败')
+  assert.ok(skipped.skipped.length > 0, '应记为跳过')
+
+  // 真失败：路径被同名文件占住 → readdir 抛 ENOTDIR
+  const blocked = tempFile('blocked', 'txt')
+  writeFileSync(blocked, 'x')
+  try {
+    const report = sweepDir(blocked, [{ id: 'f', kind: 'file', re: FG_SCRATCH_FILE_RE, cap: 0 }])
+    assert.equal(report.removed, 0)
+    assert.equal(report.failures.length, 1, 'readdir 失败必须被记录')
+    assert.equal(report.failures[0].phase, 'readdir')
+    // 扫不动 ≠ 收不掉。`readdir` 失败时一次删除都没发生过，落 `scan-fail`；
+    // 记成 `reap-fail` 会让反查给出「TTL 回收失败，要查谁握着它」——而它根本不在回收名单里。
+    const mine = (op) =>
+      readLedger().filter((r) => r.op === op && (r.failures || []).some((f) => f.path === blocked))
+    assert.equal(mine('scan-fail').length, 1, 'readdir 失败必须落 scan-fail')
+    assert.equal(mine('reap-fail').length, 0, '扫不动不能记成收不掉')
+    assert.equal(mine('scan-fail')[0].failures[0].phase, 'readdir', '阶段要跟着记，否则事后无法区分')
+    const line = scratchAlert(report)
+    assert.match(line, /清理失败 1 项/, '必须能生成给模型看的告警')
+    assert.match(line, /EPERM\/EBUSY/, '必须给出可执行的下一步，而不是只报「失败了」')
+  } finally {
+    rmSync(blocked, { force: true })
+  }
 })
 
 test('调度：干净时告警为空串——正常路径零注入成本', () => {
-  const dir = tmpDir('clean')
+  const dir = tempDir('clean')
   try {
     writeFileSync(join(dir, 'notes.txt'), 'x') // 不在白名单
     const report = sweepDir(dir, [{ id: 'f', kind: 'file', re: FG_SCRATCH_FILE_RE, cap: 10 }])
@@ -131,10 +182,16 @@ test('调度：干净时告警为空串——正常路径零注入成本', () =>
   }
 })
 
-test('单一调度点：recursive 删除只许出现在 scratch.mjs', () => {
+test('单一调度点：扫描式递归删除只许出现在 scratch.mjs', () => {
   // 其余 `rmSync(force)` 都是「就地清自己刚写的中间文件」（原子写的 .tmp、审计轮转、
   // 备份保留数），不是调度——它们的路径不是扫出来的，是当场构造的。
   // 判据取 `recursive` 是因为只有「连根拔一棵目录树」才需要统一决策：删错了不可逆。
+  //
+  // 两处允许，性质不同：
+  //   · `core/scratch.mjs` —— 删**扫出来的候选**，判据一旦写宽就会删到别人的东西，
+  //     所以它必须是唯一决策点；
+  //   · `core/temp.mjs`    —— 删**自己 created 里记着的路径**，来源是本进程当场构造的，
+  //     不存在「认错命名」的可能（2026-12-04 工具侧收口时新增）。
   const hits = [];
   for (const f of walkMjs(new URL('../src', import.meta.url))) {
     // 只认「rmSync 带 recursive」：`mkdirSync(recursive: true)` 遍地都是，与调度无关
@@ -142,7 +199,11 @@ test('单一调度点：recursive 删除只许出现在 scratch.mjs', () => {
       hits.push(f.split(/[\\/]src[\\/]/).pop().replace(/\\/g, '/'))
     }
   }
-  assert.deepEqual(hits.sort(), ['core/scratch.mjs'], `递归删除只能出现在统一调度里，实际：${hits.join(', ')}`)
+  assert.deepEqual(
+    hits.sort(),
+    ['core/scratch.mjs', 'core/temp.mjs'],
+    `递归删除只能出现在统一调度与自己创建路径的清理里，实际：${hits.join(', ')}`,
+  )
 })
 
 test('契约：常驻规则都必须带 TTL——否则残留要等到超上限才清', () => {
@@ -158,7 +219,7 @@ test('注入：失败告警只报一次——不刷屏，但下次仍然失败�
   // prompt-rules 取出并清空。原实现失败全进 `catch {}`，模型永远不知道，
   // 所以三次失效全靠人翻 %TEMP%。缺这条断言，接线断了也没人发现（段名被删仍是全绿）。
   const prev = process.env.FG_STATE_DIR
-  process.env.FG_STATE_DIR = tmpDir('alert')
+  process.env.FG_STATE_DIR = tempDir('alert')
   try {
     const { systemPromptRulesListener } = await import('../src/dsh/seams/prompt-rules.mjs')
     const { saveState, statePath } = await import('../src/core/state.mjs')
@@ -187,11 +248,11 @@ test('注入：失败告警只报一次——不刷屏，但下次仍然失败�
 })
 
 test('契约：统一入口造的名字必须被调度器认得', () => {
-  const dir = tmpDir('probe')
+  const dir = tempDir('probe')
   const base = dir.split(/[\\/]/).pop()
   assert.match(base, /^fg-t-probe-[A-Za-z0-9]+$/, `临时目录命名不符：${base}`)
   assert.match(base, FG_SCRATCH_DIR_RE, '产生端与清理端必须共用同一个前缀常量')
-  // 文件命名规则同样要自洽，否则 tmpFile 造的东西只能靠 exit 钩子
+  // 文件命名规则同样要自洽，否则 tempFile 造的东西只能靠 exit 钩子
   assert.match(`fg-t-x-1-a.log`, FG_SCRATCH_FILE_RE)
   assert.ok(EVICT_FLOOR_MS >= 600e3, '年龄下界过小会让正在跑的测试被删')
 })

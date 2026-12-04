@@ -31,10 +31,10 @@
 
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, readdirSync, statSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync, rmSync } from "node:fs";
 import { dirname, join } from 'node:path'
-import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
+import { tempDir } from '../src/core/temp.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url))
 const repoRoot = join(here, '..', '..', '..')
@@ -142,13 +142,13 @@ childEnv.FG_RUN_ID = runId
 // P0-1（2026-11-01）：测试产物全部落进一次性沙箱，跑完整体删。
 //
 // 第一次修只改了 `FG_STATE_DIR`——那只管状态文件，**漏掉了另一半**：61 个测试文件里
-// 约 100 处 `join(tmpdir(), 'fg-…')`（审计 log / 审批目录 / 卷宗 md / 夹具目录），
+// 约 100 处 `tempFile('x', '')`（审计 log / 审批目录 / 卷宗 md / 夹具目录），
 // 它们直接落在 %TEMP% 根，跑一次全量就留 655 个条目。实测确认过。
 //
 // 改法不是去改那 100 处，而是**把子进程的 tmpdir() 整体换掉**：`os.tmpdir()` 读
 // TEMP/TMP（Windows）与 TMPDIR（POSIX），三个都指过去，所有 `join(tmpdir(), …)` 自动进沙箱。
 // 一处改动覆盖全部测试文件，且对将来新增的测试同样生效。
-const testStateDir = mkdtempSync(join(tmpdir(), 'fg-test-'))
+const testStateDir = tempDir('test')
 childEnv.FG_STATE_DIR = testStateDir
 // 测试不生成环境指纹（2026-11-07）：会话启动会自动 spawn 生成器，测试里那属于副作用噪音，
 // 且会让「真实工作区未被触碰」类断言多一个写入者。显式关掉，行为回到可预期。
@@ -174,8 +174,93 @@ const timeoutMs = Number(process.env.FG_TEST_TIMEOUT_MS) || (wrapped ? 30 * 60_0
 const testConcurrency = process.env.FG_TEST_CONCURRENCY || '4'
 
 const run = wrapped
-  ? spawnSync(wrapped, { cwd: repoRoot, stdio: 'inherit', shell: true, env: childEnv, timeout: timeoutMs })
-  : spawnSync('node', ['--test', `--test-concurrency=${testConcurrency}`, ...files], { cwd: repoRoot, stdio: 'inherit', env: childEnv, timeout: timeoutMs })
+  ? spawnSync(wrapped, {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      shell: true,
+      env: childEnv,
+      timeout: timeoutMs,
+      maxBuffer: 64 * 1024 * 1024,
+    })
+  : spawnSync('node', ['--test', `--test-concurrency=${testConcurrency}`, ...files], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      env: childEnv,
+      timeout: timeoutMs,
+      maxBuffer: 64 * 1024 * 1024,
+    })
+// 输出不再直接透传（`stdio:'inherit'` 拿不到文本），改为捕获后一次写完，
+// 再在**尾部**给一份失败清单：`文件:行号  测试名`。
+//
+// 为什么要这份清单：`node --test` 的 TAP 里，失败散在几万行中间，而且父 suite 会把
+// 子测试的失败重复报一遍。人排查时只能 `grep "not ok" -A 6` 再逐条对齐 location，
+// 一次没读全就得重跑——这正是「一个小改动跑一遍测试」的成因。清单把「哪条红了、
+// 在哪个文件的哪一行、第一行错误是什么」压成一眼能看完的几行。
+const rawOut = `${run.stdout || ''}${run.stderr || ''}`
+if (rawOut) process.stdout.write(rawOut)
+
+/** TAP 失败块 → `{ loc, name, err, nested }`。 */
+function failureDigest(text) {
+  const out = []
+  let cur = null
+  const flush = () => {
+    if (cur) out.push(cur)
+    cur = null
+  }
+  for (const line of text.split('\n')) {
+    const m = /^(\s*)not ok \d+ - (.*)$/.exec(line)
+    if (m) {
+      flush()
+      cur = { loc: '', name: m[2].trim(), err: '', nested: false, block: false }
+      continue
+    }
+    if (!cur) continue
+    const loc = /^\s*location:\s*'?([^'\n]+)'?/.exec(line)
+    if (loc && !cur.loc) cur.loc = loc[1].trim()
+    if (cur.block) {
+      // `error: |` 的正文另起一行：取第一行有内容的作为摘要（YAML 的块标记不是错误）
+      const t = line.trim()
+      if (t && t !== '...') {
+        cur.err = t
+        cur.block = false
+      }
+      continue
+    }
+    const err = /^\s*error:\s*(.*)$/.exec(line)
+    if (err && !cur.err) {
+      const v = err[1].trim()
+      if (v === '|' || v === '|-' || v === '>' || v === '>-') cur.block = true
+      else cur.err = v
+    }
+  }
+  flush()
+  // `N subtest failed` 是父 suite 的转述，不是新信息：标出来，排在后面。
+  for (const d of out) {
+    const msg = d.err.replace(/^['"]|['"]$/g, '')
+    d.nested = /^\d+\s+subtests?\s+failed$/i.test(msg)
+  }
+  return out.sort((a, b) => Number(a.nested) - Number(b.nested))
+}
+
+/** `E:\repo\packages\core\tests\x.test.mjs:717:3` → `packages/core/tests/x.test.mjs:717` */
+function relLoc(loc) {
+  const un = loc.replace(/\\\\/g, '\\')
+  const m = /^(.*?):(\d+)(?::\d+)?$/.exec(un)
+  if (!m) return un
+  let file = m[1]
+  if (file.toLowerCase().startsWith(repoRoot.toLowerCase())) file = file.slice(repoRoot.length)
+  return `${file.replace(/^[\\/]/, '').replace(/\\/g, '/')}:${m[2]}`
+}
+
+const failures = failureDigest(rawOut)
+if (failures.length) {
+  console.error(`\n[audit-isolation] ══ 失败清单 ${failures.length} 条（文件:行号）══════════════════`)
+  for (const f of failures) {
+    console.error(`  ${f.nested ? '· ' : '✗ '}${relLoc(f.loc) || '(无 location)'}  ${f.name}`)
+    if (f.err && !f.nested) console.error(`      ${f.err.slice(0, 160)}`)
+  }
+  console.error('[audit-isolation] ══════════════════════════════════════════════════\n')
+}
 const after = snapshot(realAudit)
 const added = linesAfter(realAudit, before.lines)
 // 2026-10-31：原先是 `l.includes('"run":"' + runId + '"')` —— **硬编码了审计行的 JSON

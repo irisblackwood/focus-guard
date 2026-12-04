@@ -17,15 +17,13 @@ await import("../src/adapters/dsh/tool-kinds.mjs");
 import { test, describe, after } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
-import { readFileSync, rmSync, existsSync, writeFileSync, mkdtempSync } from "node:fs";
-
+import { readFileSync, rmSync, existsSync, writeFileSync } from "node:fs";
 // —— 审计沙箱：必须在任何 applyEligibility 调用之前生效 ——
-const AUDIT_TMP = join(tmpdir(), `fg-integration-audit-${process.pid}-${Date.now()}.log`);
+const AUDIT_TMP = tempFile('integration-audit', 'log');
 process.env.FG_AUDIT_FILE = AUDIT_TMP;
 // 2026-10-29：审批目录同样要沙箱。此前本文件触发 strictGateHit 的用例会把
 // `pending_request.json` 写进真实 `.focus-guard/approvals/`（实测确认）。见 eligibility.test.mjs 同处注释。
-const APPROVAL_TMP = join(tmpdir(), `fg-integration-approvals-${process.pid}-${Date.now()}`);
+const APPROVAL_TMP = tempFile('integration-approvals', '');
 process.env.FG_APPROVAL_DIR = APPROVAL_TMP;
 
 import { loadProfile } from "../src/core/profileLoader.mjs";
@@ -33,6 +31,7 @@ import { checkEligibility, profileScope } from "../src/core/checkEligibility.mjs
 import { decide } from "../src/core/decisionEngine.mjs";
 import { applyEligibility, gateToolCall, grantsFor, resetGrants, gatedReasonOf } from "../src/adapters/dsh/eligibility-gate.mjs";
 import { redlineExempt } from "../src/core/redlines.mjs";
+import { tempDir, tempFile } from '../src/core/temp.mjs';
 
 after(() => {
   // ⚠ 必须"恢复为沙箱路径"而不是 delete：node --test 的多文件可能共享进程，
@@ -565,10 +564,10 @@ describe("g. 取证闸：新建文件不死锁（任务 C 已修）", () => {
 
   // 造一个"有会话状态、但本会话无任何取证记录"的 guard 状态文件。
   // 用 statePath 注入，既不碰真实 tmpdir 状态，也不依赖 guard.mjs。
-  const stateFile = join(tmpdir(), `fg-state-${process.pid}-${Date.now()}.json`);
+  const stateFile = tempFile('state', 'json');
   writeFileSync(stateFile, JSON.stringify({ fused: false, probation: false, readSet: {} }), "utf8");
 
-  const dir = mkdtempSync(join(tmpdir(), "fg-evidence-"));
+  const dir = tempDir('evidence');
   const existing = join(dir, "exists.txt");
   writeFileSync(existing, "v1", "utf8");
   const fresh = join(dir, "brand-new.txt"); // 故意不创建：模拟"新建文件"

@@ -5,8 +5,8 @@
 import { execFileSync } from "node:child_process";
 import { writeFileSync, rmSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { statePath } from "../src/core/state.mjs";
+import { tempFile } from '../src/core/temp.mjs';
 
 const engines = process.argv.slice(2);
 if (!engines.length) {
@@ -32,7 +32,7 @@ const stateOf = (sid) => statePath(`${sid}-${RUN}`);
 const clear = (sid) => rmSync(stateOf(sid), { force: true });
 const seed = (sid, patch) => writeFileSync(stateOf(sid), JSON.stringify({ ...JSON.parse(readFileSync(stateOf(sid), "utf8")), ...patch }));
 
-const fixtures = join(tmpdir(), `fg-bench-${RUN}`);
+const fixtures = tempFile('bench', '');
 mkdirSync(fixtures, { recursive: true });
 const bigFile = join(fixtures, "big.txt");
 writeFileSync(bigFile, "x".repeat(100 * 1024));

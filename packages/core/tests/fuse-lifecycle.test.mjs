@@ -16,11 +16,11 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from '../src/core/temp.mjs';
 
-const WORK = mkdtempSync(join(tmpdir(), "fg-fuselife-"));
+const WORK = tempDir('fuselife');
 process.env.FG_AUDIT_FILE = join(WORK, "AUDIT.log");
 process.env.FG_STATUS_FILE = join(WORK, "status.json");
 

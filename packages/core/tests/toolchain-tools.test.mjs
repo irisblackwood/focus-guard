@@ -15,8 +15,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -28,6 +27,7 @@ import {
   cappedScore,
 } from "../tools/lib/health-core.mjs";
 import { has, positionals, repoRoot } from "../tools/lib/cli.mjs";
+import { tempDir } from '../src/core/temp.mjs';
 
 const TOOLS = join(dirname(fileURLToPath(import.meta.url)), "../tools");
 
@@ -36,7 +36,7 @@ const TOOLS = join(dirname(fileURLToPath(import.meta.url)), "../tools");
  * 返回 { dir, run, cleanup }——`run` 在假仓库上跑指定工具。
  */
 function fixture(files) {
-  const dir = mkdtempSync(join(tmpdir(), "fg-tool-"));
+  const dir = tempDir('tool');
   for (const [rel, content] of Object.entries(files)) {
     const p = join(dir, "packages/core", rel);
     mkdirSync(dirname(p), { recursive: true });

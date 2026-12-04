@@ -43,10 +43,10 @@
  */
 
 import { spawnSync } from 'node:child_process'
-import { readFileSync, writeFileSync, rmSync, mkdtempSync } from 'node:fs'
+import { readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { join, dirname, resolve, basename, relative, sep } from 'node:path'
-import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
+import { tempDir } from '../src/core/temp.mjs'
 import { buildImportGraph } from './lib/import-graph.mjs'
 import { generateMutants, applyMutant } from './lib/mutation-ops.mjs'
 import { copyRepo } from './lib/repo-copy.mjs'
@@ -293,7 +293,7 @@ function runSurvey() {
   // 分片按取模切：源码顺序稳定，同输入同分片，结果可复现。
   if (SHARD) targets = targets.filter((_, k) => k % SHARD.of === SHARD.index)
   const { plans } = planTargets(targets, g)
-  const work = mkdtempSync(join(tmpdir(), 'fg-mutate-'))
+  const work = tempDir('mutate')
   copyRepo(REPO, work)
   const rows = []
   try {
@@ -346,7 +346,7 @@ function main() {
   }
 
   // 复制到临时目录：真实源码永不被改
-  const work = mkdtempSync(join(tmpdir(), 'fg-mutate-'))
+  const work = tempDir('mutate')
   copyRepo(REPO, work)
 
   const results = []

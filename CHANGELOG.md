@@ -1,6 +1,6 @@
 # 变更记录（CHANGELOG）
 
-> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-12-03
+> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-12-04
 
 > **受众口径**（2026-10-27 定，全文见 `docs/RELEASE-POLICY.md` 第一节）
 > - 本文件是**发布记录**。`fix(...)` 前缀只表示「这一条改的是缺陷」，**不表示用户已受影响**。
@@ -225,9 +225,211 @@
   - 会话启动的证据由 `rules-registered` 承担（每会话一行、含引擎版本）。
 - docs: 〔开发期〕`cordis.patch.yml` 的安装说明改成两种布局都能对上
   - 原文 `dsh plugin add <本仓库 packages/core 目录>` 装在别人机器上没有可执行的含义。
+- test(tmp): 〔开发期〕跑完全量不再往 `%TEMP%` 堆垃圾
+  - 11-28 建了 `tests/lib/tmp.mjs`（`tmpDir` / `tmpFile`，进程 exit 自删），当时的结论是
+    「旧测试不改，兜底已能覆盖」。但兜底的唯一调度点是**会话启动**，而跑 `node --test`
+    从不启动会话——37 个不自清的测试从那天起一次都没被收过，实测积到 252 个 `fg-*`。
+  - 改法不是"补 after()"（这条约定已经失败过一次）：73 个文件的 `mkdtempSync(join(tmpdir(),…))`
+    与 `join(tmpdir(),…)` 全部收敛到 `tmpDir` / `tmpFile`，再加一条静态闸挡住新写的。
+  - 闸只抓**造**不抓**读**：`readdirSync(tmpdir())`、`p.replace(tmpdir(), '<tmp>')` 放行——
+    它们是读和显示，逼作为一行日志改 import 属于误伤。
+  - **钉住**：`tests/tmp-hygiene.test.mjs` 2 条；全量 970 条前后 `%TEMP%` 的 `fg-*` 计数 252 → 252
+    （此前每轮增约 8 条）。
+- fix(dsh): 〔开发期〕动作退役后测试跟着走
+  - `start-fired` 退役时 lifecycle 与 seams 两条用例仍断言旧名，全量跑红；单独跑也红，
+    只是此前没人跑全量，所以一直没人看见。
+  - `RETIRED_ACTIONS` 把承接者写成 `reset-fired`（心跳每回合开轮），与实现注释里的
+    `rules-registered` 相反，一并改正。
+  - 新增对账闸：测试里不许出现 `action === '<退役名>'`。不同步断言的两种结局都不好——
+    红（还算看得见），或被一条历史行蒙对。
 
+### 临时资源：测试与工具合成一个入口（2026-12-04）
+
+- fix(core): 〔开发期〕`tools/` 八个工具改走 `src/core/temp.mjs`
+  - 病根与测试侧同形：各自 `mkdtempSync(join(tmpdir(), 'fg-xxx-'))`，落点在用户可见的
+    `%TEMP%` 根。四个自删，`selftest` 只删四个落点里的两个（卷宗与 approvals 一直留着），
+    `release` 的两个 notes 文件从来不删——「清没清」取决于作者当时记不记得。
+  - 现在统一落 `stateDir()/tmp`、命名 `fg-t-`，退出由 `dispose()` 整体删；
+    被 kill 时由 `scratch` 的 `tmp` 区按 TTL 收。`%TEMP%` 根只留一个 `focus-guard`。
+  - `install-check` 的跨进程锁也搬进 `stateDir`：崩一次不再在临时目录根留一个 `.lock`。
+  - `sweep` 的 readdir 把 ENOENT 记为跳过而非失败——新装环境首次运行不再报「清理失败 ENOENT」，
+    真正的 EPERM/EBUSY 才进告警。
+  - 顺带修掉自检两条依赖 cwd 的用例：`a.md` / `b.txt` 走相对路径会被展开进 `packages/`，
+    从 `packages/core` 跑即命中改动面闸——那条「验第1层」的用例实际在验「cwd 在哪」。
+    其中 `b.txt` 一直靠上一条被拦时顺带置的 `valueGateSeen` 放行。
+- refactor(core): 〔开发期〕两侧合成一个入口——`tests/lib/tmp.mjs` 删除
+  - **为什么上午那版还不算合**：同一条规则（造了就在进程退出时删）被实现两遍，
+    落点还不一样（`%TEMP%` 根 vs `stateDir()/tmp`）。改一处漏一处的形态没变，
+    只是把「工具会不会忘」换成「两套要不要同步」。
+  - **判据换了**：临时文件不属测试也不属工具，属**进程**——进程一死它就是垃圾。
+    所以造与删都只能在 `src/core/temp.mjs` 一处；测试通过 `FG_STATE_DIR` 重定向自动进沙箱，
+    工具落真实状态目录，同一个函数两句话说完。
+  - **改法**：`tests/lib/tmp.mjs` 删除，98 个文件与 173 处调用改指 `tempDir` / `tempFile` /
+    `dispose`；`SCRATCH_TMP_PREFIX` 从清扫端（`scratch.mjs`）移到产生端（`temp.mjs`），
+    正则由它生成——清扫端跟着产生端走。`scratch` 的 `tool-scratch` 区随之改名 `tmp`。
+  - **别把「替代实现」当夹具**：`audit-isolation-branches` 原先在沙箱里手写一份假 `tmp.mjs`。
+    假货与真品一旦分叉，这条测试保护的就是仓库里不存在的东西。改成复制真文件
+    （`temp.mjs` + `tempPath.mjs`，两个文件、一条依赖）。
+  - **钉住**：`temp-entry.test.mjs` 10 条——落点、清理契约、不创建文件、空扩展名、tag 净化、
+    子进程正常退出真的删、`FG_KEEP_TMP` 只豁免 exit 不豁免 `dispose`、幂等、不撞名、
+    `tests/lib` 下不许再长出第二份入口；`tmp-hygiene` 的白名单缩回两处（判据自身 +
+    `tempPath.mjs`），并新增「`tests/lib` 只该有 `harness.mjs`」。
+- feat(tools): 〔开发期〕`tmp-why`——临时文件能反查父文件，旧产物按代次归因
+  - **要解决的问题**：`E:\DSH\.fg-tmp` 那次核查，91 个条目、25 种旧前缀，只能逐个 `grep` 猜，
+    最后交出的结论是「代码里零命中」。那不是答案，是没证据。名字里只有调用方随手写的 tag，
+    且常经 helper 转发（`harness.sandbox(tag)` → `tempDir(tag)`），grep 追不到源头。
+  - **改法**：`temp.mjs` 每造一个写一行 `stateDir()/tmp-ledger.jsonl`，`site` 从调用栈取，
+    连同 `pid` / `at` / `tag` / `kind`；`tools/tmp-why.mjs` 读账本给出「父文件:行 + 进程是否还活着」。
+  - **没有账本也能给方向**：按落点判代次——`stateDir()/tmp` 是现役，`tmpdir()` 根是 12-04 前；
+    形态只用于区分临时资源与状态文件（`focus-guard-*.json` 不算垃圾）。位置即版本号，
+    这一层不依赖任何会被删掉的文件。
+  - **历史旧文件有第三条路**：现役源码零命中时用 `git log -S fg-<tag>` 找出动过这个名字的提交。
+    `fg-ttl-…` 就是这样定位到当初造它的两次提交——产物还在、代码已删时，这是唯一能答的地方。
+  - **账本不放在 `tmp` 区**：它是过程记录，要活过产物本身（产物被删了才最需要查它是谁造的）。
+    放 `stateDir` 根、名字不带 `fg-t-` 前缀，`scratch` 的正则匹配不上；超 256 KB 只留尾部 400 行，
+    `FG_TMP_NO_LEDGER=1` 可关（沙箱根目录这类夹具用）。
+  - `normTag` 剥掉调用方自带的 `fg-` / `fg-t-` 前缀：`mutate.test.mjs` 曾传
+    `"fg-mutate-e2e-"`，造出 `fg-t-fg-mutate-e2e-…`，两层前缀会被形态判据当成旧代。
+  - `sandbox()` 造沙箱根目录时临时置 `FG_TMP_NO_LEDGER`——夹具本身不该进真实账本。
+  - **钉住**：`temp-why.test.mjs` 13 条（父文件指回调用点、三种 `kind`、账本压过形态、
+    落点判代次、状态文件不算垃圾、外来命名不归类、四种 tag 形态、坏行容错、
+    `FG_TMP_NO_LEDGER`、CLI 与库同源、`--all` 能扫到刚造的那一项）；`tmp-hygiene` 新增
+    「tag 必须是字面量」；`temp-entry` 的创建点判据改为盯 `mkdtempSync(join(box()`——
+    原来的字面计数把模块里的退役说明也算成了一次实现。
+- fix(core): 〔开发期〕无扩展名的 `path` 谁都清不掉——规则匹配补上「类型也必须对上」
+  - **缺口**：`tempFile(tag, '')` 造 `fg-t-<tag>-<pid>-<seq>`，没有扩展名。这个形状同时
+    匹配目录正则；`sweep` 只按名字取第一条规则，取了目录规则后因类型不符 `continue`，
+    **不会回退**到下一条文件规则。文件规则又要求已登记后缀——两边都不收，被 kill 一次
+    就永久留一个。
+  - **改法**：规则选择改成「名字匹配 **且** `kind` 与 lstat 结果一致」；新增
+    `FG_SCRATCH_PATH_RE`（以 `-<数字>-<36 进制>` 收尾），`tmp` 与 `scratch` 两区各加一条。
+  - **钉住**：`scratch-scheduler` 新增「path 与同形目录互不遮蔽」——过期 path 必删、
+    真目录不许被 path 规则收走。
+
+### 临时资源：反查强度对齐创建强度（2026-12-04）
+
+> 上一批把「造」统一了，但「查」停在按名字精确匹配：账本记了 `tag`/`pid`/`site`/时间四列，
+> 查询只用第一列。只记不查等于没记——`%TEMP%` 那次 91 项、25 种旧前缀，反查最后只能给
+> 「代码零命中」，那不是结论，是没证据。
+
+- feat(core): 〔开发期〕账本升到 v2，一行一次事件而非一行一个名字
+  - **缺口**：v1 只有 `make`。删没删、删失败、被 TTL 收走全都不在账上，反查只能回答
+    「造过」，回答不了「还在不在」。
+  - **改法**：`make` 仍是每资源一行（要逐条查父文件），释放合并为一行汇总
+    （`dispose` / `keep` / `reap` / `reap-fail`，名字进数组）。逐个记释放会让一次全量
+    多几千行，rotate 反复触发，反而看不清「哪一次运行」。
+  - **记全一行的四件事**：`run`（`pid@启动时刻`，裸 pid 不够——Windows pid 回收快，
+    同机两次运行可能同号）、`argv`/`cwd`（哪个命令在哪造的）、`chain`（调用链 3 帧：
+    `harness.sandbox(tag)` 转发时 `site` 指向夹具本身，`chain[1]` 才是真正要这个资源的
+    地方。单帧等于把「谁盖章」当「谁要的」）。
+- feat(tools): 〔开发期〕`tmp-why` 从「按名字查」扩到八条轴
+  - 八个查询轴：`--all` / `--runs` / `--gone` / `--tag` /
+    `--site` / `--run` / `--pid` / `--kind` / `--argv` /
+    `--cwd` / `--since`，与库 `queryLedger` 同源（CLI 不许自己再拼一套过滤）。
+  - `tag`/`kind` 过滤后必须把带这些名字的**汇总行一起捞回来**，否则释放事件被滤掉，
+    输出变成「2 次创建 / 0 次释放」——比查不到更像结论。
+  - `--since` 写错直接 exit 2。原来静默当 0，等于「全部」，还看起来正常。
+- fix(core): 〔开发期〕五种下落分开说，`keep` 不再被算成泄漏
+  - 结局是 `dispose` 成功 / `dispose`+`failed` / `dispose`+`leaked` / `keep`（主动保留，
+    不是缺陷）/ `reap`+`reap-fail`（TTL 收走 / 收不掉）。混成一句「没释放」会把整改方向
+    指错。
+  - 取**最后一条生效事件**按账本行序，不按固定优先级：`keep` 与 `reap` 会先后出现
+    （保留现场 → 一周后被收走），固定顺序会把「已被收走」说成「仍在保留」。
+    反查给出反向结论比没有结论更糟。
+- fix(core): 〔开发期〕`dispose()` 不再吞错、不再清空列表
+  - 原 `catch {}` 让 EBUSY 与「已删干净」在外部同形，是「清了半天还有」查不出原因的根子。
+    现在删失败记 `failed`、返回后复查仍在记 `leaked`，退出时往 stderr 报一次。
+  - 不 `splice` 的原因：清空后 `box()` 会重建父目录，留下没人负责的空壳
+    （实测每次跑测试留一个 `fg-t-entry-home-*`）。幂等改由 `done` 集合保证。
+  - 账本目录本身被删（沙箱整体清理）不再计作「写入失败」：那是设计，不是故障。
+    把它报成故障只会训练人忽略这条警告，与 `FG_ALLOW_AUDIT_GROWTH=1` 那条老路一样。
+- refactor(core): 〔开发期〕反查拆成 `tempLedger.mjs`（读与判定）/ `tempQuery.mjs`（多轴
+  查询与聚合）/ `tools/lib/tmp-report.mjs`（纯输出）。`temp.mjs` 已贴 400 行阈值，
+  按本仓规矩是拆不是抬；产生端把反查接口原样转出，调用点不用改 import。
+- 判据：`temp-why` 22 条（v2 字段齐、五种下落各一条、多轴逐列、`keep`/`reap` 谁晚谁是
+  结论、tag 捞回汇总行、`groupRuns`、`ledgerGone`、CLI 与库同源）；`tmp-hygiene` 补三条
+  静态判据——`dispose()` 正文不许出现 `catch {}`、必须落 `op:"dispose"`、必须 `existsSync`
+  复查；`temp.mjs` 必须转出四个反查接口。
+
+### 临时资源：有用的跟工作区走，没用的就地删（2026-12-04）
+
+> 上一批把「造」与「查」对齐了，落点却没分：状态（熔断 / 审计 / 账本）与临时产物
+> 同住 `%TEMP%/focus-guard`。清理端于是要对同一批路径同时做「全部保留」和
+> 「全部删除」——判据只能对一半。实测 `%TEMP%` 顶层堆了 201 个旧入口产物，
+> `stateDir/tmp` 里另有沙箱根残留。
+
+- refactor(core): 〔开发期〕`stateDir()` 跟工作区走，`scratchDir()` 独占 `%TEMP%`
+  - **判据是「有没有读者」**：熔断状态、审计日志、账本都有人读（守卫每次调用前读
+    状态，人排查读审计与账本），所以进 `<项目>/.focus-guard`，与审批单 / 心跳 /
+    卷宗同一个 `resolveDataDir()` 来源，由 state 区 TTL(7d) + 上限(500) 管。
+  - `tempDir` / `tempFile` 的产物没有读者，一次调用内用完即弃，所以留在
+    `%TEMP%/focus-guard/tmp`：进程退出即删，被 kill 的由 tmp 区 TTL 收。
+    它不进用户工作区——否则 `.focus-guard/` 每跑一次测试都长出新目录。
+  - 拿不到工作区（无会话、无 env）仍退 `%TEMP%/focus-guard`：宁可落个临时位置，
+    也不在项目外瞎猜。
+  - **忽略规则**：状态进项目之后，`.focus-guard/` 里装的是熔断决定与命令原文，
+    一次 `git add .` 就会提交。`cleanStaleTemp` 顺手把 `.focus-guard/` 补进项目
+    `.gitignore`；写不进去不阻断存储，但要让人知道（否则是静默的仓库污染）。
+- fix(core): 〔开发期〕沙箱根被重建后没人负责，每次跑测试留一个 `fg-t-entry-home-*`
+  - `dispose()` 会把 `stateDir()` 自己删掉并记进 `done`，此后无论是本进程再
+    `tempDir()`，还是子进程拿着同一个 `FG_STATE_DIR` 写入，都会把整条路径重建。
+    重建的目录不在 `created` 里，而 `done` 那条仍冒充「已清理」，退出时跳过删除。
+  - 判据改成造之前对一次账：`done` 里记为清理完、路径却还在的，撤回来重新负责。
+    不能放进 `if (!existsSync)` 分支——目录被外部重建时那个分支根本不执行。
+- refactor(core): 〔开发期〕落点再收一次：`%TEMP%` 零写入，临时产物并入项目
+  - **推翻上一批的判据**：按「有没有读者」拆两处，等于把判据立在一个查不清的量上——
+    `tempDir` 的产物到底有没有人读，取决于调用方怎么写。拆完现象也没变：
+    `%TEMP%/focus-guard` 里仍有 337 个没人读的 `focus-guard-ask-*.json`，
+    加上项目内一份，排查要看两个地方，TTL 也只管得住自己那一半。
+  - **判据改成按生命周期归拢**：`scratchDir()` 直接就是 `stateDir()/tmp`，
+    临时产物与状态在同一棵树里。`dispose()` 退出自删 + tmp 区 TTL(7d) 与上限，
+    两套机制作用在同一处，不再各管一半。项目外零写入。
+  - 拿不到工作区退 `process.cwd()/.focus-guard`，不再退 `%TEMP%`：hook 总在某个
+    工作目录里跑，那就是它此刻的项目根；`%TEMP%` 里的东西没人负责，正是要根除的形态。
+  - **旧目录一次性收掉**：`%TEMP%/focus-guard` 整目录删（`legacy-tmp-root` 规则，
+    `expireAll`），实测 337 条。不用一次性标记——标记写了但目录还在时不会重试，
+    会留一个空壳；只匹配一个精确名字，常驻规则每次多一次 `lstat`，代价为零。
+- 现场清点：`%TEMP%` 顶层 `fg*`、`%TEMP%/focus-guard`、项目内 `.focus-guard/tmp`
+  跑完全量为 0；下一轮启动只会出现项目内的 `tmp/`，且 `dispose()` 退出即删。
+
+### 测试输出：失败清单压到尾部（2026-12-04）
+
+> 全量一条红，要在几万行 TAP 里 `grep "not ok" -A 6` 再逐条对齐 `location`；一次没读全
+> 就得重跑。小步测试的成因有一半在这里——不是不会一次改完，是一次看不全。
+
+- refactor(tests): 〔开发期〕`audit-isolation` 捕获子进程输出，尾部给失败清单
+  - 每条一行：`✗ packages/core/tests/x.test.mjs:717  用例名`，下一行是错误首行。
+    父 suite 的 `N subtest failed` 折成 `·` 并排在后面——它只是转述，不是新信息。
+  - 行号取 TAP 的 `location`（不是 `stack` 首帧：那是断言内部的行）。
+    路径相对仓库根，`E:\…` 与 `/…` 两种分隔符都归一。
+  - `stdio` 由 `inherit` 改为捕获后一次写出，`maxBuffer` 64MB。代价是跑的时候看不到
+    实时滚动，收益是结束时一眼看全——正是本仓「一次跑、多次读」要的形状。
+
+
+### 临时资源账本：把「扫不动」和「收不掉」拆开（2026-12-04）
+
+> 巡视时账本里躺着两条 `reap-fail: ENOTDIR`，工具端查出来却是空的。再往下看，
+> 那两条根本不是回收失败——夹具把 scratch 目录换成了文件，那一轮连 `readdir` 都没成功。
+
+- fix(core): 〔开发期〕`sweep` 按阶段分流失败
+  - `phase:"remove"` 落 `reap-fail`；`readdir`/`lstat`/`mark` 落新的 `scan-fail`。
+  - 混记的代价不是"看起来乱"，是**整改方向反掉**：`reap-fail` 的结论是「查谁握着它」，
+    而那条路径连回收名单都没进过。这类噪声不会让人少查一次，只会让人不再看。
+- fix(tools): 〔开发期〕`tmp-why` 读 `failures`，并新增 `--op` 轴
+  - 账本写了 `name`/`path`/`code`/`phase` 四个字段，展示层一个都没用，于是
+    `reap-fail` 在工具里等于空行——又是"造的比查的强"。
+  - `--op <make|dispose|keep|reap|reap-fail|scan-fail>`：查询库早有 `op`，CLI 没暴露。
+  - 单文件视图多一行 `扫描`，与 `下落` 分开：一处说"没扫到"，一处说"删没删"。
+- fix(core): 〔开发期〕账本保留期改按时间算，10 天（原为最多 800 行）
+  - 保留期必须 ≥ 资源 TTL(7 天)：否则文件第 7 天被收走、记录第 5 天就被轮转删掉，
+    反查面对一次刚发生的回收只能说"账本里没有"，比没有账本更让人以为干净。
+  - 行数不是保留期的近似，它就是错的单位：一天 200 多行，800 行只有四天。
+- 判据：`scratch-scheduler` 钉「readdir 失败只进 `scan-fail`」；`temp-why` 钉
+  「`scan-fail` 不参与结局判定，真 `remove` 失败照样报 `EBUSY`」；`tmp-hygiene`
+  加静态判据钉住分流，防止两类又被合回一行。
 
 ## 3.5.4 · 2026-11-27
+
 
 > 版本号依据：3.5.4 是测试债务六档的第一档「先让尺子能用」，只改测量工具与留痕字段，不动判定逻辑。
 > **追加说明（2026-11-29）**：本段此后又收纳了几批动到判据的条目（执行体判据按版本拆、画像阈值接线）。

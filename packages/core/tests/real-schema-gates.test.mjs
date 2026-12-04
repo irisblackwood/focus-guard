@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir, tempFile } from "../src/core/temp.mjs";
 
 // 真实参数回归（2026-10-19）：8 任务实测发现三条闸在真实 DSH 参数下全部摸不到。
 //   实测证据 session-002c143b（FG 开）：
@@ -13,13 +13,13 @@ import { join } from "node:path";
 // 根因二：Grep 闸条件建立在合成参数上。
 // 本组用**真实参数形状**锁回归，不用合成参数。
 
-process.env.FG_AUDIT_FILE = join(tmpdir(), `fg-real-audit-${process.pid}-${Date.now()}.log`);
+process.env.FG_AUDIT_FILE = tempFile("real-audit", "log");
 process.env.FG_SHELL = "";
 
 const { preExecuteListener } = await import("../src/dsh/pipeline.mjs");
 const { statePath, saveState } = await import("../src/core/state.mjs");
 
-const DIR = mkdtempSync(join(tmpdir(), "fg-real-"));
+const DIR = tempDir("real");
 mkdirSync(join(DIR, ".ai"), { recursive: true });
 mkdirSync(join(DIR, "src"), { recursive: true });
 writeFileSync(join(DIR, ".ai", "env-fingerprint.json"), JSON.stringify({ map: {} }));

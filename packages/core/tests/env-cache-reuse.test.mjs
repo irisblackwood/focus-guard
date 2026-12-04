@@ -16,12 +16,11 @@
 
 import { test, describe, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
-
+import { tempDir } from '../src/core/temp.mjs';
 // 沙箱：必须在任何 audit / 卷宗调用之前生效
-const WORK = mkdtempSync(join(tmpdir(), "fg-envcache-"));
+const WORK = tempDir('envcache');
 process.env.FG_AUDIT_FILE = join(WORK, "AUDIT.log");
 process.env.FG_CASE_FILE = join(WORK, "CASE_FILE.md");
 

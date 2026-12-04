@@ -11,10 +11,9 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
-
+import { tempFile } from '../src/core/temp.mjs';
 // 审计沙箱：必须在任何 audit 调用之前生效
-const AUDIT_TMP = join(tmpdir(), `fg-compaction-audit-${process.pid}-${Date.now()}.log`);
+const AUDIT_TMP = tempFile('compaction-audit', 'log');
 process.env.FG_AUDIT_FILE = AUDIT_TMP;
 
 const {

@@ -15,10 +15,10 @@
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { tempDir } from '../src/core/temp.mjs';
 
-const SANDBOX = mkdtempSync(join(tmpdir(), 'fg-skip-audit-'))
+const SANDBOX = tempDir('skip-audit')
 const AUDIT_FILE = join(SANDBOX, 'AUDIT.log')
 process.env.FG_AUDIT_FILE = AUDIT_FILE
 // 测试必须自己掌控指纹来源：外部若设了这个口，四种场景会互相串。

@@ -15,9 +15,8 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
-
-const AUDIT_TMP = join(tmpdir(), `fg-randfuse-audit-${process.pid}-${Date.now()}.log`);
+import { tempFile } from '../src/core/temp.mjs';
+const AUDIT_TMP = tempFile('randfuse-audit', 'log');
 process.env.FG_AUDIT_FILE = AUDIT_TMP;
 
 const { postProgressListener, randomFuseInterval } = await import("../src/dsh/postProgress.mjs");
@@ -60,7 +59,7 @@ describe("反规避抽查B · 随机检查点", () => {
     resetAudit();
     const l = postProgressListener({ warn: noop });
     for (let i = 0; i < 4; i += 1) {
-      await l(mkExec(sid, "Write", { file_path: join(tmpdir(), `rf-off-${i}.txt`), content: "x" }), { content: "ok" }, pass);
+      await l(mkExec(sid, "Write", { file_path: tempFile('rf-off', 'txt'), content: "x" }), { content: "ok" }, pass);
     }
     const st = loadState(statePath(sid));
     assert.equal(st.fuseOps, undefined, "关着就不该计数");
@@ -77,7 +76,7 @@ describe("反规避抽查B · 随机检查点", () => {
     resetAudit();
     const l = postProgressListener({ warn: noop });
     const run = (i) =>
-      l(mkExec(sid, "Write", { file_path: join(tmpdir(), `rf-fixed-${i}.txt`), content: "x" }), { content: "ok" }, pass);
+      l(mkExec(sid, "Write", { file_path: tempFile('rf-fixed', 'txt'), content: "x" }), { content: "ok" }, pass);
     await run(0);
     assert.equal(loadState(statePath(sid)).randomFusePending, undefined, "第 1 次不触发");
     await run(1);
@@ -99,7 +98,7 @@ describe("反规避抽查B · 随机检查点", () => {
     withState(sid, { randomFusePending: true, randomFuseAt: 3 });
     resetAudit();
     const l = preExecuteListener({ warn: noop });
-    const target = join(tmpdir(), `rf-new-${process.pid}.txt`);
+    const target = tempFile('rf-new', 'txt');
     rmSync(target, { force: true }); // 新文件：不触发取证闸，变量收敛到抽查B
     const exec = mkExec(sid, "Write", { file_path: target, content: "x" });
 
@@ -132,7 +131,7 @@ describe("反规避抽查B · 随机检查点", () => {
     withState(sid, { writeOps: RANDOM_AUDIT_EVERY - 2 }); // 抽查A 差 2 次就满
     resetAudit();
     const l = postProgressListener({ warn: noop });
-    await l(mkExec(sid, "Write", { file_path: join(tmpdir(), `rf-indep-${process.pid}.txt`), content: "x" }), { content: "ok" }, pass);
+    await l(mkExec(sid, "Write", { file_path: tempFile('rf-indep', 'txt'), content: "x" }), { content: "ok" }, pass);
     const rows = auditLines();
     assert.equal(rows.filter((r) => r.action === "random-audit").length, 0, "抽查A 的节拍不该被抽查B 搅动");
     clearEnv();

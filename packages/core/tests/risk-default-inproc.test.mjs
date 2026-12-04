@@ -12,11 +12,10 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { tempDir } from '../src/core/temp.mjs'
 
-const tmp = mkdtempSync(join(tmpdir(), 'fg-inproc-'))
+const tmp = tempDir('inproc')
 process.env.FG_AUDIT_FILE = join(tmp, 'AUDIT.log')
 process.env.FG_APPROVAL_DIR = join(tmp, 'approvals')
 process.env.FG_CASE_FILE = join(tmp, 'CASE_FILE.md')

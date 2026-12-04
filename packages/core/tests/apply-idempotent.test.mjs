@@ -10,13 +10,12 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { tempDir } from '../src/core/temp.mjs'
 
 // 隔离落盘：apply 会起心跳，不指向 tmpdir 就会写真实工作区
-process.env.FG_STATUS_FILE = join(mkdtempSync(join(tmpdir(), 'fg-idem-')), 'status.json')
-process.env.FG_AUDIT_FILE = join(mkdtempSync(join(tmpdir(), 'fg-idem-audit-')), 'AUDIT.log')
+process.env.FG_STATUS_FILE = join(tempDir('idem'), 'status.json')
+process.env.FG_AUDIT_FILE = join(tempDir('idem-audit'), 'AUDIT.log')
 
 const mod = await import('../src/dsh/index.js')
 

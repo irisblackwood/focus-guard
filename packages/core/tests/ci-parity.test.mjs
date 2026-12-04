@@ -8,9 +8,9 @@
  */
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { tempDir } from '../src/core/temp.mjs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { extractRunBlocks, shellOf } from '../tools/ci-parity.mjs'
@@ -67,7 +67,7 @@ test('shell 归属：pwsh 特征优先于 runner 默认', () => {
 
 /** 造一个只有 workflows 的临时仓库，端到端跑工具。 */
 function fixture(yml) {
-  const dir = mkdtempSync(join(tmpdir(), 'fg-ci-test-'))
+  const dir = tempDir('ci-test')
   mkdirSync(join(dir, '.github', 'workflows'), { recursive: true })
   writeFileSync(join(dir, '.github', 'workflows', 'publish.yml'), yml, 'utf8')
   return dir

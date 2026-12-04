@@ -13,15 +13,15 @@
 
 import { test, describe, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { tempDir } from '../src/core/temp.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..", "..");
 
-const WORK = mkdtempSync(join(tmpdir(), "fg-caseowner-"));
+const WORK = tempDir('caseowner');
 process.env.FG_AUDIT_FILE = join(WORK, "AUDIT.log");
 process.env.FG_STATE_DIR = join(WORK, "state");
 process.env.FG_ENV_FP_AUTO = "0"; // 不派生环境指纹子进程，本用例与它无关

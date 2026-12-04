@@ -1,9 +1,7 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
-
+import { tempFile } from '../src/core/temp.mjs';
 // 2026-11-28：回合级状态被按「每步」重置的回归锁。
 //
 // 背景（session-c00d686c，2107 行真实日志）：`agent/pre-step` 每个 step 都触发，
@@ -15,7 +13,7 @@ import { tmpdir } from "node:os";
 //   violations   → penalize 三级递进（2/3/5）永不成立
 //   turnCount    → stopPolicy「本回合 ≥N 步」永不成立
 // 这批字段若被改回每步重置，本文件的断言必须红。
-const AUDIT_TMP = join(tmpdir(), `fg-turnscope-audit-${process.pid}-${Date.now()}.log`);
+const AUDIT_TMP = tempFile('turnscope-audit', 'log');
 process.env.FG_AUDIT_FILE = AUDIT_TMP;
 
 const { preStepListener } = await import("../src/dsh/seams/pre-step.mjs");

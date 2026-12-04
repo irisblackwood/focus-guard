@@ -1,9 +1,8 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
-
+import { tempDir } from '../src/core/temp.mjs';
 // 2026-11-28：记忆沉淀的「谁是主体」判据锁。
 //
 // 病根：`PROMOTE_TYPES` 原含 `action`，而审计里的 action **全部由 FG 自己写**
@@ -23,7 +22,7 @@ function ent(t, n, c, { days = 10, lastDaysAgo = 1, sample = "样本" } = {}) {
 }
 
 function run(entities) {
-  const repo = mkdtempSync(join(tmpdir(), "fg-distill-"));
+  const repo = tempDir('distill');
   const r = distill({ repo, idx: { entities }, min: 8, dry: false });
   let body = "";
   try {

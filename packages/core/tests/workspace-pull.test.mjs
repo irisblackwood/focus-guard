@@ -3,9 +3,9 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join } from 'node:path'
+import { tempDir } from '../src/core/temp.mjs';
 
 const { buildWorkspaceTool, registerGateTools } = await import('../src/dsh/tools.mjs')
 const { workspaceHash } = await import('../src/memory/workspace.mjs')
@@ -28,7 +28,7 @@ test('fg_workspace 描述声明「未竣工 / 只作线索 / 需重新取证」'
 })
 
 test('fg_workspace 工具返回本工作区卷宗文本', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'fg-ws-pull-'))
+  const dir = tempDir('ws-pull')
   try {
     const file = workspaceFor(dir, {
       // decisions 留在夹具里当**存量脏数据**：用它验证「下架后不再注入」，

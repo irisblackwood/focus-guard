@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir, tempFile } from '../src/core/temp.mjs';
 
 // 改动类工具分类补口（2026-10-22）
 // 病根：取证闸/授权闸/批量待批只认 MUTATING_TOOL 的 8 个大写名字，真实目录里
@@ -10,7 +10,7 @@ import { join } from "node:path";
 // 全部被判为"非改动" → 天生免检。另：改动类工具若解析不出路径，旧行为直接放行。
 // 本组用真实工具名与真实参数形状锁定：分类正确、无路径要求授权、read-only MCP 不受影响。
 
-process.env.FG_AUDIT_FILE = join(tmpdir(), `fg-mut-audit-${process.pid}-${Date.now()}.log`);
+process.env.FG_AUDIT_FILE = tempFile('mut-audit', 'log');
 process.env.FG_SHELL = "";
 
 const { isMutatingTool, preExecuteListener } = await import("../src/dsh/pipeline.mjs");
@@ -58,7 +58,7 @@ test("母版 risk.isMutating：小写与 MCP 写盘同样识别（ZCode 命名�
   assert.equal(isMutating("pwsh", { command: "rm -rf ./dist" }, false), true);
 });
 
-const DIR = mkdtempSync(join(tmpdir(), "fg-mut-"));
+const DIR = tempDir('mut');
 writeFileSync(join(DIR, "a.txt"), "content\n");
 const listener = preExecuteListener({ warn: () => {} });
 const allow = () => ({ kind: "allow" });

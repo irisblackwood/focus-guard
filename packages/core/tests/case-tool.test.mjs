@@ -1,15 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir, tempFile } from '../src/core/temp.mjs';
 
 // 2026-10-31：`dropEntry` / `tagEntry` 现在会写审计（case-drop / case-tag）。
 // 必须**文件级**重定向，不能只在个别测试里设——本文件有 5 处调用，只在其中一处设环境变量，
 // 其余四处照样写进真实 `.focus-guard/AUDIT.log`。
 // 实测：`npm run check` 被 audit-isolation 抓到 4 行泄漏；而在判据修好之前它数到 0、报 PASS——
 // **这条泄漏一直存在，是假绿把它藏住的。**
-process.env.FG_AUDIT_FILE = join(tmpdir(), `fg-case-tool-${process.pid}-AUDIT.log`);
+process.env.FG_AUDIT_FILE = tempFile('case-tool', 'log');
 
 // 卷宗人工维护（2026-10-30）
 //
@@ -78,7 +78,7 @@ test("上限淘汰：11 条时先丢最老的非 goal，goal 不被挤掉", () =
   // 第 1 条是 goal，后面 10 条普通 —— 若按 slice(-10)，goal 会被挤掉
   const decisions = ["[goal] 长期目标", ...Array.from({ length: 10 }, (_, i) => `第 ${i} 条`)];
   // 走真实写入路径：mergeWorkspace 会校验 hash，所以 hash 必须与 cwd 一致，否则它当新文件重建。
-  const TMP = mkdtempSync(join(tmpdir(), "fg-case-clean-"));
+  const TMP = tempDir('case-clean');
   const file = join(TMP, "ws.json");
   const cwd = "E:/x";
   const hash = ws.workspaceHash(cwd);
@@ -136,7 +136,7 @@ test("定位：纯数字走全局序号，field:index 走指定字段", () => {
 });
 
 test("drop：真删、整份备份、序号不复用", () => {
-  const TMP = mkdtempSync(join(tmpdir(), "fg-case-drop-"));
+  const TMP = tempDir('case-drop');
   const file = join(TMP, "ws.json");
   const r = rec({ decisions: ["甲", "乙", "丙"] });
   writeFileSync(file, JSON.stringify(r, null, 2));
@@ -151,7 +151,7 @@ test("drop：真删、整份备份、序号不复用", () => {
 });
 
 test("tag：加标签、换标签、清除；未知标签拒绝", () => {
-  const TMP = mkdtempSync(join(tmpdir(), "fg-case-tag-"));
+  const TMP = tempDir('case-tag');
   const file = join(TMP, "ws.json");
   const r = rec({ decisions: ["甲"] });
   writeFileSync(file, JSON.stringify(r, null, 2));
@@ -170,7 +170,7 @@ test("withTag：重复加同一标签不会套娃", () => {
 });
 
 test("loadCase：文件不存在返回 record=null，损坏返回 error", () => {
-  const TMP = mkdtempSync(join(tmpdir(), "fg-case-load-"));
+  const TMP = tempDir('case-load');
   assert.equal(loadCase(join(TMP, "nope.json")).record, null);
   const bad = join(TMP, "bad.json");
   writeFileSync(bad, "{ 不是 json");
@@ -179,7 +179,7 @@ test("loadCase：文件不存在返回 record=null，损坏返回 error", () => 
 
 // 使用审计（2026-10-31）：人工维护动作必须留痕，否则"功能有没有人用"只能靠猜。
 test("使用审计：drop/tag 各写一条 case-*，失败动作不写", () => {
-  const TMP = mkdtempSync(join(tmpdir(), "fg-case-audit-"));
+  const TMP = tempDir('case-audit');
   const file = join(TMP, "workspace.json");
   const audit = join(TMP, "AUDIT.log");
   const saved = process.env.FG_AUDIT_FILE;

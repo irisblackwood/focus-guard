@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { tempDir } from '../src/core/temp.mjs';
 
 // 3.3 D5/D2：docs:lint 的四类判据必须**真的能红**。活仓库零问题不等于检查有效。
 const {
@@ -18,7 +18,7 @@ const { checkVersionClaims } = await import("../tools/lib/docs-version.mjs");
 const { checkCodePathRefs } = await import("../tools/lib/docs-paths.mjs");
 
 function fixture() {
-  const root = mkdtempSync(join(tmpdir(), "fg-docs-"));
+  const root = tempDir('docs');
   const put = (rel, text) => {
     const file = join(root, rel);
     mkdirSync(dirname(file), { recursive: true });

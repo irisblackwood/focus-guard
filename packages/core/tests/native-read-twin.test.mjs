@@ -15,16 +15,16 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { tempDir, tempFile } from '../src/core/temp.mjs';
 
-const AUDIT_TMP = join(tmpdir(), `fg-native-twin-${process.pid}-${Date.now()}.log`);
+const AUDIT_TMP = tempFile('native-twin', 'log');
 process.env.FG_AUDIT_FILE = AUDIT_TMP;
 // 状态目录独占：默认 tmpdir()/focus-guard 里有别的测试/会话残留，
 // 不隔离就可能读到别人的 readSet，让用例假绿。
-process.env.FG_STATE_DIR = mkdtempSync(join(tmpdir(), `fg-twin-state-${process.pid}-`));
+process.env.FG_STATE_DIR = tempDir('twin-state');
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url)).replace(/[\\/]+$/, "");
 

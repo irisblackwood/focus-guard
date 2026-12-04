@@ -12,15 +12,20 @@
  *
  * 硬纪律：**自检永远只写 tmpdir()，绝不碰真实工作区**（FG_CASE_FILE 重定向 + 真实卷宗未触碰断言）。
  */
-import { writeFileSync, mkdtempSync, rmSync, readFileSync, existsSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { tempDir } from '../src/core/temp.mjs'
 
 // —— 卷宗隔离：自检**永远只写临时目录**，绝不碰真实工作区 ——
 // 2026-10-07 事故：自检曾在真实 .ai/CASE_FILE.md 上落账/覆盖。此后本文件所有写路径必须经
-// FG_CASE_FILE 重定向到 tmpdir()，并断言真实卷宗未被触碰。
-const TEST_CASE_FILE = join(tmpdir(), `fg-selftest-${Date.now()}-CASE_FILE.md`)
+// FG_CASE_FILE 重定向，并断言真实卷宗未被触碰。
+//
+// 2026-12-04：四个落点收进同一个沙箱目录，由 `tempDir` 在退出时整体删除。
+// 此前各写 `join(tmpdir(), 'fg-selftest-…')`，而收尾只删了其中两个——卷宗与 approvals
+// 一直留在 %TEMP%，"清没清"取决于作者当时记不记得往 leftovers 里加。
+const SELFTEST_BOX = tempDir('selftest')
+const TEST_CASE_FILE = join(SELFTEST_BOX, 'CASE_FILE.md')
 process.env.FG_CASE_FILE = TEST_CASE_FILE
 
 // —— 审计 / 心跳隔离（2026-10-18 补漏）——
@@ -29,13 +34,13 @@ process.env.FG_CASE_FILE = TEST_CASE_FILE
 // 真实 .focus-guard/AUDIT.log 追加一条带自检 pid 的"监察层就位"—— 实测一次排查里刷了 10 条，
 // 与生产记录混在一起，正好毁掉那条自证的可信度。心跳同理：自检退出后 status.json 会残留
 // 一个已死 pid（真实进程 10s 内会覆写，但不该依赖它自愈）。
-const TEST_AUDIT_FILE = join(tmpdir(), `fg-selftest-${Date.now()}-AUDIT.log`)
-const TEST_STATUS_FILE = join(tmpdir(), `fg-selftest-${Date.now()}-status.json`)
+const TEST_AUDIT_FILE = join(SELFTEST_BOX, 'AUDIT.log')
+const TEST_STATUS_FILE = join(SELFTEST_BOX, 'status.json')
 process.env.FG_AUDIT_FILE = TEST_AUDIT_FILE
 process.env.FG_STATUS_FILE = TEST_STATUS_FILE
 // 2026-10-29：审批目录同样要隔离。上面那条"只重定向卷宗、没重定向审计"的教训已经演过一次，
 // 这次是第三个面——`rm -rf` 类用例会触发 createApprovalRequest 写真实 approvals/。
-process.env.FG_APPROVAL_DIR = join(tmpdir(), `fg-selftest-${Date.now()}-approvals`)
+process.env.FG_APPROVAL_DIR = join(SELFTEST_BOX, 'approvals')
 
 // 隔离的兜底断言：跑完比对真实审计里**本链那个 action** 的条数。
 // 2026-10-18：本文件从 src/dsh/ 移到 tools/（自检是工具不是宿主缝），相对深度少一级。
@@ -341,10 +346,9 @@ console.warn('== 测试 A3：第2层语义预判阈值（注入 scoreRisk 驱动
 
   console.warn('== 测试 A5：第3层状态校验（读 guard.mjs 权威状态）==')
   {
-    const { mkdtempSync, writeFileSync: wf } = await import('node:fs')
-    const { tmpdir: td } = await import('node:os')
+    const { writeFileSync: wf } = await import('node:fs')
     const { preExecuteListener, EVIDENCE_GATE, STATE_GATE } = await import(pathToFileURL(join(SRC_DSH, 'pipeline.mjs')))
-    const dir = mkdtempSync(join(td(), 'fg-state-'))
+    const dir = tempDir('selftest-state')
     const fusedPath = join(dir, 'focus-guard-selftest-fused.json')
     const openPath = join(dir, 'focus-guard-selftest-open.json')
     const stalePath = join(dir, 'focus-guard-selftest-missing.json')
@@ -382,15 +386,24 @@ console.warn('== 测试 B：放行 ==')
   check('日常命令零打扰放行', gate.kind === 'allow', JSON.stringify(gate))
 }
 {
-  // 先 Read 同一路径（第 3 层取证语义：先读后写），本块只验第1层不被内容里的危险字样误伤
-  const readGate = await run({ name: 'read', arguments: { path: 'a.md' } })
-  check('先读 a.md（第3层取证前提）', readGate.kind === 'allow')
-  const gate = await run({ name: 'write', arguments: { path: 'a.md', content: '文档里提到 rm -rf 很危险' } })
-  check('写文件内容提及 rm -rf 不误伤', gate.kind === 'allow')
+  // 先 Read 同一路径（第 3 层取证语义：先读后写），本块只验第1层不被内容里的危险字样误伤。
+  //
+  // 2026-12-04：路径改成沙箱内的绝对路径。原先用相对 `a.md`，会被 `resolveToolPath`
+  // 展开成 `<cwd>/a.md`——从 `packages/core` 跑自检时它含 `packages/`，直接命中改动面闸
+  // 的 SENSITIVE_RE，于是这条用例实际在验「cwd 在哪」，而不是验第1层。
+  // 顺带修掉同源隐患：自检原先会在真实 cwd 里真写一个 `a.md`。
+  const PROBE_MD = join(SELFTEST_BOX, 'a.md')
+  const readGate = await run({ name: 'read', arguments: { path: PROBE_MD } })
+  // 失败时带出实际判决：只写「不是 allow」等于把排查成本转给下一个人
+  check('先读沙箱内的 md（第3层取证前提）', readGate.kind === 'allow', JSON.stringify(readGate))
+  const gate = await run({ name: 'write', arguments: { path: PROBE_MD, content: '文档里提到 rm -rf 很危险' } })
+  check('写文件内容提及 rm -rf 不误伤', gate.kind === 'allow', JSON.stringify(gate))
 }
 {
-  const gate = await run({ name: 'read', arguments: { path: 'b.txt' } })
-  check('无命令参数的工具放行', gate.kind === 'allow')
+  // 同上：`b.txt` 同样会被展开进 cwd，从 `packages/core` 跑就含 `packages/`。
+  // 这条此前一直是绿的，靠的是上一条用例被拦时顺带置了 `valueGateSeen`——搭便车。
+  const gate = await run({ name: 'read', arguments: { path: join(SELFTEST_BOX, 'b.txt') } })
+  check('无命令参数的工具放行', gate.kind === 'allow', JSON.stringify(gate))
 }
 
 console.warn('== 测试 B2：system-prompt/assemble（真实三参 assembly,context,next）==')
@@ -469,7 +482,7 @@ console.warn('== 测试 C：fail-open ==')
 {
   // 模块级语法错误：import 阶段即抛 SyntaxError——加载层可捕获
   // （DSH 加载器实证：cordis-plugin-loader/lib/index.js:88-90 create(...).catch(logger.error) 只记日志不崩宿主）
-  const bad = join(mkdtempSync(join(tmpdir(), 'fg-native-')), 'broken.mjs')
+  const bad = join(tempDir('native'), 'broken.mjs')
   writeFileSync(bad, 'export const name = ("focus-guard"\n')
   let isolated = false
   try {
@@ -493,21 +506,19 @@ console.warn('== 装机 cordis 冒烟（可选） ==')
   }
 }
 
-// —— 收尾清理（2026-10-18）——
-// 自检用唯一 sid 生成的状态文件、审计沙箱、心跳沙箱全部删掉，不给 %TEMP% 留残留。
-// 特别是状态文件：留着就是下一次运行的地雷（熔断态会被继承，见上方"会话状态隔离"）。
+// —— 收尾清理（2026-10-18，12-04 改）——
+// 沙箱目录里的四个落点现在由 `tempDir` 在 exit 整体删除，不再逐个认。
+// 这里只剩下会话状态文件：它落 stateDir（熔断态要在进程存活期间跨调用可见），不在沙箱内；
+// 留着就是下一次运行的地雷（熔断态会被继承，见上方"会话状态隔离"）。
 {
-  const leftovers = [guardStatePath(SELFTEST_SID), TEST_AUDIT_FILE, TEST_STATUS_FILE]
   let cleaned = 0
-  for (const f of leftovers) {
-    try {
-      rmSync(f, { force: true })
-      cleaned += 1
-    } catch {
-      /* 删不掉不致命：唯一 sid 保证下次不会读到它 */
-    }
+  try {
+    rmSync(guardStatePath(SELFTEST_SID), { force: true })
+    cleaned = 1
+  } catch {
+    /* 删不掉不致命：唯一 sid 保证下次不会读到它 */
   }
-  origWarn(`  · 沙箱清理：${cleaned}/${leftovers.length} 个临时文件已删除（sid=${SELFTEST_SID}）`)
+  origWarn(`  · 沙箱清理：状态文件 ${cleaned}/1；临时目录随进程退出整体删除（sid=${SELFTEST_SID}）`)
 }
 
 console.warn(`\n自检结果：${pass} 通过 / ${fail} 失败`)

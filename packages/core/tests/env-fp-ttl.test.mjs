@@ -10,15 +10,15 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from 'node:path'
 import { envFpStale, ENV_FP_TTL_MS } from '../src/dsh/seams/session-start.mjs'
+import { tempDir } from '../src/core/temp.mjs';
 
 const NOW = Date.parse('2026-11-08T12:00:00Z')
 
 function withFp(content) {
-  const dir = mkdtempSync(join(tmpdir(), 'fg-envfp-'))
+  const dir = tempDir('envfp')
   const p = join(dir, 'env-fingerprint.json')
   writeFileSync(p, content)
   return { p, done: () => rmSync(dir, { recursive: true, force: true }) }

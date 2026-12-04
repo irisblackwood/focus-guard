@@ -13,11 +13,11 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync, readdirSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync, readdirSync } from "node:fs";
 import { join } from 'node:path'
+import { tempDir } from '../src/core/temp.mjs';
 
-const base = mkdtempSync(join(tmpdir(), 'fg-damage-'))
+const base = tempDir('damage')
 process.env.FG_AUDIT_FILE = join(base, 'AUDIT.log')
 
 const { cleanStaleTemp, saveState, saveCaseRecords, saveLedger } = await import('../src/core/state.mjs')
@@ -26,7 +26,19 @@ const { CASE_TEMPLATE } = await import('../src/core/constants.mjs')
 test('A2：旧平铺位置只清一次，第二次不碰别人的文件', () => {
   const fakeTmp = join(base, 'tmp')
   mkdirSync(fakeTmp, { recursive: true })
+  // `FG_STATE_DIR` 必须清掉：有它 `scratch` 区整块跳过（沙箱里 tmpdir 是别人的地盘），
+  // 而本用例测的正是那一区。
+  const savedState = process.env.FG_STATE_DIR
   delete process.env.FG_STATE_DIR
+  const savedProj = {}
+  for (const k of ['FG_PROJECT_DIR', 'CLAUDE_PROJECT_DIR', 'ZCODE_PROJECT_DIR']) {
+    savedProj[k] = process.env[k]
+    delete process.env[k]
+  }
+  // 工作区显式指到 fakeTmp：2026-12-04 起 `stateDir()` 跟工作区走，不指就会读到仓库自己的
+  // `.focus-guard/.legacy-purged`，冒充「这个环境已经迁移过」，于是第一次一条都不清。
+  // 不能改用 `FG_STATE_DIR` 解决——它会把被测的 `scratch` 区整个跳掉。
+  process.env.FG_PROJECT_DIR = fakeTmp
   const saved = { TEMP: process.env.TEMP, TMP: process.env.TMP, TMPDIR: process.env.TMPDIR }
   process.env.TEMP = process.env.TMP = process.env.TMPDIR = fakeTmp
   try {
@@ -43,6 +55,12 @@ test('A2：旧平铺位置只清一次，第二次不碰别人的文件', () => 
       if (v === undefined) delete process.env[k]
       else process.env[k] = v
     }
+    for (const [k, v] of Object.entries(savedProj)) {
+      if (v === undefined) delete process.env[k]
+      else process.env[k] = v
+    }
+    if (savedState === undefined) delete process.env.FG_STATE_DIR
+    else process.env.FG_STATE_DIR = savedState
   }
 })
 

@@ -1,15 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from '../src/core/temp.mjs';
 
 // 按需自证（Lazy Liveness，2026-10-19）
 // 病根：心跳与模块状态常驻注入系统提示 → 每轮都占 token、稀释注意力，而"FG 是否在场"只在
 // "要解释一次拦截/一次申请/一次压缩"时才有意义。
 // 本组锁定四件事：① 正常态零注入；② 拦截理由带徽标；③ fg_apply 返回带徽标；④ 心跳只写文件、不写审计。
 
-const WORK = mkdtempSync(join(tmpdir(), "fg-lazy-"));
+const WORK = tempDir('lazy');
 process.env.FG_STATUS_FILE = join(WORK, "status.json");
 process.env.FG_AUDIT_FILE = join(WORK, "AUDIT.log");
 process.env.FG_SHELL = "";
@@ -60,7 +60,7 @@ test("心跳只写 status.json，不写审计（降噪）", async () => {
 });
 
 test("装配层：系统提示不再包含 focus-guard-degraded 段", async () => {
-  process.env.FG_STATUS_FILE = join(mkdtempSync(join(tmpdir(), "fg-lazy2-")), "status.json");
+  process.env.FG_STATUS_FILE = join(tempDir('lazy2'), "status.json");
   const mod = await import("../src/dsh/index.js");
   const handlers = new Map();
   const ctx = {

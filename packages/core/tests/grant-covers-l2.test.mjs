@@ -5,11 +5,11 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, existsSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { tempDir } from '../src/core/temp.mjs'
 
-const HOME = mkdtempSync(join(tmpdir(), 'fg-grant-'))
+const HOME = tempDir('grant')
 const AUDIT = join(HOME, 'AUDIT.log')
 process.env.FG_AUDIT_FILE = AUDIT
 process.env.DSH_HOME = HOME

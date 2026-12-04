@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from '../src/core/temp.mjs';
 
 // 改动面收尾报告（2026-10-25）
 // 人类判据："改大量文件只换来一个小彩灯" —— 收尾时必须能看见改了多大面。
 // 本组锁：① 达到阈值写 blast-radius 审计行 ② 未达阈值不写 ③ FG_BLAST_REPORT=0 关闭。
 
-const WORK = mkdtempSync(join(tmpdir(), "fg-blast-"));
+const WORK = tempDir('blast');
 process.env.FG_AUDIT_FILE = join(WORK, "AUDIT.log");
 process.env.FG_STATUS_FILE = join(WORK, "status.json");
 process.env.FG_WORKSPACE_FILE = join(WORK, "workspace.json");

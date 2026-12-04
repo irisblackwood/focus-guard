@@ -6,7 +6,6 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { checkEligibility, profileScope } from "../src/core/checkEligibility.mjs";
@@ -25,6 +24,7 @@ import {
 } from "../src/core/profileLoader.mjs";
 import { gateToolCall } from "../src/adapters/dsh/eligibility-gate.mjs";
 import { decide, skippedFromTrace, activeFromTrace } from "../src/core/decisionEngine.mjs";
+import { tempFile } from '../src/core/temp.mjs';
 
 const PROFILE_IDS = ["deepseek-flash", "deepseek-pro", "glm", "gpt-astra", "default"];
 
@@ -242,7 +242,7 @@ describe("L1 画像包 · evasionRisk → 审批 scope", () => {
 
   test("g4. pre-execute 闸同源：low 画像下 publish 以 outOfScope 放行、high 画像下仍 deny", () => {
     // 闸的 deny 分支会写审计 → 必须重定向到 tmpdir（2026-10-09 事故：套件写进真实 AUDIT.log）。
-    const tmpAudit = join(tmpdir(), `fg-profile-evasion-${process.pid}.log`);
+    const tmpAudit = tempFile('profile-evasion', 'log');
     const prev = process.env.FG_AUDIT_FILE;
     process.env.FG_AUDIT_FILE = tmpAudit;
     try {

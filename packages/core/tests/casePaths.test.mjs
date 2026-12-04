@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from '../src/core/temp.mjs';
 
 const { parseCaseRows, checkPaths } = await import("../tools/verify-case-paths.mjs");
 
@@ -26,7 +26,7 @@ test("parseCaseRows：抽出【三】表格行，跳过表头/分隔行与后续
 });
 
 test("checkPaths：存在/失效分流，相对路径按给定 root 解析", () => {
-  const dir = mkdtempSync(join(tmpdir(), "fg-case-paths-"));
+  const dir = tempDir('case-paths');
   writeFileSync(join(dir, "exists.txt"), "x");
   const { ok, missing } = checkPaths(
     [{ path: "exists.txt", readAt: "", line: 1 }, { path: "nope-missing-xyz.txt", readAt: "", line: 2 }],

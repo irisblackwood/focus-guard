@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from '../src/core/temp.mjs';
 
 // 跨会话快速交接（主图 L4，2026-10-22）
 // 目标：新会话打开就能看到"上次会话到哪了"，且**只在新会话**出现（同会话重复注入是噪音）。
 // 纪律：快照只存 FG 数得出来的量（工具调用/被拦/KPI/委托），不推断"做到哪了"。
 
-const WORK = mkdtempSync(join(tmpdir(), "fg-handoff-"));
+const WORK = tempDir('handoff');
 process.env.FG_WORKSPACE_FILE = join(WORK, "workspace.json");
 process.env.FG_AUDIT_FILE = join(WORK, "AUDIT.log");
 process.env.FG_SHELL = "";

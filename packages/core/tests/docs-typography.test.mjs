@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { tempDir } from '../src/core/temp.mjs'
 import { BOLD_MAX, CELL_MAX, checkDocTypography } from '../tools/lib/docs-typography.mjs'
 
 /**
@@ -11,7 +11,7 @@ import { BOLD_MAX, CELL_MAX, checkDocTypography } from '../tools/lib/docs-typogr
  */
 
 function run(md) {
-  const root = mkdtempSync(join(tmpdir(), 'fg-typo-'))
+  const root = tempDir('typo')
   const abs = join(root, 'doc.md')
   writeFileSync(abs, md)
   return checkDocTypography(root, [abs]).map((f) => f.rule)

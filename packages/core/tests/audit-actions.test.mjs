@@ -6,8 +6,8 @@
 //   ③ 节律事件进了图表 —— `reset-fired` 853 行会把所有分类统计压成一根柱子。
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
+import { dirname, resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   AUDIT_ACTIONS,
@@ -69,6 +69,32 @@ describe("审计 action 词汇表", () => {
     for (const [old, why] of Object.entries(RETIRED_ACTIONS)) {
       assert.ok(String(why).length >= 8, `退役名 ${old} 必须写明被谁取代`);
     }
+  });
+
+  // 退役是「以后不再写这个名字」。测试里的断言如果还盯着它，只有两种结局：
+  // 要么红（谁都看得出来），要么恰好有一条历史行蒙对——第二种更坏。
+  // 实测两次：`start-fired` 退役后 lifecycle / seams 仍断言它，全量跑红时才被发现。
+  test("测试不许断言已退役的动作", () => {
+    const TESTS = dirname(fileURLToPath(import.meta.url));
+    const retired = new Set(Object.keys(RETIRED_ACTIONS));
+    const SELF = new Set(["audit-actions.test.mjs", "_action-scan.mjs", "lib"]);
+    const hits = [];
+    for (const f of readdirSync(TESTS)) {
+      if (!f.endsWith(".mjs") || SELF.has(f)) continue;
+      const lines = readFileSync(join(TESTS, f), "utf8").split("\n");
+      lines.forEach((ln, i) => {
+        if (/^\s*(\*|\/\/)/.test(ln)) return; // 注释里提旧名是解释，不是断言
+        for (const m of ln.matchAll(/action\s*(?:===|==|:)\s*['"]([a-z][a-z0-9-]*)['"]/g)) {
+          if (retired.has(m[1])) hits.push(`${f}:${i + 1} → ${m[1]}`);
+        }
+      });
+    }
+    assert.deepEqual(
+      hits,
+      [],
+      `这些断言指向已退役的动作：\n  ${hits.join("\n  ")}\n` +
+        `退役时同步改断言，指向承接它的那个名字（见 RETIRED_ACTIONS 里写的「由谁承接」）。`,
+    );
   });
 
   test("动态转发点数量没有意外增长", () => {

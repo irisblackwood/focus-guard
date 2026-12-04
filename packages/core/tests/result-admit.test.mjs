@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir, tempFile } from '../src/core/temp.mjs';
 
 // 结果准入预算（2026-10-24，新功能③）
 // 体积闸只按硬阈值（默认 200KB）拦；但"每次只差一点"的多次中等体积整读同样撑爆上下文。
 // 本组锁：① 额度内放行并递减 ② 用尽即拒 ③ 分段读不受限 ④ 0=关闭该闸。
 
-process.env.FG_AUDIT_FILE = join(tmpdir(), `fg-admit-audit-${process.pid}-${Date.now()}.log`);
+process.env.FG_AUDIT_FILE = tempFile('admit-audit', 'log');
 process.env.FG_SHELL = "";
 process.env.FG_RESULT_ADMIT_BYTES = "2048"; // 2KB，便于测试
 process.env.FG_RESULT_ADMIT_BUDGET = "2";
@@ -16,7 +16,7 @@ process.env.FG_RESULT_ADMIT_BUDGET = "2";
 const { preExecuteListener } = await import("../src/dsh/pipeline.mjs");
 const { statePath, saveState, loadState } = await import("../src/core/state.mjs");
 
-const DIR = mkdtempSync(join(tmpdir(), "fg-admit-"));
+const DIR = tempDir('admit');
 writeFileSync(join(DIR, "big.txt"), "x".repeat(4096)); // 4KB > 2KB 阈值
 writeFileSync(join(DIR, "small.txt"), "x".repeat(100));
 

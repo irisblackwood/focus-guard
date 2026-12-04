@@ -6,12 +6,11 @@
  * 跑法：`node packages/core/tests/defect-repro-approval-ui.mjs`
  * 它不是测试（不进 `*.test.mjs` 清单），是给台账「可复跑」那一栏用的。
  */
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { tempDir } from '../src/core/temp.mjs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const HOME = mkdtempSync(join(tmpdir(), 'fg-ui-'))
+const HOME = tempDir('ui')
 process.env.FG_AUDIT_FILE = join(HOME, 'AUDIT.log')
 process.env.FG_APPROVAL_DIR = join(HOME, 'approvals')
 

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
+import { tempDir, tempFile } from "../src/core/temp.mjs";
 
 // 批准的作用域（2026-10-29）：此前批准只有"一次性 + 命令哈希"两道锁，
 // 消费端**不看会话、不看时间**——A 会话批的 `rm -rf /data` 没重试，几小时后 B 会话
@@ -10,9 +10,9 @@ import { tmpdir } from "node:os";
 //
 // 纯模块级用例（不走闸），外加一条闸级用例证明拦截路径真的传了 session。
 
-const DIR = join(tmpdir(), `fg-approve-scope-${process.pid}-${Date.now()}`);
+const DIR = tempDir("approve-scope");
 process.env.FG_APPROVAL_DIR = DIR;
-process.env.FG_AUDIT_FILE = join(tmpdir(), `fg-approve-scope-audit-${process.pid}-${Date.now()}.log`);
+process.env.FG_AUDIT_FILE = tempFile("approve-scope-audit", "log");
 process.env.FG_APPROVAL_SEAM = "cli";
 
 const approvals = await import("../src/core/approvals.mjs");

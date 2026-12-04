@@ -1,8 +1,8 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir, tempFile } from '../src/core/temp.mjs';
 
 // postProgress 的 **state 断言**（2026-10-31）
 //
@@ -10,7 +10,7 @@ import { join } from "node:path";
 // 现有用例只断言"吐出的 reason 文案"，不断言"内部状态写没写对"。
 // 本文件不新增行为，只把已有写状态的分支钉住：readSet / caseCache / scriptFiles /
 // 三池计数 / 会话标识回退。改坏这些记账，这些用例就会红。
-const AUDIT_TMP = join(tmpdir(), `fg-poststate-audit-${process.pid}-${Date.now()}.log`);
+const AUDIT_TMP = tempFile('poststate-audit', 'log');
 process.env.FG_AUDIT_FILE = AUDIT_TMP;
 
 const { postProgressListener, randomFuseInterval } = await import("../src/dsh/postProgress.mjs");
@@ -43,7 +43,7 @@ describe("postProgress 状态记账", () => {
   test("Read：readSet + caseCache 都落（真实文件指纹）", async () => {
     const sid = `poststate-read-${process.pid}`;
     fresh(sid);
-    const dir = mkdtempSync(join(tmpdir(), "fg-poststate-"));
+    const dir = tempDir('poststate');
     const file = join(dir, "a.txt");
     writeFileSync(file, "abc");
     const l = postProgressListener({ warn: noop });

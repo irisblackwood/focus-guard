@@ -15,6 +15,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { noop, pass, sandbox } from "./lib/harness.mjs";
+import { tempFile } from '../src/core/temp.mjs';
 
 const sb = sandbox("post");
 const AUDIT_TMP = sb.auditFile;
@@ -148,7 +149,7 @@ describe("3.0.8 · 58条上下文污染检测（移植批 3 · 与批 2 消费�
     assert.equal(loadState(statePath(sid)).pollutionFlagged, true, "前置：污染应已标记");
 
     // 现在走 pre 缝：先给目标取证，否则会被第 3 层取证闸先拦（那测不到污染闸）
-    const target = join(tmpdir(), `fg-post-loop-${process.pid}.txt`);
+    const target = tempFile('post-loop', 'txt');
     const st0 = loadState(statePath(sid));
     st0.readSet = { ...(st0.readSet || {}), [target]: Date.now() };
     saveState(statePath(sid), st0);
@@ -186,7 +187,7 @@ describe("3.0.8 · 委派 KPI 与抽查（移植批 3）", () => {
     withState(sid, { writeOps: RANDOM_AUDIT_EVERY - 1 });
     resetAudit();
     const l = postProgressListener({ warn: noop });
-    const target = join(tmpdir(), `fg-post-audit-${process.pid}.txt`);
+    const target = tempFile('post-audit', 'txt');
     await l(mkExec(sid, "Write", { file_path: target, content: "x" }), { content: "ok" }, pass);
     assert.ok(auditLines().some((r) => r.action === "random-audit"), "应触发抽查留痕 random-audit");
     console.log("抽查触发于第", loadState(statePath(sid)).writeOps, "次写操作");

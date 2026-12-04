@@ -40,7 +40,7 @@ const withState = (sid, patch = {}) => {
 };
 
 describe("3.0.8 · start 缝（agent/created · 移植批 4）", () => {
-  test("会话启动：环境检测入 state、卷宗【一】环境声明落卷、留痕 start-fired", async () => {
+  test("会话启动：环境检测入 state、卷宗【一】环境声明落卷、留痕 rules-registered", async () => {
     const sid = `lc-start-${process.pid}`;
     rmSync(statePath(sid), { force: true });
     resetAudit();
@@ -53,7 +53,9 @@ describe("3.0.8 · start 缝（agent/created · 移植批 4）", () => {
     const caseFile = join(ROOT, ".ai", "CASE_FILE.md");
     assert.ok(existsSync(caseFile), "应创建卷宗");
     assert.match(readFileSync(caseFile, "utf8"), /【一】环境声明/, "卷宗【一】应落环境声明");
-    assert.ok(auditLines().some((r) => r.action === "start-fired"), "应留痕 start-fired");
+    // `start-fired` 2026-12-03 退役：会话启动的证据改由 `rules-registered` 承担
+    // （每会话一行、含引擎版本）。这里断言的正是替代它的那条，不是名字换了随便找一个。
+    assert.ok(auditLines().some((r) => r.action === "rules-registered"), "应留痕 rules-registered");
     console.log("env:", st.envCache.os, "/", st.envCache.shellIdKey, "| taskChain:", st.taskChain);
     rmSync(statePath(sid), { force: true });
   });

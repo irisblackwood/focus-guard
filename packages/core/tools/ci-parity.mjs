@@ -26,9 +26,9 @@
  * 可供定位。块（`run: |`）才是本仓写多行逻辑的地方。
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { tempDir } from '../src/core/temp.mjs'
 
 const ROOT = process.cwd()
 const WF_DIR = join(ROOT, '.github', 'workflows')
@@ -128,7 +128,7 @@ function parseScript(shell, text, dir) {
 }
 
 const files = existsSync(WF_DIR) ? readdirSync(WF_DIR).filter((f) => /\.ya?ml$/.test(f)).map((f) => join(WF_DIR, f)) : []
-const dir = mkdtempSync(join(tmpdir(), 'fg-ci-'))
+const dir = tempDir('ci')
 const findings = []
 let checked = 0
 const skipped = []

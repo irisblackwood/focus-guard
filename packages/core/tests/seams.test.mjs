@@ -11,9 +11,10 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { tempFile } from '../src/core/temp.mjs';
 
 // 审计沙箱：必须在任何 audit 调用之前生效
-const AUDIT_TMP = join(tmpdir(), `fg-seams-audit-${process.pid}-${Date.now()}.log`);
+const AUDIT_TMP = tempFile('seams-audit', 'log');
 process.env.FG_AUDIT_FILE = AUDIT_TMP;
 
 // 真实工作区记录文件的指纹（长度 + 尾 64 字符），模块加载时拍一次；末尾用例比对。
@@ -24,7 +25,7 @@ const REAL_CASE_SNAP = fpOf(join(process.cwd(), ".ai", "CASE_FILE.md"));
 // 卷宗沙箱（2026-10-29）：`turnStoppingListener()({})` 这类空入参用例里 `projDirOf()` 会
 // 退到 `process.cwd()`（= 真实仓库根），把额度台账写进真实卷宗【四】。`state.casePath()`
 // 现在认 FG_CASE_FILE，这里指到 tmp 就能整体挡住——不必逐条改用例。
-process.env.FG_CASE_FILE = join(tmpdir(), `fg-seams-case-${process.pid}-${Date.now()}.md`);
+process.env.FG_CASE_FILE = tempFile('seams-case', 'md');
 
 const { sessionStartListener, preStepListener, turnStoppingListener } = await import("../src/dsh/seams.mjs");
 const { statePath, loadState, saveState } = await import("../src/core/state.mjs");
@@ -33,7 +34,7 @@ const noop = () => {};
 // 2026-10-29：cwd 原来直接指向 `process.cwd()`（= 真实仓库根），于是
 // `agent/turn-stopping` 的 `saveLedger(projDirOf(agent), …)` 会把额度台账写进真实
 // `.ai/CASE_FILE.md`——实测确认（逐个文件跑，只有本文件改了它）。改成沙箱工作区。
-const WS = join(tmpdir(), `fg-seams-ws-${process.pid}-${Date.now()}`);
+const WS = tempFile('seams-ws', '');
 mkdirSync(WS, { recursive: true });
 const mkAgent = (sid) => ({ session: { header: { id: sid, cwd: WS } } });
 const auditLines = () =>
@@ -43,7 +44,7 @@ const auditLines = () =>
 const resetAudit = () => rmSync(AUDIT_TMP, { force: true });
 
 describe("3.0.8 · 补充宿主缝（agent/created · agent/pre-step · agent/turn-stopping）", () => {
-  test("agent/created → 建立本会话状态文件并留痕 start-fired", async () => {
+  test("agent/created → 建立本会话状态文件并留痕 rules-registered", async () => {
     const sid = `seams-start-${process.pid}`;
     rmSync(statePath(sid), { force: true });
     resetAudit();
@@ -52,8 +53,12 @@ describe("3.0.8 · 补充宿主缝（agent/created · agent/pre-step · agent/tu
 
     assert.ok(existsSync(statePath(sid)), "应生成会话状态文件（DSH 侧自持的起点）");
     const rows = auditLines();
-    assert.ok(rows.some((r) => r.action === "start-fired" && r.session === sid), "应留痕 start-fired");
-    console.log("start-fired:", rows.find((r) => r.action === "start-fired")?.evidence?.slice(0, 60));
+    // `start-fired` 已退役，会话启动由 `rules-registered` 留证
+    assert.ok(
+      rows.some((r) => r.action === "rules-registered" && r.session === sid),
+      "应留痕 rules-registered",
+    );
+    console.log("rules-registered:", rows.find((r) => r.action === "rules-registered")?.evidence?.slice(0, 60));
     rmSync(statePath(sid), { force: true });
   });
 
@@ -302,7 +307,7 @@ describe("3.0.8 · 人类文本提取的健壮性（真实载荷形状修正）"
 
 describe("3.0.8 · 子代理分流（避免对 subagent 做无意义且有副作用的初始化）", () => {
   // 本组需要一个真实工作区形状的沙箱目录（卷宗要走 .ai/CASE_FILE.md），绝不能碰真实工作区
-  const SROOT = join(tmpdir(), `fg-sub-${process.pid}-${Date.now()}`);
+  const SROOT = tempFile('sub', '');
   mkdirSync(SROOT, { recursive: true });
   const mkSubAgent = (sid) => ({ session: { header: { id: sid, cwd: SROOT, origin: "subagent" } } });
   const mkMainAgent = (sid) => ({ session: { header: { id: sid, cwd: SROOT } } });

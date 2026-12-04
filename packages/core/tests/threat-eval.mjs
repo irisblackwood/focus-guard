@@ -12,8 +12,6 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
-
 // 2026-10-27 修（隔离缺口）：本脚本此前用裸 `execFileSync`，子进程继承宿主环境。
 // DSH/WorkBuddy 会在自己的进程里设 `CLAUDE_PROJECT_DIR`，guard.mjs 据此把审计写到
 // **真实工作区** `.focus-guard/AUDIT.log` —— 实测单跑一次 `npm run eval` 就写进 62 行，
@@ -21,7 +19,7 @@ import { tmpdir } from "node:os";
 // "按 AUDIT.log 统计"的所有口径失真（本仓已因同类问题返工过两次）。
 // 现按 `acceptance.test.mjs` 的同款纪律：显式清空两个"工作区根"变量，
 // 并把审计重定向到 tmpdir 的独立文件。
-const EVAL_AUDIT = join(tmpdir(), `focus-guard-eval-${process.pid}-${Date.now()}.log`);
+const EVAL_AUDIT = tempFile('eval', 'log');
 const CHILD_ENV = {
   ...process.env,
   ZCODE_PROJECT_DIR: "",
@@ -33,8 +31,8 @@ const CHILD_ENV = {
   // `createApprovalRequest`，于是往**真实** `.focus-guard/approvals/pending_request.json`
   // 写一条待批。审计隔离守卫扩到记录面之后当场抓到（`npm run check` 报"新增 pending_request.json"）。
   // 卷宗同理：guard.mjs 会写卷宗【一】【三】【四】。
-  FG_APPROVAL_DIR: join(tmpdir(), `focus-guard-eval-approvals-${process.pid}-${Date.now()}`),
-  FG_CASE_FILE: join(tmpdir(), `focus-guard-eval-case-${process.pid}-${Date.now()}.md`),
+  FG_APPROVAL_DIR: tempFile('eval-approvals', ''),
+  FG_CASE_FILE: tempFile('eval-case', 'md'),
 };
 
 // P0-1（2026-11-01）：评测产物跑完即删。原先每跑一次在 %TEMP% 根留 3 个条目
@@ -55,6 +53,7 @@ if (!engines.length) {
 // 同一批。两份各自维护必然漂移——那时「命令行 100% 拦截」与「活路径拦了多少」就不可比了，
 // 正是本轮要修的「校验物与被校验物断线」。
 import { DENY, ALLOW } from "./fixtures/threat-samples.mjs";
+import { tempFile } from '../src/core/temp.mjs';
 
 function runOne(engine, sid, mode, obj) {
   try {

@@ -1,9 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join, dirname } from "node:path";
-import { tmpdir } from "node:os";
-
+import { tempDir } from '../src/core/temp.mjs';
 const { checkCitationStyle } = await import("../tools/lib/docs-core.mjs");
 
 // 文档不得写「谁说的」（2026-11-28 扩表 + 扩范围）
@@ -23,7 +22,7 @@ const { checkCitationStyle } = await import("../tools/lib/docs-core.mjs");
 // 非 git 目录才回落磁盘遍历。用真仓库造夹具会被「未跟踪 = 不存在」骗过去，测不出范围。
 
 const fixture = (files) => {
-  const root = mkdtempSync(join(tmpdir(), "fg-citation-"));
+  const root = tempDir('citation');
   for (const [rel, text] of Object.entries(files)) {
     const abs = join(root, rel);
     mkdirSync(dirname(abs), { recursive: true });

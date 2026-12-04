@@ -1,13 +1,11 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
-
+import { tempFile } from '../src/core/temp.mjs';
 // 2026-10-28：熔断太容易的两条根因回归锁。
 //  ① 回合级计数被当会话累计 → 到 200 后每个有效调用都重新熔断，换回合也解不开；
 //  ② 闸门 deny 被当"无效调用" → 连拦 3 个文件就熔断。
-const AUDIT_TMP = join(tmpdir(), `fg-fusebudget-audit-${process.pid}-${Date.now()}.log`);
+const AUDIT_TMP = tempFile('fusebudget-audit', 'log');
 process.env.FG_AUDIT_FILE = AUDIT_TMP;
 
 const { postProgressListener } = await import("../src/dsh/postProgress.mjs");

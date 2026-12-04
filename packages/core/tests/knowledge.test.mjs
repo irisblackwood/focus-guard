@@ -2,13 +2,13 @@
 // 核心判据只有一条：源文件与积木的编号撞车时，ns:id 必须仍是唯一的。
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
+import { writeFileSync, rmSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { entryOf, diffKnowledge } from "../tools/knowledge.mjs";
+import { tempDir } from '../src/core/temp.mjs';
 
 function withDir(files) {
-  const dir = mkdtempSync(join(tmpdir(), "fg-knowledge-"));
+  const dir = tempDir('knowledge');
   for (const [rel, body] of Object.entries(files)) {
     mkdirSync(join(dir, rel, ".."), { recursive: true });
     writeFileSync(join(dir, rel), body);

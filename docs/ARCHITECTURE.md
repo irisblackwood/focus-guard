@@ -1,6 +1,6 @@
 # 架构与机制（ARCHITECTURE）
 
-> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-12-03
+> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-12-04
 >
 > 3.4 D1：从 README 迁出的机制正文（触发层/处罚/预算/卷宗/监察/审批/资格/委派/运行面/配置/工作原理/测试/双包/边界）。
 > README 只保留入口；这里回答「怎么运作」。法条原文仍以 RULES.md 为准。
@@ -234,7 +234,7 @@
 | `FG_AUDIT_FILE` | 覆盖 AUDIT.log 路径 |
 | `FG_CASE_FILE` | 覆盖卷宗【三】/【四】路径（默认 `.ai/CASE_FILE.md`） |
 | `FG_ENV_FP_FILE` | 覆盖环境指纹路径（默认 `.ai/env-fingerprint.json`）；夹具重放现场用 |
-| `FG_STATUS_FILE` | 覆盖会话状态文件（默认 %TEMP%） |
+| `FG_STATUS_FILE` | 覆盖会话状态文件（默认 `<ws>/.focus-guard/status.json`） |
 | `FG_WORKSPACE_FILE` | 覆盖 workspace 声明文件 |
 | `FG_PYTHON` | 哨兵调用的 Python 可执行文件（默认 `python`） |
 
@@ -331,7 +331,7 @@ DSH 壳（`src/dsh/pipeline.mjs` 编排，各层实现在 `src/dsh/guard/`）在
 
 **行构造只有一处**：`core/audit-writer.mjs::buildAuditRow()`。七字段（时间/会话/动作/触发条件/级别/证据/是否特赦）与因果链三字段由它统一生成，`seq` 用进程内单调计数（不用 `performance.now()`——同毫秒连写会撞号）；`appendAudit()` 落盘前还有一道 `normalizeRow()` 兜底，绕开构造点直传裸行也会补齐七字段。**别在调用点再手写行对象**：2026-10-29 之前有 5 处各写一份，字段集各不相同，实测日志里漂出三种形态、17 组 seq 重复。体检命令 `node packages/core/tools/log-audit.mjs` 末尾的「行契约体检」段会报缺字段与撞号。
 
-落盘全图（写入面共 9 处）：AUDIT.log、卷宗【一】环境声明、【三】侦查记录、【四】额度台账（同 CASE_FILE.md）、会话状态（%TEMP%）、改动前备份（.ai/backup/）、PATTERNS.md 经验库、TEMP 陈旧清扫、派生积木与索引（仅 library-build 写到 .ai/output/library/）。
+落盘全图（写入面共 9 处）：AUDIT.log、卷宗【一】环境声明、【三】侦查记录、【四】额度台账（同 CASE_FILE.md）、会话状态（`<ws>/.focus-guard/`）、改动前备份（.ai/backup/）、PATTERNS.md 经验库、临时资源清扫、派生积木与索引（仅 library-build 写到 .ai/output/library/）。
 
 **内存态（不落盘）**：`packages/core/src/core/sessionScratch.mjs` 统一托管「按会话分表的进程内临时数据」——
 `nativeReadSet` / `evidenceBlockedOnce`（本会话读过的路径、已拒过一次的路径）、`remindedNoBackend`（已提醒过没装检索工具）。
@@ -457,17 +457,117 @@ npm run focusguard -- list                           # 已批准未消费的请�
 npm run test:bridges                                 # 扩展包桥测试（单独跑）
 ```
 
-### 测试夹具的公共集（2026-11-30）
+### 测试夹具的公共集（2026-11-30 立，2026-12-04 合一）
 
-`packages/core/tests/lib/` 只有两个文件，分工不同：
+`packages/core/tests/lib/` 只有一个文件，临时资源入口不在这里——它在 `src/core/temp.mjs`：
 
 | 文件 | 管什么 | 为什么必须共用 |
 |---|---|---|
-| `lib/tmp.mjs` | 造临时目录/文件，命名统一 `fg-t-`、进程退出自删 | 158 个 `mkdtempSync` 各起各的名字，清理只能靠猜；实测跑 3 个文件就留 8 个目录 |
-| `lib/harness.mjs` | `sandbox(tag)` 一次设好 TEMP/TMP/`FG_STATE_DIR`/`FG_AUDIT_FILE`；`noop` / `pass` | 113 个测试文件里 54 个手写审计重定向、61 个手写临时目录，漏一个 env 就写脏真实 `.focus-guard/AUDIT.log` |
+| `tests/lib/harness.mjs` | `sandbox(tag)` 一次设好 TEMP/TMP/`FG_STATE_DIR`/`FG_AUDIT_FILE`；`noop` / `pass` | 113 个测试文件里 54 个手写审计重定向、61 个手写临时目录，漏一个 env 就写脏真实 `.focus-guard/AUDIT.log` |
+| `src/core/temp.mjs` | `tempDir` / `tempFile` / `dispose`：落 `scratchDir()`（= `stateDir()/tmp`，项目内）、命名 `fg-t-`、进程 exit 自删 | 测试与工具曾各有一份（`tests/lib/` 下一个、`src/core/` 下一个），落点还不同；同一个「退出时删」的规则实现两遍，改一处漏一处 |
 
-`sandbox()` **只改 env、不 import src**，必须在任何 `import` 之前调用（顺序是 `sandbox()` → 动态 `import`）。
+临时入口放在 `src/` 而不是 `tests/lib/` 是有意的：它不属测试也不属工具，属**进程**。
+测试通过 `FG_STATE_DIR` 重定向自动落进沙箱，工具落真实状态目录——同一个函数覆盖两侧。
+2026-12-04 之前测试侧那份副本已删除，`tmp-hygiene` 有一条断言挡它复活。
+
+`sandbox()` 只 import `temp.mjs` 这一个 `src/` 模块（它只依赖 `tempPath.mjs`，求值期不读 `FG_*`），
+必须在任何**其它** `import` 之前调用（顺序是 `sandbox()` → 动态 `import`）。
 顺序错了重定向就失效，而失效的样子是「测试全绿、真实审计被写脏」，只有 `audit-isolation` 会红。
+
+### 临时文件反查（2026-12-04，同日升级 v2）
+
+统一入口只解决了「谁该删」，没解决「这是谁造的」。`E:\DSH\.fg-tmp` 那次核查，
+91 个条目、25 种旧前缀，只能逐个 grep 猜，最后给出的结论是「代码里零命中」——
+那不是答案，是没证据。
+
+**v2 的判据是「反查强度不低于创建强度」**：造的时候记的每一列，查的时候都必须能过滤。
+原来账本有 `tag`/`pid`/`site`/时间四列，查询却只支持按 `name` 精确匹配——等于造了四列
+只用了第一列。那不是"证据不足"，是自己把证据扔了。
+
+账本（`src/core/tempLedger.mjs`）一个资源记一行 `make` + 每次释放一行 `dispose` 汇总：
+
+```json
+{"v":2,"op":"make","at":"...","run":"15284@1796290820117","pid":15284,"ppid":3120,
+ "argv":"node --test tests/x.test.mjs","cwd":"...","kind":"dir",
+ "name":"fg-t-pre-4FvD3F","tag":"pre","site":"tests/lib/harness.mjs:42",
+ "chain":["tests/lib/harness.mjs:42","tests/pre.test.mjs:12"]}
+{"v":2,"op":"dispose","removed":3,"names":[...],"failed":[],"leaked":[]}
+{"v":2,"op":"keep","count":1,"names":[...],"why":"FG_KEEP_TMP=1，保留现场（不是泄漏）"}
+{"v":2,"op":"reap","count":12,"byRule":{"tmp-dir":12},"names":[...]}
+{"v":2,"op":"reap-fail","count":1,"failures":[{"name":"...","code":"EBUSY","phase":"remove"}]}
+{"v":2,"op":"scan-fail","count":1,"failures":[{"name":"...","code":"ENOTDIR","phase":"readdir"}]}
+```
+
+`chain` 是调用链而不是单帧：`harness.sandbox(tag)` 这类转发下 `site` 指向夹具本身，
+`chain[1]` 才是真正提出这个资源的地方。只留单帧等于把「谁盖章」当成「谁要的」。
+
+六种下落各有专名，混在一起会指错整改方向：
+
+| 下落 | 含义 |
+|---|---|
+| `dispose`（成功） | 正常释放 |
+| `dispose` + `failed` | 删失败（EBUSY/EPERM），等 TTL 收 |
+| `dispose` + `leaked` | rm 返回了但文件没走（句柄占用），最阴的一种 |
+| `keep` | 作者主动 `FG_KEEP_TMP=1` 留现场，**不是泄漏** |
+| `reap` / `reap-fail` | 被 `scratch` 按 TTL 收走 / 想收却收不掉 |
+| `scan-fail` | 那一轮**没列目录**（`readdir`/`lstat` 失败），删除动作没发生过 |
+
+最后两行必须分开：`reap-fail` 的结论是「查谁握着它」，`scan-fail` 的结论是「目录被什么
+占住了」——整改方向相反。混记的代价实现过：夹具故意把 scratch 目录换成一个文件，
+每跑一次测试就往账本记一条 `reap-fail: ENOTDIR`，反查时看到「TTL 回收失败，要查谁握着它」，
+而那个文件连回收名单都没进过。噪声不会让人少查一次，只会让人不再看。
+
+`dispose` 不再 `catch {}`：`scratch.mjs` 重构时立的「不吞错误」对产生端同样成立——
+EBUSY 与「已删干净」在外部同形，才是「清了半天还有」查不出原因的根子。
+
+四层判据，可靠性从高到低：
+
+| 层 | 依据 | 能回答 |
+|---|---|---|
+| 账本 | `stateDir()/tmp-ledger.jsonl` | 哪个文件哪一行造的、哪个 pid / 哪次运行、删了没有、为什么没删 |
+| 落点 | `<项目>/.focus-guard/tmp` = 现役（`scratchDir()` 就是 `stateDir()/tmp`）；`tmpdir()` 根或 `%TEMP%/focus-guard` = 12-04 前 | 哪一代的（位置即版本号） |
+| 形态 | `fg-t-` = 统一入口；`fg-<功能>-` = 各写一份；`focus-guard-*.json` = 状态文件 | 是不是临时资源、该不该混进"垃圾"里数 |
+| git 历史 | `git log -S fg-<tag>` | 产物还在、代码已删时，当初是谁造的 |
+
+```bash
+node packages/core/tools/tmp-why.mjs fg-t-pre-4FvD3F   # 单个：父文件 + 调用链 + 下落
+node packages/core/tools/tmp-why.mjs --all             # 扫三个落点，按代次分类
+node packages/core/tools/tmp-why.mjs --runs            # 按进程运行聚合：造了多少、删了多少、剩多少
+node packages/core/tools/tmp-why.mjs --gone            # 账本记过、磁盘上已不在的（历史旧文件）
+node packages/core/tools/tmp-why.mjs --tag pre         # 某个 tag 的完整历史
+node packages/core/tools/tmp-why.mjs --site harness    # 哪个调用点造得最多（子串，抗行号漂移）
+node packages/core/tools/tmp-why.mjs --run <id> --pid <n> --kind dir --argv test --cwd packages
+node packages/core/tools/tmp-why.mjs --op reap-fail     # 只看看收不掉的那批
+node packages/core/tools/tmp-why.mjs --op scan-fail     # 只看没扫到的（与上面不是一回事）
+node packages/core/tools/tmp-why.mjs --since 30m
+```
+
+`--runs` 是「哪一次跑漏了」的直接答案。`.fg-tmp` 那次只能靠 mtime 分两批猜；
+有了 `run`（`pid@启动时刻`，不是裸 pid——pid 会回收）就能说清「11:00 那次造了 71 个、
+删了 0 个」，而"删了 0 个"与"进程被 kill"是同一件事。
+
+账本放 `stateDir` 根、名字不带 `fg-t-` 前缀，`scratch` 的清理正则匹配不上——
+它是**过程记录**，要活过产物本身（产物被删了才最需要查它是谁造的）。
+保留期 **10 天**（= tmp 区 7 天 TTL + 3 天容错），超过 2 MB 才轮转，单日异常高频时
+最多留 4000 行。保留期必须 ≥ TTL：否则文件在第 7 天被收走，而记着"谁造的"那一行
+在第 5 天就被轮转删掉，反查面对一次刚发生的回收只能说「账本里没有」。
+`FG_TMP_NO_LEDGER=1` 关闭（沙箱根目录这类夹具用）。
+
+五条闸钉住「可反查」这个前提：
+
+- `tmp-hygiene`：tag 必须是字面量。`tempDir('x-' + n)` 造出来的名字没有可检索的词，
+  账本一旦被清就彻底查不到；
+- `tmp-hygiene`：`dispose()` 里不许有 `catch {}`，且必须落 `op:"dispose"` 记录 +
+  删后 `existsSync` 复查——这三条一起才叫「删了」；
+- `tmp-hygiene`：账本写失败必须计数（`ledgerBroken`）并在退出时报出，
+  否则"查不到"会被误读成"没造过"；
+- `temp-entry`：`temp.mjs` 里只许有一处真正造目录的调用（`mkdtempSync(join(box()`）；
+- `temp-why`：多轴查询逐列验证——`tag`/`kind`/`run`/`pid`/`site`/`argv`/`cwd`/`since`
+  加一条新判据就少一个"记了但查不到"的字段。
+
+`normTag` 会剥掉调用方自带的 `fg-` / `fg-t-` 前缀：`mutate.test.mjs` 曾传
+`"fg-mutate-e2e-"`，造出来是 `fg-t-fg-mutate-e2e-…`，两层前缀会让形态判据把它当成旧代。
+前缀只该由入口给，调用方只回答「这件事叫什么」。
 
 公共集治不了全部重复：`smells` 量出的 104 条测试重复块里，`acceptance.test.mjs` 一个文件占 28 条。
 那是**文件内**每个用例重写同一段 arrange，抽到公共 lib 不动它——要在文件内抽 `describe` 级 helper 或改表驱动。

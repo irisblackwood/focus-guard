@@ -23,8 +23,8 @@
  *   node packages/core/tools/why.mjs --list            # 只列声明顺序
  */
 
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, rmSync } from 'node:fs'
+import { tempDir } from '../src/core/temp.mjs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -47,7 +47,7 @@ const tool = argOf('tool', 'Bash')
 
 // 审计重定向必须在 import 之前设好：`AUDIT_FILE` 在模块加载期就算完了。
 // 静态 import 会被提升到本语句之前，所以这里只能动态 import（见下方）。
-const auditDir = mkdtempSync(join(tmpdir(), 'fg-why-'))
+const auditDir = tempDir('why')
 process.env.FG_AUDIT_FILE = join(auditDir, 'AUDIT.log')
 // 审批单也要隔离：一次 ask 会落一张 pending 单，留在真实目录里会变成「谁批谁踩」的脏数据。
 process.env.FG_APPROVAL_DIR = join(auditDir, 'approvals')

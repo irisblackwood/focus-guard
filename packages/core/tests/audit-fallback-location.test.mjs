@@ -7,8 +7,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, existsSync, rmSync } from "node:fs";
 import { join } from 'node:path'
 import {
   appendAudit,
@@ -16,9 +15,10 @@ import {
   setAuditProjectDirProvider,
   resolveProjectDir,
 } from '../src/core/audit-writer.mjs'
+import { tempDir } from '../src/core/temp.mjs';
 
 test('appendAudit 落会话工作区，不落包安装位置', () => {
-  const ws = mkdtempSync(join(tmpdir(), 'fg-audit-ws-'))
+  const ws = tempDir('audit-ws')
   const savedEnv = process.env.FG_AUDIT_FILE
   delete process.env.FG_AUDIT_FILE
   try {

@@ -5,11 +5,11 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { tempDir } from '../src/core/temp.mjs'
 
-const HOME = mkdtempSync(join(tmpdir(), 'fg-shell-retry-'))
+const HOME = tempDir('shell-retry')
 process.env.FG_AUDIT_FILE = join(HOME, 'AUDIT.log')
 process.env.DSH_HOME = HOME
 process.env.FG_ENV_FP_FILE = join(HOME, 'env-fingerprint.json')
@@ -49,7 +49,7 @@ test('&& 判据：pwsh7 且本机探测到 pwsh7 才放行；5.1 与未探测到
 
 test('pwsh 工具 + 会话指纹写的是 bash：合法 cmdlet 不被平台规则拦', async () => {
   const sid = `shell-${process.pid}`
-  const cwd = mkdtempSync(join(tmpdir(), 'fg-shell-cwd-'))
+  const cwd = tempDir('shell-cwd')
   saveState(statePath(sid), {
     fused: false,
     probation: false,
@@ -71,7 +71,7 @@ test('pwsh 工具 + 会话指纹写的是 bash：合法 cmdlet 不被平台规�
 test('重复命令闸：失败 2 次后，第 3 次同参数调用被拒', async () => {
   resetRetryGuard()
   const sid = `retry-${process.pid}`
-  const cwd = mkdtempSync(join(tmpdir(), 'fg-retry-cwd-'))
+  const cwd = tempDir('retry-cwd')
   saveState(statePath(sid), { fused: false, probation: false, readSet: {}, caseCache: {}, envCache: null })
   const exec = {
     sessionId: sid,
