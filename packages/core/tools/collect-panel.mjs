@@ -23,12 +23,13 @@
  */
 
 import { decodeSession as decode, walkSessionFiles } from './lib/sessionDump.mjs'
+import { sessionsDirOrExit } from './lib/local-paths.mjs'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
-const SESSIONS = process.env.FG_SESSIONS_DIR || 'E:/DSH/.dsh/sessions'
+const SESSIONS = sessionsDirOrExit()
 const TEMPLATE = join(process.cwd(), 'panel-runs.json')
 
 // 官方价目（USD / 1M tokens）：缓存命中 / 未缓存 / 输出；高峰 = 空闲 ×2

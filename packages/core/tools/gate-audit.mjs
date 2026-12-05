@@ -16,13 +16,14 @@
  */
 
 import { decodeSession as decode, walkSessionFiles } from './lib/sessionDump.mjs'
+import { sessionsDirOrExit } from './lib/local-paths.mjs'
 import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const CORE = join(HERE, '..')
-const SESSIONS = process.env.FG_SESSIONS_DIR || 'E:/DSH/.dsh/sessions'
+const SESSIONS = sessionsDirOrExit()
 
 const argv = process.argv.slice(2)
 const LIMIT = Number(argv.includes('--limit') ? argv[argv.indexOf('--limit') + 1] : 20) || 20

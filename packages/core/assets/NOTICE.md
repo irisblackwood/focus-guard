@@ -1,6 +1,6 @@
 # 第三方数据说明（`packages/core/assets/`）
 
-> **状态**：参考 · 适用版本 — · 最后核对 —
+> **状态**：参考 · 适用版本 3.5.5 · 最后核对 2026-12-05
 
 ## `cortex.bin`
 
@@ -14,8 +14,9 @@
 
 ### 与 npm 包的关系
 
-自 3.5.0 起 `assets/` 已列入 `packages/core/package.json` 的 `files` 白名单，
+自 3.5.5 起 `assets/` 列入 `packages/core/package.json` 的 `files` 白名单，
 npm 包与 GitHub clone 拿到的皮层资产完全一致，脑壳在两条路上都是真皮层网格。
+3.5.0～3.5.4 这段声明与清单不符：文件写着「已列入」，实际没列，装出来的脑壳是解析椭球。
 
 两种互不兼容的 copyleft 靠**并列分发**处理，不靠把条款缝在一起：
 

@@ -9,11 +9,12 @@
  * 现在把探针固化进本工具，下次漂移能自己报出来。
  */
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { AUDIT_REQUIRED_FIELDS } from '../src/core/audit-writer.mjs'
+import { AUDIT_REQUIRED_FIELDS, auditFilePath } from '../src/core/audit-writer.mjs'
 
-const ROOT = 'E:/DSH/focus-guard-main'
-const LOG = process.env.FG_AUDIT_FILE || join(ROOT, '.focus-guard', 'AUDIT.log')
+// 路径不在这里猜：`auditFilePath()` 是审计写入端唯一的目标解析点
+//（`FG_AUDIT_FILE` → 会话工作区 → 包相对）。本工具是**读**方，跟着写方走才不会读错文件。
+// 原来写死 `E:/DSH/focus-guard-main`，随 npm 发给了所有人。
+const LOG = auditFilePath()
 if (!existsSync(LOG)) {
   console.log('无审计日志：', LOG)
   process.exit(0)

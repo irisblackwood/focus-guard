@@ -38,7 +38,7 @@
  * 必须能分开（本仓为此栽过：判据缺失静默返回空）。
  *
  * 用法：
- *   node tools/install-check.mjs              # 静态四项
+ *   node tools/install-check.mjs              # 静态五项
  *   node tools/install-check.mjs --install    # 再加一次真装
  *   node tools/install-check.mjs --strict     # 有任何 finding 即 exit 1
  */
@@ -47,6 +47,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { stateDir } from '../src/core/tempPath.mjs'
 import { tempDir } from '../src/core/temp.mjs'
+import { auditDeliverySurface } from './lib/delivery-surface.mjs'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
@@ -274,6 +275,9 @@ checkLifecycle(pkg)
 checkPatch(pkg)
 checkEntry(pkg)
 checkEnginesDsh(pkg)
+/* E：交付面（白名单展开后的那份）——机器路径与包内死链。两项都只在装出来的包上成立：
+   仓库里 `E:\venvs\hf-cache` 跑得通，`VERSION-PLAN.md` 也点得开，所以本地全绿、客户踩雷。 */
+for (const f of auditDeliverySurface(ROOT, pkg)) findings.push(f)
 if (WITH_INSTALL) {
   // 拿不到锁时 acquireLock 已把冲突双方写进 notes，这里不重复记。
   if (acquireLock()) {
@@ -285,7 +289,7 @@ if (WITH_INSTALL) {
   }
 }
 
-const head = `安装自检：${WITH_INSTALL ? '静态 4 项 + 安装档' : '静态 4 项'}`
+const head = `安装自检：${WITH_INSTALL ? '静态 5 项 + 安装档' : '静态 5 项'}`
 if (!findings.length) {
   process.stdout.write(`[install-check] ${head}，问题 0 条${notes.length ? `；${notes.join('；')}` : ''}\n`)
 } else {

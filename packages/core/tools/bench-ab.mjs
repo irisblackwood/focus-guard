@@ -21,6 +21,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { zstdDecompressSync } from 'node:zlib'
+import { REPO_ROOT, sessionsDirOrExit } from './lib/local-paths.mjs'
 
 const args = process.argv.slice(2)
 const jsonOut = args.includes('--json')
@@ -30,12 +31,10 @@ const pick = (flag) => {
   return i >= 0 ? args[i + 1] : null
 }
 
-const DSH_HOME = process.env.DSH_HOME || 'E:/DSH'
-// DSH_HOME 有时候指向 `.dsh` 本身，有时候指向它的父目录——两种都要能用。
-const SESSIONS = DSH_HOME.replace(/[\\/]+$/, '').endsWith('.dsh')
-  ? join(DSH_HOME, 'sessions')
-  : join(DSH_HOME, '.dsh', 'sessions')
-const AUDIT = process.env.FG_AUDIT_FILE || join('E:/DSH', 'focus-guard-main', '.focus-guard', 'AUDIT.log')
+// 会话目录与审计路径都不写死盘符：前者走 `lib/local-paths.mjs`（FG_SESSIONS_DIR / DSH_HOME /
+// 仓同级 `.dsh`，「DSH_HOME 指向 .dsh 本身还是父目录」那层判断也收在那里），后者跟写入端同源。
+const SESSIONS = sessionsDirOrExit()
+const AUDIT = process.env.FG_AUDIT_FILE || join(REPO_ROOT, '.focus-guard', 'AUDIT.log')
 
 /** zstd 多帧解压：每个 turn 是一个独立帧，单帧 API 只解第一帧。 */
 function decodeSession(file) {

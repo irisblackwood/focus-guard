@@ -1,6 +1,6 @@
 # 变更记录（CHANGELOG）
 
-> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-12-04
+> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-12-05
 
 > **受众口径**（2026-10-27 定，全文见 `docs/RELEASE-POLICY.md` 第一节）
 > - 本文件是**发布记录**。`fix(...)` 前缀只表示「这一条改的是缺陷」，**不表示用户已受影响**。
@@ -10,11 +10,14 @@
 
 ## 3.5.5 · 2026-11-30
 
-> 版本号依据：3.5.5 收的是发布闸「连红四次」的防复发——只动判据与输入面，不动执法逻辑。
-> 发布状态：**2026-12-04 发布**——原定随后续档攒批，本轮落成对外版本；版本面 3.5.5，
-> `PUBLISHED_MAX` 同步为 3.5.5。
-> 影响面：**无已发布版本的用户受害**——改动全在本仓自检工具（`docs:lint` / `ci-parity` / 单测），
-> 装包用户不跑；`3.5.4` 立的结论一条没放宽，`dead-code-path` 的豁免额度仍是 0。
+> 版本号依据：3.5.5 收发布闸「连红四次」的防复发（只动判据与输入面），
+> 另含 12-03～12-05 的安装面与交付面收口——两者都只在「装出来的包」上成立，故并作一版。
+> 发布状态：**未发布**——npm 上仍是 3.5.4；2026-12-04 那轮只落到 GitHub `main`
+> 与本地客户版 tarball（`dist/focus-guard-3.5.5.tgz`）。`PUBLISHED_MAX` 保持 3.5.4。
+> 影响面：**3.5.4 装包用户**——下面这些不是「本仓自检更严」，是装上之后真会撞到的：
+> `bin` 少 `focusguard`（被闸住时唯一的出口敲不到）、`skills/focus-rules` 指开发树（模型读到的
+> 指引在用户项目里落空）、写 `.ai/` 与 `.focus-guard/` 却不设忽略（`AUDIT.log` 带命令原文）、
+> 观察模式放行记成 `deny`、心跳回退值锁死。升级理由按这几条读，不按「只动了工具」读。
 
 ### 发布闸：让本地问得出 CI 的问题（2026-11-30）
 
@@ -460,6 +463,48 @@
     正好指回包内 `src/`，不需要额外镜像。
 - 判据：`acceptance` 的「六条钩子与引擎实现一一对应」改从 `[g,'mode']` 取子命令；
   实测包根布局的 `SessionStart` 注入与仓库根布局一致，`git push --force` 在包根布局下仍 exit 2。
+
+### 交付面：皮层随包、路径与死链上闸（2026-12-05）
+
+- fix(pkg): 〔影响面：3.5.4〕皮层资产随包分发——`assets/` 回到 `files` 白名单
+  - `assets/NOTICE.md` 从 3.5.0 起就写着「`assets/` 已列入 `files` 白名单，npm 包与 clone
+    拿到的皮层资产完全一致」，而清单里一直没有它：装出来的脑壳是解析椭球，clone 的才是真网格。
+    文档与清单各说各话，谁都不报错。
+  - `brain-cosmic` 的判据同时收拢：此前看 `.focus-guard/viz/build-brain2.mjs`（开发机实验产物），
+    而 `brain.mjs` 看 `assets/cortex.bin`，于是同一份输出里「真皮层网格」与「模板版」并存。
+    现在只认 `assets/cortex.bin`。
+- fix(tools): 〔影响面：3.5.4〕`focusguard status` 问母版要审计路径
+  - 原按 `here/../../..` 上溯：仓库里正好是仓根，装成包后上三级是 `node_modules`——
+    人在自己项目里看到 4 行日志，它报 0 行。改调 `auditFilePath()`，与拦截时写的那条同源。
+- fix(dsh): 〔影响面：3.5.4〕忽略规则收成一处，`.ai/` 不再漏
+  - 两套写法并存：`session-start` 往 `.git/info/exclude` 写两条，`scratch` 往用户的
+    `.gitignore` 写一条。装出来的行为取决于哪条先跑到，而 `.ai/` 只在其中一条里。
+  - 现在只有 `ensureRuntimeIgnored()`：用 `git rev-parse --git-path` 问真实位置
+    （worktree 也对），两个目录一起挡；想公开卷宗仍可 `git add -f .ai/CASE_FILE.md`。
+- fix(tools): 〔开发期〕交付面两项判据进 `install-check`
+  - 在白名单展开后的文件集上查：① 机器相关绝对路径（盘符/家目录；注释与系统根豁免）；
+    ② 包内 md 的相对链接必须落在包内。
+  - 3.5.4 的 `HF_HOME || 'E:\venvs\hf-cache'` 与 `ARCH-MAP` 的八条死链，这两条都能拦。
+    仓库里点得开、装完是 404——判据得在客户手里那份上跑。
+- fix(ci): 〔开发期〕CI 加交付面作业：`install-check --strict` + 打包解包后跑 `client-verify`
+- fix(pkg): 〔影响面：3.5.4〕`focus-guard-extended` 改成装得到的样子
+  - `private: true` 且 `files` 只有 `NOTICE`：README 当「外接三件套」介绍，npm 上是 404。
+  - 去掉 `private`，`files` 补 `bridges/`，三座桥加 shebang 并登记 `bin`。
+    发不发另说——先让它**能**发。
+- fix(tools): 〔开发期〕会话目录与仓根收成一处解析，仓库面不再藏盘符
+  - **现象**：9 个工具各写一份 `process.env.FG_SESSIONS_DIR || 'E:/DSH/.dsh/sessions'`。
+    其中 6 个（`bench-ab` / `capture-fixtures` / `collect-panel` / `gate-audit` / `prefix-audit` /
+    `prefix-drift`）不随 npm 分发——交付面判据只看 `files` 白名单，于是**它们在 GitHub 上裸奔，谁也查不到**。
+    `log-audit` 与 `selftest` 更硬：直接写死仓根与 DSH Desktop 的安装位置，而且两个都随包分发。
+  - **代价**：别人的机器上没有 E 盘，工具会静默扫一个不存在的目录、报「0 条」——
+    **空集全绿是最难发现的一种假绿**（`docs-scope` 那次已经栽过一次）。
+  - **改法**：新增 `tools/lib/local-paths.mjs`，口径 `FG_SESSIONS_DIR` > `DSH_HOME`
+    （指向 `.dsh` 本身或它的父目录都认）> 仓同级 `.dsh`（只认真实存在的目录）；
+    三级都落空返回空串，由调用方决定语义——开发工具用 `sessionsDirOrExit()` 明说并退出，
+    `schema-fingerprint` 保留「无会话 → 跳过」，免得 CI 上假红。
+  - `log-audit` 改读 `auditFilePath()`（与写入端同源），`selftest` 的 cordis 路径按仓同级推。
+  - **未做**：没把仓库面并入交付面判据。测试里大量 `E:/x` 是**假路径**（断言用的），
+    直接扫会把真问题淹掉，得先划出「哪些目录算代码面」。
 
 ## 3.5.4 · 2026-11-27
 

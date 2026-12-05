@@ -325,9 +325,10 @@ function writeOutput(o, meta, g) {
   const payload = dump.replace(/<\//g, "<\\/");
   /* 皮层网格资产（`assets/cortex.bin`，189 KB → base64 258 KB）。
      有就内联，没有就留 null，模板版退回解析椭球并如实标注。
-     **它不在 npm 包里**：源数据 CC BY-SA 3.0 与本仓 AGPL-3.0-only 不兼容，
-     只随 GitHub 分发。所以 clone 出来的脑是真皮层，npm 装的是降级版——这是故意的，
-     不是漏打包；`report()` 会把这句打出来。 */
+     **随包分发**（`files` 白名单里的 `assets/`）：源数据 CC BY-SA 3.0 与本仓
+     AGPL-3.0-only 不兼容，按「并列分发」处理——代码与数据各按各的条款，
+     tarball 内属 mere aggregation，见 `assets/NOTICE.md`。
+     删掉 `assets/` 也能跑，只是壳退回解析椭球；`report()` 会把这句打出来。 */
   const cortexBin = join(HERE, "..", "assets", "cortex.bin");
   const cortex = existsSync(cortexBin) ? readFileSync(cortexBin).toString("base64") : null;
   mkdirSync(dirname(o.out), { recursive: true });

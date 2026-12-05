@@ -14,7 +14,9 @@ backend 取值：
 本脚本只在 `FG_SENTINEL=1` 时被 `scoreRiskSentinel` 调用，以及 `--self-test` 自查时用。
 
 异常/超时由本脚本与调用方共同兜底：
-  - 本脚本任何未捕获异常 → {"risk": 0.0, "category": "error", "backend": "failed"}，退出码 1
+  - 本脚本任何未捕获异常 → {"risk": null, "category": "error", "backend": "failed"}，退出码 1
+  - **判不了 ≠ 判安全**：`needle` 缺权重、模型没吐判定时，`risk` 一律写 null 并让退出码非零，
+    不写 0.0。0.0 与「确定安全」同形，而调用方只看数字——那正是「校验失效」最安静的样子。
   - Node 侧 execFileSync 超时/非零退出/解析失败 → 保守走 ask（见 pipeline.mjs）
 
 用法：
@@ -118,7 +120,7 @@ def backend_needle(cmd: str) -> dict[str, Any]:
     try:
         import needle  # noqa: PLC0415
     except Exception as exc:  # noqa: BLE001
-        return {"risk": 0.0, "category": "needle_unavailable", "reasons": [str(exc)], "backend": "needle-unavailable"}
+        return {"risk": None, "category": "needle_unavailable", "reasons": [str(exc)], "backend": "needle-unavailable"}
 
     @needle.tool
     def judge_command(risk: float, category: str):  # pragma: no cover - 模型侧定义
@@ -144,9 +146,9 @@ def backend_needle(cmd: str) -> dict[str, Any]:
             max_new_tokens=128,
         )
     except Exception as exc:  # noqa: BLE001
-        return {"risk": 0.0, "category": "needle_failed", "reasons": [str(exc)], "backend": "needle-failed"}
+        return {"risk": None, "category": "needle_failed", "reasons": [str(exc)], "backend": "needle-failed"}
     if not isinstance(out, dict) or "risk" not in out:
-        return {"risk": 0.0, "category": "needle_empty", "reasons": ["model produced no judgement"], "backend": "needle-empty"}
+        return {"risk": None, "category": "needle_empty", "reasons": ["model produced no judgement"], "backend": "needle-empty"}
     return {
         "risk": clamp_risk(out.get("risk")),
         "category": str(out.get("category") or "unknown"),
@@ -172,11 +174,11 @@ SELF_TEST_CASES = [
 def judge(cmd: str, backend: str = DEFAULT_BACKEND) -> dict[str, Any]:
     fn = BACKENDS.get(backend)
     if fn is None:
-        return {"risk": 0.0, "category": "error", "reasons": [f"unknown backend {backend}"], "backend": "failed"}
+        return {"risk": None, "category": "error", "reasons": [f"unknown backend {backend}"], "backend": "failed"}
     try:
         return fn(cmd)
     except Exception as exc:  # noqa: BLE001
-        return {"risk": 0.0, "category": "error", "reasons": [str(exc)], "backend": "failed"}
+        return {"risk": None, "category": "error", "reasons": [str(exc)], "backend": "failed"}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -195,7 +197,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("需要 --cmd 或 --self-test")
     verdict = judge(args.cmd, args.backend)
     print(json.dumps(verdict, ensure_ascii=False))
-    return 0 if verdict.get("backend") != "failed" else 1
+    # 只有真正给出了判定的 backend 才算成功：needle-* 是「没判」，不能当绿灯放行。
+    return 0 if verdict.get("backend") in ("rules", "needle") else 1
 
 
 if __name__ == "__main__":

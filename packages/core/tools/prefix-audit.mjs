@@ -12,8 +12,9 @@
 
 import { basename, dirname } from 'node:path'
 import { decodeSession, walkSessionFiles } from './lib/sessionDump.mjs'
+import { sessionsDirOrExit } from './lib/local-paths.mjs'
 
-const SESSIONS = process.env.FG_SESSIONS_DIR || 'E:/DSH/.dsh/sessions'
+const SESSIONS = sessionsDirOrExit()
 const argv = process.argv.slice(2)
 const SID = argv.includes('--sid') ? argv[argv.indexOf('--sid') + 1] : null
 const AS_JSON = argv.includes('--json')

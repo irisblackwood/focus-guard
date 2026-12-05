@@ -33,11 +33,15 @@ function checkFiles() {
     'docs/RULES.md',
     'docs/THREAT-MODEL.md',
     'docs/ARCH-MAP.md',
+    'docs/architecture-map.mermaid',
     'docs/RELEASE-POLICY.md',
+    // 皮层资产：随包分发（3.5.5）。缺了脑壳退回解析椭球，`assets/NOTICE.md` 的授权声明也就落空。
+    'assets/cortex.bin',
+    'assets/NOTICE.md',
   ]
   const missing = required.filter((f) => !existsSync(join(ROOT, f)))
   // 技能是目录，单独数：`skills/<name>/SKILL.md`
-  const skills = ['focus-thinking']
+  const skills = ['focus-thinking', 'focus-rules', 'focus-plan']
   const skillMissing = skills.filter((s) => !existsSync(join(ROOT, 'skills', s, 'SKILL.md')))
   record('交付面', !missing.length && !skillMissing.length, missing.concat(skillMissing).join('、') || `${required.length} 项 + ${skills.length} 个技能齐`)
 }

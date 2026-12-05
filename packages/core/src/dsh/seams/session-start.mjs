@@ -12,8 +12,8 @@
  * 2026-10-27 拆分：本文件从 `seams.mjs` 原样搬出（函数体超 80 行、嵌套 7 层），
  * 只做「主流程 + 私有 helper」的切分，**判定与文案一字未改**。
  */
-import { existsSync, readFileSync, writeFileSync, renameSync, statSync, mkdirSync } from 'node:fs'
-import { join, dirname } from 'node:path'
+import { existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs'
+import { join } from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import {
@@ -27,6 +27,7 @@ import {
   cleanStaleTemp,
 } from '../../core/state.mjs'
 import { scratchAlert } from '../../core/scratch.mjs'
+import { ensureRuntimeIgnored } from '../../core/ignoreRules.mjs'
 import { noteFail } from '../../core/audit.mjs'
 import { detectEnv, probeShells, quickShellId } from '../../core/env.mjs'
 import { bridgeNotice } from '../bridgeCheck.mjs'
@@ -253,42 +254,13 @@ function ensureEnvFingerprint(projDir) {
 
 /** 2.0~42条：卷宗载入 + 环境声明落卷 + 交叉巡视 + 部署版本核验。 */
 function prepareProject({ sid, projDir, state }) {
-  ensureGitExclude(projDir)
+  ensureRuntimeIgnored(projDir, (msg) => noteFail(sid, msg))
   loadCaseInto(state, sid, projDir)
   writeEnvDeclaration(state, sid, projDir)
   ensureEnvFingerprint(projDir)
   // 36条 异地交叉巡视：新会话接手 → 复核前任结论
   inspectHandover(sid, projDir)
   checkVersionDrift(sid, projDir)
-}
-
-/**
- * 把 FG 的两个运行时目录挡进 git 本地排除（2026-12-03，CLIENT-INSTALL P0-3）。
- *
- * 为什么写 `.git/info/exclude` 而不改用户的 `.gitignore`：前者只影响本机、不进版本控制，
- * 也是 FG 自己一直在用的方式；后者会改用户会提交的文件，等于替他做决定。
- *
- * 为什么必须挡：`AUDIT.log` 每行带 `command` 字段的命令原文，一次 `git add .` 就把命令历史
- * 提进仓库——可能是公开仓库。而 `?? .focus-guard/` 挂在 `git status` 里，用户不知道该不该提交。
- *
- * 幂等、失败静默：非 git 仓库、只读目录、`.git` 是文件（worktree 指针）一律跳过。
- * 挡不住也不该让会话启动失败。
- */
-function ensureGitExclude(projDir) {
-  try {
-    const gitDir = join(projDir, '.git')
-    if (!existsSync(gitDir) || !statSync(gitDir).isDirectory()) return
-    const file = join(gitDir, 'info', 'exclude')
-    const cur = existsSync(file) ? readFileSync(file, 'utf8') : ''
-    const have = new Set(cur.split(/\r?\n/).map((s) => s.trim()))
-    const need = ['.focus-guard/', '.ai/'].filter((line) => !have.has(line))
-    if (!need.length) return
-    mkdirSync(dirname(file), { recursive: true })
-    const lead = cur === '' || cur.endsWith('\n') ? '' : '\n'
-    writeFileSync(file, `${cur}${lead}# focus-guard：运行时状态与卷宗，含命令原文，勿提交\n${need.join('\n')}\n`)
-  } catch {
-    /* 非 git / 只读：静默 */
-  }
 }
 
 /** 2.0 卷宗载入：重建取证记录与 TTL 表（总纲七）。 */

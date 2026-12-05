@@ -16,6 +16,7 @@ import { writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { tempDir } from '../src/core/temp.mjs'
+import { REPO_ROOT } from './lib/local-paths.mjs'
 
 // —— 卷宗隔离：自检**永远只写临时目录**，绝不碰真实工作区 ——
 // 2026-10-07 事故：自检曾在真实 .ai/CASE_FILE.md 上落账/覆盖。此后本文件所有写路径必须经
@@ -497,7 +498,23 @@ console.warn('== 测试 C：fail-open ==')
 
 console.warn('== 装机 cordis 冒烟（可选） ==')
 {
-  const CORDIS = 'E:/DSH/DSH Desktop/resources/app/node_modules/@deepseek-ai/cordis/lib/index.js'
+  // 装机 cordis 的位置按**仓的同级**推（开发机上 DSH 就装在仓库旁边），不写盘符：
+  // 原来写死 `E:/DSH/DSH Desktop/...`，而本文件随 npm 分发，等于把开发机的目录结构发给了所有人。
+  // 取不到就走下面的 catch 报「跳过」——这是可选冒烟，不该因路径不存在而假失败。
+  const CORDIS =
+    process.env.FG_CORDIS ||
+    join(
+      REPO_ROOT,
+      '..',
+      'DSH Desktop',
+      'resources',
+      'app',
+      'node_modules',
+      '@deepseek-ai',
+      'cordis',
+      'lib',
+      'index.js',
+    )
   try {
     await import(pathToFileURL(CORDIS))
     origWarn('  ✓ 装机 @deepseek-ai/cordis 可导入（真实 Context 编排留待挂载后实弹）')

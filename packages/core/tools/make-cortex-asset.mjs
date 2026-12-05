@@ -28,8 +28,10 @@
  *   packages/core/assets/cortex.bin
  *
  * ── 许可 ──────────────────────────────────────────────────────────
- * 源数据 `pial_Full_ply` 属 CC BY-SA 3.0，与本仓 AGPL-3.0-only **不兼容**，
- * 因此产物放在 `assets/`（不进 npm `files`），只随 GitHub 分发，见同目录 NOTICE.md。
+ * 源数据 `pial_Full_ply` 属 CC BY-SA 3.0，与本仓 AGPL-3.0-only **不兼容**。
+ * 处理方式是**并列分发**（mere aggregation），不是把条款缝在一起：产物放 `assets/`，
+ * 该目录整体按 CC BY-SA 3.0 授权、是独立作品；`assets/` 随包分发（`files` 白名单），
+ * 代码仍只按 AGPL-3.0-only。完整声明与署名见同目录 NOTICE.md。
  */
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";

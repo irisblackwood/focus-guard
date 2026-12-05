@@ -99,6 +99,8 @@ export const SUPPORT_MODULES = [
       'packages/core/tools/lib/modules-support.mjs',
       'packages/core/tools/lib/index-io.mjs',
       'packages/core/tools/lib/sessionDump.mjs',
+      // 本机路径的唯一解析点（2026-12-05）：会话目录 / 仓根，替代 9 处各写一份的硬编码盘符。
+      'packages/core/tools/lib/local-paths.mjs',
       'packages/core/tools/collect-panel.mjs',
       'packages/core/tools/handoff.mjs',
     ],
@@ -154,6 +156,8 @@ export const SUPPORT_MODULES = [
     note: '装得上、清单对得上、版本一致；CLI 入口也在这里',
     paths: [
       'packages/core/tools/install-check.mjs',
+      // 交付面判据（机器路径 / 包内死链）：与安装自检同一件事——「客户手里那份对不对」。
+      'packages/core/tools/lib/delivery-surface.mjs',
       'packages/core/tools/manifest-sync.mjs',
       'packages/core/tools/version.mjs',
       'packages/core/tools/release.mjs',

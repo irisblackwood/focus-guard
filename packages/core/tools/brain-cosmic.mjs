@@ -1,75 +1,50 @@
 #!/usr/bin/env node
 /**
- * 脑的**唯一入口**（2026-11-11 起）
+ * 脑的**唯一入口**（2026-11-11 起；2026-12-05 判据收拢）
  *
- * 两件事，按顺序：
- *   ① 数据层先跑（`brain.mjs --data-only`）——更新索引与出图数据，不写模板版 HTML；
- *   ② 有皮层资产就用皮层版渲染，没有就退回模板版。
+ * 数据层先跑（`brain.mjs --data-only`），再渲染 `brain.html`；有皮层资产就内联真网格。
  *
- * 为什么改成这样：此前 `brain` 与 `brain:cosmic` 是两个入口，默认那个出模板版（沟回 + 法线光照），
- * 皮层版另走一条。结果两版**各喂各的数据**——皮层版读的 `brain-data.json` 没有任何脚本在写，
- * 是某次手工导出的静态快照，审计日志天天长，它的节点却停在导出那天。
- * 看着最顺眼的那版，恰恰是唯一不接活数据的。现在数据只有一条链，两版永远是同一颗脑。
+ * 为什么收拢判据：此前「有没有皮层资产」看的是 `.focus-guard/viz/build-brain2.mjs`
+ * ——开发机的本地实验产物，不入库、不进包。于是同一句话有两个答案：`brain.mjs` 按
+ * `assets/cortex.bin` 判、说「真皮层网格」，这里按生成器判、说「模板版」，
+ * 一次输出里两条并存。判据要问的是「包里有没有皮层数据」，那就只看那一个文件。
  *
  * 边界（硬性）：
- *   ① **不把资产搬进版本库**。皮层数据来自 `memory-brain`，CC BY-SA 3.0；
- *      请进公开仓库等于替使用者接下一份传染性授权，这个决定不该由工具悄悄做。
- *   ② **没资产不报错**。回退模板版而不是 exit 1——用户要的是"看到脑"，
- *      不是"知道有个更高级的版本自己装不起"。资产的有无在输出里如实说。
- *   ③ **不改判定**。只读审计、只写自己的 HTML，与 `brain.mjs` 同一口径。
+ *   ① **资产随包走**：`assets/` 在 `files` 白名单里（3.5.5），源码装与 npm 装拿到的脑壳一致；
+ *      授权按 CC BY-SA 3.0 与代码并列分发，见 `assets/NOTICE.md`。
+ *   ② **没资产不报错**：退回解析椭球，`.focus-guard` 删掉、`assets/` 单删也一样跑得起来；
+ *      有没有由 `brain.mjs` 在输出里如实写，这里不再复述，免得多一句话就多一处矛盾。
+ *   ③ **不改判定**：只读审计、只写自己的 HTML，与 `brain.mjs` 同一口径。
  *
  * 用法：
  *   npm run brain            # 增量重算 → 渲染 → 打开
  *   npm run brain:build      # 同上，不打开（脚本 / 无桌面环境）
  *   npm run brain:cosmic     # 强制皮层版：没资产就明说并 exit 1（给有资产的人确认用）
+ *   npm run brain:index      # 只推进游标与索引，不渲染（闸门用）
  */
 
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { openInBrowser } from "./lib/open.mjs";
+import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const REPO = resolve(HERE, "..", "..", "..");
-const BUILDER = join(REPO, ".focus-guard", "viz", "build-brain2.mjs");
-const OUT = join(REPO, ".focus-guard", "brain.html");
+const CORTEX = join(resolve(HERE, ".."), "assets", "cortex.bin");
 
-const quiet = process.argv.includes("--quiet");
 const strict = process.argv.includes("--strict");
 const indexOnly = process.argv.includes("--index-only");
+const quiet = process.argv.includes("--quiet");
 
-const hasAsset = existsSync(BUILDER);
-if (!hasAsset && strict) {
+if (!existsSync(CORTEX) && strict) {
   process.stderr.write(
-    `找不到本地皮层版生成器：${BUILDER}\n` +
-      `  它是本地实验产物，不入版本库（皮层数据为 CC BY-SA 3.0，不随仓库分发）。\n` +
+    `找不到皮层资产：${CORTEX}\n` +
+      `  它随包分发（files 白名单里的 assets/）。没有它脑仍能出，只是壳退回解析椭球。\n` +
       `  换默认入口：npm run brain（没资产时自动用模板版）\n`,
   );
   process.exit(1);
 }
 
-/* 两条路各 import 一次 `brain.mjs`——**不能**先 data-only 再完整跑一遍：
-   ESM 模块只执行一次，第二次 import 拿到的是缓存，什么也不会发生。 */
-if (indexOnly) {
-  /* 只推进游标、重写索引：闸门要的是这一份，渲染 brain.html 是给人看的，几百毫秒到几秒不等。 */
-  process.argv.push("--data-only");
-  await import("./brain.mjs");
-} else if (hasAsset) {
-  process.argv.push("--data-only");
-  await import("./brain.mjs");
-  await import(pathToFileURL(BUILDER).href);
-} else {
-  await import("./brain.mjs");
-}
+if (indexOnly) process.argv.push("--data-only");
+/* `npm run brain` 是给人用的：默认替他把图打开。`brain:build` 传 `--quiet` 就是"只出图不开窗"。 */
+else if (!quiet) process.argv.push("--open");
 
-if (indexOnly) {
-  process.exit(0);
-}
-
-process.stdout.write(`脑已更新：${pathToFileURL(OUT).href}\n`);
-if (hasAsset) process.stdout.write("  皮层版（真 PLY 网格）\n");
-else process.stdout.write("  模板版（未找到皮层资产，形状由程序化沟回撑住）\n");
-if (!quiet) {
-  process.stdout.write("  已请求用默认程序打开（没弹窗就点上面那个地址）\n");
-  openInBrowser(OUT);
-}
+await import("./brain.mjs");

@@ -28,11 +28,11 @@
  * 判据底线不变（2026-11-01 红队）：**删的每个文件都要能证明「是我建的」**。
  */
 import { readdirSync, lstatSync, rmSync, mkdirSync, writeFileSync, existsSync, chmodSync } from "node:fs";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { stateDir, scratchDir } from "./tempPath.mjs";
 import { SCRATCH_TMP_PREFIX, appendLedger } from "./tempLedger.mjs";
-import { ensureDataIgnored } from "./ignoreRules.mjs";
+import { ensureRuntimeIgnored } from "./ignoreRules.mjs";
 import { noteFail, audit } from "./audit.mjs";
 
 // 前缀的定义在产生端（`temp.mjs`），这里只引用——清扫端跟着产生端走，
@@ -320,13 +320,13 @@ function recordSweepLedger(report) {
  * 里面装的东西就落在用户仓库里了：`focus-guard-<sid>.json` 有 `fused` / `probation` /
  * `rejectedCmds`，`AUDIT.log` 行里带命令原文。没有忽略规则，一次 `git add .` 就提交进去——
  * 那是把拦截记录和一串命令发到仓库里。拿不到工作区时退到 `process.cwd()/.focus-guard`，
- * 仍在某个仓库里，所以这里**无条件**检查；要不要写由 `ensureDataIgnored` 按
+ * 仍在某个仓库里，所以这里**无条件**检查；要不要写由 `ensureRuntimeIgnored` 按
  * `.git/info/exclude` 自己决定。
  */
 function ensureStateDirHealthy(sid) {
   const dir = stateDir();
   // 忽略规则单独一个文件：它管的是「写进用户仓库的东西得先被忽略」，与清扫不是一件事。
-  ensureDataIgnored(dir, (msg) => noteFail(sid, msg));
+  ensureRuntimeIgnored(dirname(dir), (msg) => noteFail(sid, msg));
   let st;
   try {
     st = lstatSync(dir);

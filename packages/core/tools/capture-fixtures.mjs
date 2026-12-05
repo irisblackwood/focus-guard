@@ -14,13 +14,14 @@
  */
 
 import { decodeSession as decode, walkSessionFiles } from './lib/sessionDump.mjs'
+import { sessionsDirOrExit } from './lib/local-paths.mjs'
 import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { dirname, join, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const CORE = join(HERE, '..')
-const SESSIONS = process.env.FG_SESSIONS_DIR || 'E:/DSH/.dsh/sessions'
+const SESSIONS = sessionsDirOrExit()
 const OUT = join(CORE, 'tests', 'fixtures', 'real-calls')
 
 // 本机环境闸的规则来源是 `.ai/env-fingerprint.json`——**私有面文件，不入版本库**。

@@ -12,7 +12,6 @@
 
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 
 /**
  * 从 cwd 向上找 `.focus-guard`，返回最近的宿主目录（2026-12-03）。
@@ -41,7 +40,6 @@ if (!process.env.FG_PROJECT_DIR) process.env.FG_PROJECT_DIR = projectRootFromCwd
 
 const { readApprovalRequest, approveRequest, listApprovals, approvalTtlMs } = await import('../src/core/approvals.mjs')
 
-const here = dirname(fileURLToPath(import.meta.url))
 const args = process.argv.slice(2)
 const cmd = args[0] || 'pending'
 
@@ -89,8 +87,13 @@ if (cmd === 'list') {
 }
 
 if (cmd === 'status') {
-  const { readFileSync } = await import('node:fs')
-  const audit = process.env.FG_AUDIT_FILE || join(here, '..', '..', '..', '.focus-guard', 'AUDIT.log')
+  const { readFileSync, existsSync } = await import('node:fs')
+  const { auditFilePath } = await import('../src/core/audit-writer.mjs')
+  /* 落点必须问母版：原先按 `here/../../..` 上溯，仓库里正好是仓根，装成包之后
+     上三级是 `node_modules`——人在自己项目里看到 4 行日志，这条命令报 0 行。
+     母版 `auditFilePath()` 的优先级是 FG_AUDIT_FILE → 会话工作区 → 回退常量，
+     与拦截时写的那条完全同源，这里再算一遍就是第二套判据。 */
+  const audit = auditFilePath()
   let lines = 0
   try {
     lines = readFileSync(audit, 'utf8').split('\n').filter(Boolean).length
@@ -99,7 +102,7 @@ if (cmd === 'status') {
   }
   const pending = readApprovalRequest()
   console.log(`审计文件 : ${audit}`)
-  console.log(`审计行数 : ${lines}`)
+  console.log(`审计行数 : ${lines}${existsSync(audit) ? '' : '（文件还不存在——本会话还没落过判定）'}`)
   console.log(`待批请求 : ${pending ? `${pending.id}（${pending.tool}）` : '无'}`)
   console.log(`已批准   : ${listApprovals().length}`)
   process.exit(0)

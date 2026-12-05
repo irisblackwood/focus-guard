@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 // FocusGuard Needle 2 外判运行器 v3.0.2（总纲 3.0.0 十五·二）
 //
 // 实现 sentinel 的外判模型契约（--model-cmd / FG_SENTINEL_CMD）：

@@ -28,9 +28,10 @@ import { createHash } from 'node:crypto'
 import { rmSync } from 'node:fs'
 import { tempDir } from '../src/core/temp.mjs'
 import { decodeSession, firstDiff, textOfMessage, walkSessionFiles } from './lib/sessionDump.mjs'
+import { sessionsDirOrExit } from './lib/local-paths.mjs'
 import { attachPanel, runCost } from './lib/prefix-cost.mjs'
 
-const SESSIONS = process.env.FG_SESSIONS_DIR || 'E:/DSH/.dsh/sessions'
+const SESSIONS = sessionsDirOrExit()
 const argv = process.argv.slice(2)
 const arg = (k, d = null) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d)
 const SID = arg('--sid')

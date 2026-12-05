@@ -20,10 +20,13 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { judgeDrift } from '../src/core/schemaDrift.mjs'
+import { sessionsDir } from './lib/local-paths.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const CORE = join(HERE, '..')
-const SESSIONS = process.env.FG_SESSIONS_DIR || 'E:/DSH/.dsh/sessions'
+// 路径不写死盘符：`sessionsDir()` 会依次看 FG_SESSIONS_DIR / DSH_HOME / 仓同级 `.dsh`，
+// 都落空返回空串——下面的「无会话可读 → 跳过」正是为它留的（CI 上没有会话目录）。
+const SESSIONS = sessionsDir()
 // 基线路径可注入（`FG_SCHEMA_BASELINE`）：测试要用临时基线跑各档结局，不能碰仓库里那份。
 const BASELINE = process.env.FG_SCHEMA_BASELINE || join(CORE, 'docs', 'TOOL-SCHEMA.json')
 const LIMIT = Number(process.env.FG_SCHEMA_SESSIONS || 20)

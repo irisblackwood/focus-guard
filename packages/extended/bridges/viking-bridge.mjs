@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 // FocusGuard 积木图书馆 ↔ OpenViking 同步桥 v3.0.2（总纲 3.0.0 十五·二）
 //
 // 把 .ai/output/library/ 的派生积木同步到 OpenViking（火山引擎开源的 Agent 上下文数据库，
