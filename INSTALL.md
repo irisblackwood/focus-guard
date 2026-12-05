@@ -1,6 +1,6 @@
 # 司会 Keepward 安装指南（v3.5.4）
 
-> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-11-30
+> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-12-05
 
 前置要求：Node.js ≥ 18.17（引擎零依赖，仅用内置模块；与 `package.json` 的 `engines` 一致）。逐行验证：
 
@@ -98,6 +98,14 @@ npm run check    :: 整条闸（= check:inner，外面再套 audit-isolation）�
 npm run gate:fast :: 只跑静态闸（约 5s，pre-commit 跑的就是它；不联网）
 npm run gate:slow :: 真装：npm pack + dsh plugin add（发布前/check 才跑，需 dsh 与网络）
 ```
+
+钩子随 `npm install` **自动挂上**（`prepare` → `tools/install-hooks.mjs`）：`core.hooksPath` 为空时
+设为 `.githooks`，已指向别处（husky 等）不覆盖。手工挂：`git config core.hooksPath .githooks`。
+
+> 为什么单独说这句：`.githooks/` 存在不等于它在跑——git 默认只认 `.git/hooks`。
+> 2026-12-05 在一份干净检出上实测，`npm install` 之后 `core.hooksPath` 仍为空，
+> 于是 pre-commit / pre-push **一次也不会触发**，而上面那张表让人以为它们已经在跑。
+> 闸全在钩子后面，钩子不在就全都不在。
 
 ## 二、DSH 安装（逐行可复制）
 

@@ -133,6 +133,11 @@ ask 照常返回，宿主审批通道才是主通道。
 
 实测九条崩溃全消：七个保留工具在安装目录全部 exit 0。
 
+> **口径已变（2026-12-05 复核）**：现在是 **127 文件 / tgz 693 K**，比收窄时的 116 文件多了
+> 11 个——`assets/` 按 mere aggregation 回到包（见第 14 条）、`hooks/` 回到包（见第 12 条）、
+> 外加 `docs/architecture-map.mermaid` 与 `tools/lib/local-paths.mjs`。
+> 「收窄到运行集」这句只对 `tools/` 成立（96 → 20），**对整包不成立**。
+
 `health.mjs` 一并摘掉——它 spawn 的是开发期体检工具（`lint` / `smells` / `modules-audit`），
 `REPO` 也算的是仓根层级，装进 node_modules 后取不到数。
 
@@ -167,13 +172,18 @@ ZCode / Claude Code 用就必须去 GitHub 拉整仓——这也正是「装包�
 外面看到的是「心跳忽快忽慢」。现在按 ctx 记 WeakSet：同一 ctx 第二次直接跳过并留一句 warn，
 换 ctx（新宿主实例）照常装配。
 
-### 14. `assets/` 不进包（原 P2-5）
+### 14. `assets/` 的许可：先摘后放，最终按「并列分发」收口（原 P2-5）
 
 `make-cortex-asset.mjs` 注释写「产物放在 assets/，**不进 npm files**，只随 GitHub 分发」，
 理由是源数据 CC BY-SA 3.0 与 AGPL-3.0 不兼容。实现却被改成了随包发。
 
-按注释改回去（许可理由优先）：`assets` 从 `files` 摘掉，`brain` 缺 `cortex.bin` 时
-走已有的解析椭球降级（代码路径本来就有，实测正常输出）。
+12-03 先按注释改回去（`assets` 从 `files` 摘掉）。**12-05 又改回来了**，但换了判据：
+两套 copyleft 靠 **mere aggregation** 处理，不靠缝条款——`assets/` 整体按 CC BY-SA 3.0
+独立授权，代码仍是 AGPL-3.0-only，同一 tarball 内属聚合、不产生衍生作品。
+`assets/NOTICE.md` 即完整声明（署名 + 两种许可的边界 + 「只取代码可删 assets」）。
+
+**这条留着是因为它改过两次**，两次都自称"已修"：一次说摘、一次说放。最终判据是许可兼容性
+（聚合成立），不是「注释怎么写」。现在的实测：`assets/` 在包里，`brain` 两条路径都拿真网格。
 
 ### 15. 删掉 `HF_HOME` 的开发机默认值（原 P2-6）
 

@@ -156,6 +156,8 @@ export const SUPPORT_MODULES = [
     note: '装得上、清单对得上、版本一致；CLI 入口也在这里',
     paths: [
       'packages/core/tools/install-check.mjs',
+      // 钩子自动挂载（`npm install` 的 prepare 调起）：同属「装得上」，只是装的是本仓的闸。
+      'packages/core/tools/install-hooks.mjs',
       // 交付面判据（机器路径 / 包内死链）：与安装自检同一件事——「客户手里那份对不对」。
       'packages/core/tools/lib/delivery-surface.mjs',
       'packages/core/tools/manifest-sync.mjs',

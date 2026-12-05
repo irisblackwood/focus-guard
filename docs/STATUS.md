@@ -19,7 +19,7 @@
 | [`docs/INDEX.md`](../docs/INDEX.md) | 权威 | 3.5.4 | 2026-12-04 | 1 | 0 |
 | [`docs/MODULES.md`](../docs/MODULES.md) | 权威 | 3.5.5 | 2026-12-05 | 0 | 0 |
 | [`docs/README.md`](../docs/README.md) | 权威 | 3.5.4 | 2026-12-04 | 1 | 0 |
-| [`INSTALL.md`](../INSTALL.md) | 权威 | 3.5.4 | 2026-11-30 | 5 | 0 |
+| [`INSTALL.md`](../INSTALL.md) | 权威 | 3.5.4 | 2026-12-05 | 0 | 0 |
 | [`packages/core/docs/ARCH-MAP.md`](../packages/core/docs/ARCH-MAP.md) | 权威 | 3.5.4 | 2026-12-05 | 0 | 0 |
 | [`packages/core/docs/BENCH.md`](../packages/core/docs/BENCH.md) | 权威 | 3.5.3 | 2026-12-04 | 1 | 0 |
 | [`packages/core/docs/MEMORY-HYBRID.md`](../packages/core/docs/MEMORY-HYBRID.md) | 权威 | 3.5.3 | 2026-11-30 | 5 | 0 |
@@ -50,7 +50,7 @@
 | [`packages/core/docs/AB-PROMPTS.md`](../packages/core/docs/AB-PROMPTS.md) | 台账 | — | 2026-11-22 | 13 | — |
 | [`packages/core/docs/AB-SESSION.md`](../packages/core/docs/AB-SESSION.md) | 台账 | — | 2026-11-22 | 13 | — |
 | [`packages/core/docs/deepseek-pricing-audit.md`](../packages/core/docs/deepseek-pricing-audit.md) | 台账 | — | 2026-11-22 | 13 | — |
-| [`docs/vault-notes/README.md`](../docs/vault-notes/README.md) | 归档 | — | — | — | — |
+| [`docs/vault-notes/README.md`](../docs/vault-notes/README.md) | 归档 | — | 2026-12-05 | 0 | — |
 
 <!-- status-key（判据用，勿改）
 CHANGELOG.md|权威|3.5.4|2026-12-05
@@ -60,7 +60,7 @@ docs/DESIGN-CONSTRAINTS.md|权威|3.5.3|2026-11-30
 docs/INDEX.md|权威|3.5.4|2026-12-04
 docs/MODULES.md|权威|3.5.5|2026-12-05
 docs/README.md|权威|3.5.4|2026-12-04
-INSTALL.md|权威|3.5.4|2026-11-30
+INSTALL.md|权威|3.5.4|2026-12-05
 packages/core/docs/ARCH-MAP.md|权威|3.5.4|2026-12-05
 packages/core/docs/BENCH.md|权威|3.5.3|2026-12-04
 packages/core/docs/MEMORY-HYBRID.md|权威|3.5.3|2026-11-30
@@ -91,5 +91,5 @@ packages/core/docs/MCP-4.0-PLAN.md|参考|4.0|2026-10-28
 packages/core/docs/AB-PROMPTS.md|台账|—|2026-11-22
 packages/core/docs/AB-SESSION.md|台账|—|2026-11-22
 packages/core/docs/deepseek-pricing-audit.md|台账|—|2026-11-22
-docs/vault-notes/README.md|归档|—|—
+docs/vault-notes/README.md|归档|—|2026-12-05
 -->
