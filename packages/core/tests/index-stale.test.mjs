@@ -7,12 +7,13 @@
 //      比 `INDEX.md` 晚 41 分钟，差点让「积木清单落后」这条假红留在树里
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkIndex } from "../tools/index-stale.mjs";
 import { INDEXES } from "../tools/lib/index-registry.mjs";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 /** 仓根：本文件在 `<root>/packages/core/tests/`，往上三层。 */
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -24,7 +25,7 @@ function withTmp(fn) {
   try {
     return fn(dir);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    remove(dir, { recursive: true, force: true });
   }
 }
 

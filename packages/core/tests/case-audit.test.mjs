@@ -5,12 +5,13 @@
 //   · halfLifeOf —— 档位边界必须连续（这是替换阶梯的**唯一理由**）
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync, rmSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { auditCase } from "../tools/case-audit.mjs";
 import { halfLifeOf, retention } from "../src/core/state.mjs";
 import { TTL_CEIL, TTL_FLOOR } from "../src/core/constants.mjs";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const ROW = "| 读取时间 | 修改时间 | 字节 | 指纹 | 变更 | 重读期限 | 文件 |";
 const SEP = "|---|---|---|---|---|---|---|";
@@ -32,7 +33,7 @@ test("悬空行必须报：卷宗指向不存在的文件", () => {
     assert.equal(r.findings[0].kind, "ghost");
   } finally {
     delete process.env.FG_CASE_FILE;
-    rmSync(dir, { recursive: true, force: true });
+    remove(dir, { recursive: true, force: true });
   }
 });
 

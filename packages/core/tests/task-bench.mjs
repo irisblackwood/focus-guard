@@ -15,10 +15,11 @@
  * 退出码：0 全组通过 / 1 有失败组
  */
 
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const SUITE = join(here, 'task-suite.json')
@@ -161,7 +162,7 @@ if (ab) {
       }
     }
   }
-  rmSync(WORK, { recursive: true, force: true })
+  remove(WORK, { recursive: true, force: true })
   process.exit(0)
 }
 
@@ -205,5 +206,5 @@ if (jsonOut) {
   }
 }
 
-rmSync(WORK, { recursive: true, force: true })
+remove(WORK, { recursive: true, force: true })
 process.exit(report.failures.length === 0 ? 0 : 1)

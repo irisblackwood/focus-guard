@@ -1,10 +1,11 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 // 两处「手写线性查找」换成一次性索引（2026-11-28）
 //
@@ -53,7 +54,7 @@ describe("audit-chain：因果图按索引渲染", () => {
       assert.match(out, /-->\s*\n?/, "应渲染父边");
       assert.ok(out.includes("-.->"), "子代理链首事件应连一条虚线到父链首事件");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      remove(dir, { recursive: true, force: true });
     }
   });
 });
@@ -81,7 +82,7 @@ describe("library-build：按内容指纹复用积木", () => {
       assert.equal(dupRow.length, 2, "同一段内容出现在两个源里 → 两行都指向 B001（按内容配对，与路径无关）");
       assert.equal(readdirSync(out).filter((f) => f.endsWith(".md")).length, 5, "4 块积木 + INDEX.md");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      remove(dir, { recursive: true, force: true });
     }
   });
 });

@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rmSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 // status CLI 与 status.json 的字段对齐（2026-10-25）
 // 病根：KPI 可见化把 kpi/delegate_budget 写进 status.json，但 `status.mjs` 没读 →
@@ -54,4 +55,4 @@ test("无 kpi 字段时兼容（不显示、不报错）", () => {
   assert.doesNotMatch(out, /KPI/);
 });
 
-test.after(() => rmSync(WORK, { recursive: true, force: true }));
+test.after(() => remove(WORK, { recursive: true, force: true }));

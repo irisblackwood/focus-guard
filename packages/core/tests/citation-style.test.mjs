@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 const { checkCitationStyle } = await import("../tools/lib/docs-core.mjs");
 
 // 文档不得写「谁说的」（2026-11-28 扩表 + 扩范围）
@@ -43,7 +44,7 @@ test("引述人类主张的写法一律判违规", () => {
     const got = hits(root);
     assert.deepEqual(got.sort(), ["CHANGELOG.md:3", "docs/a.md:3", "packages/core/docs/b.md:3"]);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    remove(root, { recursive: true, force: true });
   }
 });
 
@@ -58,7 +59,7 @@ test("包内权威文档也在范围内（packages/core/docs）", () => {
       "packages/core/docs/THREAT-MODEL.md:1",
     ]);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    remove(root, { recursive: true, force: true });
   }
 });
 
@@ -76,7 +77,7 @@ test("权限术语与法条定义不判违规（扩表时的误伤面）", () =>
   try {
     assert.deepEqual(hits(root), []);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    remove(root, { recursive: true, force: true });
   }
 });
 
@@ -88,6 +89,6 @@ test("归档与私有目录不纳入（不逼后人改历史）", () => {
   try {
     assert.deepEqual(hits(root), []);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    remove(root, { recursive: true, force: true });
   }
 });

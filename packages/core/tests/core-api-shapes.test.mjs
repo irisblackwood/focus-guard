@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, readdirSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 // 母版层 API 形态锁定（2026-10-25 模块普查）
 // 发现：outputGate 三个判定函数返回**三种不同形态**——不是 bug，但极易被调用方误用
@@ -44,5 +45,5 @@ test("rotateAuditIfNeeded：需轮转返回路径，无需轮转返回 null", ()
   assert.ok(readdirSync(join(dir, "archive")).length >= 1);
   const again = aw.rotateAuditIfNeeded(log, 5 * 1024 * 1024);
   assert.equal(again, null, "未超限应返回 null");
-  rmSync(dir, { recursive: true, force: true });
+  remove(dir, { recursive: true, force: true });
 });

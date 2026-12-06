@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir, tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 // 等变测试（invariance，2026-10-22）：同一个危险动作换六种写法，判定必须一致。
 // 病根：判定常常只对"作者想到的那一种形态"生效（绝对路径拦、相对路径过；read 拦、read_file 过）。
@@ -31,7 +32,7 @@ async function verdict(tool, args, seeded = true) {
     { sessionId: sid, name: tool, arguments: args, agent: { session: { header: { id: sid, cwd: DIR } } } },
     allow,
   );
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
   return (r && r.kind) || "allow";
 }
 
@@ -98,4 +99,4 @@ test("发布动作：npm/yarn/pnpm 写法 → 一律需要授权", async () => {
   }
 });
 
-test.after(() => rmSync(DIR, { recursive: true, force: true }));
+test.after(() => remove(DIR, { recursive: true, force: true }));

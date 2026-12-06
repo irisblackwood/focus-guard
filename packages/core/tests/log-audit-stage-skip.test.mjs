@@ -13,10 +13,11 @@
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { rmSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const TOOL = join(dirname(fileURLToPath(import.meta.url)), '../tools/log-audit.mjs')
 
@@ -39,7 +40,7 @@ function runWith(rows) {
   const file = join(dir, 'AUDIT.log')
   writeFileSync(file, rows.map((r) => JSON.stringify(r)).join('\n') + '\n')
   const r = spawnSync('node', [TOOL], { encoding: 'utf8', env: { ...process.env, FG_AUDIT_FILE: file } })
-  rmSync(dir, { recursive: true, force: true })
+  remove(dir, { recursive: true, force: true })
   assert.equal(r.status, 0, `工具应正常退出：${r.stderr}`)
   const at = r.stdout.indexOf('== 段跳过')
   assert.ok(at >= 0, '报表里必须有「段跳过」一节——没有它，C5 又回到「闸睡了没人知道」')
@@ -94,7 +95,7 @@ describe('log-audit · 放行不冒充拦截（C7 报表侧）', () => {
     ]
     writeFileSync(file, rows.map((r) => JSON.stringify(r)).join('\n') + '\n')
     const r = spawnSync('node', [TOOL], { encoding: 'utf8', env: { ...process.env, FG_AUDIT_FILE: file } })
-    rmSync(dir, { recursive: true, force: true })
+    remove(dir, { recursive: true, force: true })
     assert.equal(r.status, 0, `工具应正常退出：${r.stderr}`)
     assert.match(r.stdout, /拦截\/记档 1 行/, `观察模式放行不该算进拦截：${r.stdout}`)
     assert.match(r.stdout, /另有 1 行 risk-observed = 判为高危但\*\*放行\*\*/)

@@ -11,10 +11,11 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, rmSync, writeFileSync, readFileSync, mkdirSync } from "node:fs";
+import { existsSync, writeFileSync, readFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const { preExecuteListener } = await import("../src/dsh/pipeline.mjs");
 const { statePath, loadState, saveState } = await import("../src/core/state.mjs");
@@ -44,14 +45,14 @@ const mkExec = (sid, tool, filePath) => ({
 });
 
 const cleanup = (sids) => {
-  for (const s of sids) rmSync(statePath(s), { force: true });
-  rmSync(ROOT, { recursive: true, force: true });
+  for (const s of sids) remove(statePath(s), { force: true });
+  remove(ROOT, { recursive: true, force: true });
 };
 
 describe("3.0.8 · 状态所有权（DSH 侧自持 + 精确按会话定位）", () => {
   test("读取文件后，本会话状态文件出现该 readSet 记录（落盘，不只内存）", async () => {
     const sid = `own-write-${process.pid}`;
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
     const listener = preExecuteListener({ warn: noop });
 
     await listener(mkExec(sid, "Read", TARGET), allow);
@@ -63,12 +64,12 @@ describe("3.0.8 · 状态所有权（DSH 侧自持 + 精确按会话定位）", 
     const key = String(TARGET).replace(/\\/g, "/");
     assert.ok(st.readSet && Object.hasOwn(st.readSet, key), "readSet 应含已读目标（归一化键）");
     console.log("落盘 readSet:", Object.keys(st.readSet).length, "项 →", statePath(sid).replace(tmpdir(), "<tmp>"));
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("取证判定用本会话状态：读过→放行；未读→拒一次（缺陷 C 的 existsSync 门仍生效）", async () => {
     const sid = `own-verdict-${process.pid}`;
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
     const listener = preExecuteListener({ warn: noop });
     // 会话已开始（状态文件存在）但尚未读过目标 —— 这才是"未取证"的判定现场。
     // 完全没有状态文件属"会话未建立"，那是 fail-open（见本文件最后一条用例）。
@@ -84,13 +85,13 @@ describe("3.0.8 · 状态所有权（DSH 侧自持 + 精确按会话定位）", 
     await listener(mkExec(sid, "Read", TARGET), allow);
     const ok = await listener(mkExec(sid, "Edit", TARGET), allow);
     assert.equal(ok.kind, "allow", "已取证应放行到下游");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("【核心】tmpdir 里存在更「新」的别人的状态时，仍只读本会话状态", async () => {
     const mine = `own-mine-${process.pid}`;
     const other = `own-other-${process.pid}-${Date.now()}`;
-    rmSync(statePath(mine), { force: true });
+    remove(statePath(mine), { force: true });
 
     // 造一个"别人的"状态：readSet 为空，且 mtime 必然比 mine 新
     //（旧实现按 mtime 扫描 tmpdir，会读到它 → 判本会话"未取证" → 误拦）
@@ -115,8 +116,8 @@ describe("3.0.8 · 状态所有权（DSH 侧自持 + 精确按会话定位）", 
   test("会话隔离：A 会话读过的文件，不使 B 会话免取证", async () => {
     const a = `own-iso-a-${process.pid}`;
     const b = `own-iso-b-${process.pid}`;
-    rmSync(statePath(a), { force: true });
-    rmSync(statePath(b), { force: true });
+    remove(statePath(a), { force: true });
+    remove(statePath(b), { force: true });
     // 上一条用例的 cleanup 会删掉共享的 ROOT/TARGET，这里重建，确保目标文件存在——
     // 目标不存在会走"新建文件放行"分支，那就测不到会话隔离了。
     mkdirSync(ROOT, { recursive: true });
@@ -133,14 +134,14 @@ describe("3.0.8 · 状态所有权（DSH 侧自持 + 精确按会话定位）", 
 
   test("本会话无状态文件时 fail-open 且留痕（不静默放行）", async () => {
     const sid = `own-none-${process.pid}-${Date.now()}`;
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
     const warns = [];
     const listener = preExecuteListener({ warn: (...p) => warns.push(p.join(" ")) });
     const out = await listener(mkExec(sid, "Edit", TARGET), allow);
     assert.equal(out.kind, "allow", "无状态 → fail-open");
     assert.ok(warns.some((w) => /第3层/.test(w)), "fail-open 必须留痕，不得静默");
     console.log("warn:", warns.find((w) => /第3层/.test(w))?.slice(0, 70));
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("真实工作区未被本次测试触碰", () => {

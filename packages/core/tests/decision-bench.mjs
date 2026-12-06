@@ -16,11 +16,12 @@
  * 退出码：0 通过 / 1 不达基线 / 2 环境准备失败
  */
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const BASELINE = join(here, '..', 'docs', 'BENCH-BASELINE.json')
@@ -251,11 +252,11 @@ try {
   const prefix = `focus-guard-bench-${process.pid}-`
   const T = tmpdir()
   for (const f of readdirSync(T)) {
-    if (f.startsWith(prefix)) rmSync(join(T, f), { force: true })
+    if (f.startsWith(prefix)) remove(join(T, f), { force: true })
   }
 } catch {
   /* 清理失败不影响基准结论 */
 }
 
-rmSync(WORK, { recursive: true, force: true })
+remove(WORK, { recursive: true, force: true })
 process.exit(failures.length === 0 ? 0 : 1)

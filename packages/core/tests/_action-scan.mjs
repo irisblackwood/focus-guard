@@ -150,5 +150,13 @@ export function scanActions(root) {
     for (const x of hook.matchAll(/"action":\s*"([A-Za-z0-9_-]+)"/g)) add(x[1], "pre-push");
   } catch {}
 
+  // tools 里手搓 JSON 行的（与 pre-push 同类：不走 src 的五个调用形态）。
+  // 2026-12-05：`client-pack.mjs` 的交付留痕就是这种——它必须能被反向断言看见，
+  // 否则「表里有、代码里没有」会把一条真实存在的动作判成死条目。
+  try {
+    const cp = readFileSync(abs("packages/core/tools/client-pack.mjs"), "utf8");
+    for (const x of cp.matchAll(/action:\s*["']([A-Za-z0-9_-]+)["']/g)) add(x[1], "client-pack");
+  } catch {}
+
   return { found, dynamic };
 }

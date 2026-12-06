@@ -9,9 +9,10 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 // 审计沙箱：必须在任何 audit 调用之前生效
 const AUDIT_TMP = tempFile('compaction-audit', 'log');
 process.env.FG_AUDIT_FILE = AUDIT_TMP;
@@ -37,7 +38,7 @@ const auditRows = () =>
         .filter(Boolean)
         .map((l) => JSON.parse(l))
     : [];
-const resetAudit = () => rmSync(AUDIT_TMP, { force: true });
+const resetAudit = () => remove(AUDIT_TMP, { force: true });
 const rowsOf = (action) => auditRows().filter((r) => r.action === action);
 
 // ── 事件构造器：形状取自真实会话日志（session-c240683f 解压样本）──

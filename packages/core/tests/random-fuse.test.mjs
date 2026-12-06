@@ -13,9 +13,10 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 const AUDIT_TMP = tempFile('randfuse-audit', 'log');
 process.env.FG_AUDIT_FILE = AUDIT_TMP;
 
@@ -33,9 +34,9 @@ const auditLines = () =>
   existsSync(AUDIT_TMP)
     ? readFileSync(AUDIT_TMP, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l))
     : [];
-const resetAudit = () => rmSync(AUDIT_TMP, { force: true });
+const resetAudit = () => remove(AUDIT_TMP, { force: true });
 const withState = (sid, patch = {}) => {
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
   saveState(statePath(sid), { readSet: {}, ...patch });
 };
 const clearEnv = () => {
@@ -65,7 +66,7 @@ describe("反规避抽查B · 随机检查点", () => {
     assert.equal(st.fuseOps, undefined, "关着就不该计数");
     assert.equal(st.randomFusePending, undefined, "关着就不该挂检查点");
     assert.equal(auditLines().filter((r) => r.action === "random-fuse").length, 0);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("r2. FG_RANDOM_FUSE_EVERY=2 → 第 3 次写操作命中检查点（间隔 2 次后查）", async () => {
@@ -89,7 +90,7 @@ describe("反规避抽查B · 随机检查点", () => {
     assert.ok(row, "应留痕 random-fuse");
     assert.match(row.evidence, /第 3 次写操作/, "证据里要有写操作序号");
     clearEnv();
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("r3. 消费检查点：默认不打断（只清 pending）；FG_RANDOM_FUSE_BLOCK=1 才拒一次", async () => {
@@ -99,7 +100,7 @@ describe("反规避抽查B · 随机检查点", () => {
     resetAudit();
     const l = preExecuteListener({ warn: noop });
     const target = tempFile('rf-new', 'txt');
-    rmSync(target, { force: true }); // 新文件：不触发取证闸，变量收敛到抽查B
+    remove(target, { force: true }); // 新文件：不触发取证闸，变量收敛到抽查B
     const exec = mkExec(sid, "Write", { file_path: target, content: "x" });
 
     // 默认语义（2026-10-27）：不拒。拒一次必然多一次工具往返，而它不核对任何内容。
@@ -121,7 +122,7 @@ describe("反规避抽查B · 随机检查点", () => {
     const after = await l(exec, pass);
     assert.equal(after.kind, "allow", "重试必须放行（只拒一次，不做死锁）");
     delete process.env.FG_RANDOM_FUSE_BLOCK;
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("r4. 与抽查A 完全独立：只开抽查B 时不产生 random-audit", async () => {
@@ -135,7 +136,7 @@ describe("反规避抽查B · 随机检查点", () => {
     const rows = auditLines();
     assert.equal(rows.filter((r) => r.action === "random-audit").length, 0, "抽查A 的节拍不该被抽查B 搅动");
     clearEnv();
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("r5. 换回合作废检查点、保留计数（计数是会话级，检查点是回合级）", async () => {
@@ -147,7 +148,7 @@ describe("反规避抽查B · 随机检查点", () => {
     assert.equal(st.randomFusePending, false, "换回合应作废检查点");
     assert.equal(st.fuseOps, 7, "写操作计数是会话级，保留");
     assert.equal(st.fuseNextAt, 9, "阈值保留，避免换回合就重置成'刚查过'");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("r6. 随机模式：间隔落在 [2,5]，两端都能取到", () => {

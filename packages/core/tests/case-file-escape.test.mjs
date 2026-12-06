@@ -9,10 +9,11 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { rmSync, statSync, writeFileSync, utimesSync } from "node:fs";
+import { statSync, writeFileSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { loadCaseRecords, saveCaseRecords, casePath, fingerprint } from "../src/core/state.mjs";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 test("卷宗往返：连存三次体积不变、路径还原", () => {
   const dir = tempDir('case-esc');
@@ -45,7 +46,7 @@ test("卷宗往返：连存三次体积不变、路径还原", () => {
     // 也让 Windows / POSIX 两种写法在卷宗里长得一样。Node 在 Windows 上认正斜杠，不影响 stat。
     assert.equal(Object.values(back)[0].path, winPath.replace(/\\/g, "/"), "路径必须原样还原（正斜杠归一）");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    remove(dir, { recursive: true, force: true });
   }
 });
 
@@ -66,7 +67,7 @@ test("卷宗往返：含竖线的路径必须能读回（转义先保护再切�
     assert.equal(Object.values(back).length, 1, "含 `|` 的行不得被列数校验丢掉");
     assert.equal(Object.values(back)[0].path, posixPath, "竖线必须原样还原");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    remove(dir, { recursive: true, force: true });
   }
 });
 
@@ -87,7 +88,7 @@ test("卷宗往返：反斜杠必须先转义，不得与竖线互吞", () => {
     assert.equal(Object.values(back).length, 1, "含 `\\` 与 `|` 的行不得被列数校验丢掉");
     assert.equal(Object.values(back)[0].ttlOverride, ttl, "反斜杠与竖线都必须原样还原");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    remove(dir, { recursive: true, force: true });
   }
 });
 
@@ -112,6 +113,6 @@ test("指纹毫秒取整与 Date 截断一致（否则卷宗里的时间串永�
       "取整方式必须与 Date 的截断一致，否则 ISO 时间串写进去就再也读不回来"
     );
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    remove(dir, { recursive: true, force: true });
   }
 });

@@ -14,16 +14,17 @@
  */
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from "node:fs"
 import { join } from 'node:path'
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const SANDBOX = tempDir('skip-audit')
 const AUDIT_FILE = join(SANDBOX, 'AUDIT.log')
 process.env.FG_AUDIT_FILE = AUDIT_FILE
 // 测试必须自己掌控指纹来源：外部若设了这个口，四种场景会互相串。
 delete process.env.FG_ENV_FP_FILE
-process.on('exit', () => rmSync(SANDBOX, { recursive: true, force: true }))
+process.on('exit', () => remove(SANDBOX, { recursive: true, force: true }))
 
 const { hardCheckStage } = await import('../src/dsh/guard/hardCheck.mjs')
 
@@ -47,7 +48,7 @@ const rowsOf = (action) => {
 
 /** 一个没有 `.ai/` 的工作区。 */
 const bareWorkspace = () => {
-  const dir = mkdtempSync(join(SANDBOX, 'ws-'))
+  const dir = tempDir('skip-audit-ws')
   return dir
 }
 
@@ -96,7 +97,7 @@ describe('硬校验层 · 缺指纹留痕', () => {
 
 describe('硬校验层 · 醒着时不写跳过行', () => {
   const withFp = (content) => {
-    const dir = mkdtempSync(join(SANDBOX, 'fp-'))
+    const dir = tempDir('skip-audit-fp')
     const p = join(dir, 'env-fingerprint.json')
     writeFileSync(p, content)
     process.env.FG_ENV_FP_FILE = p

@@ -12,11 +12,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { statePath } from "../src/core/state.mjs";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const GUARD = fileURLToPath(new URL("../hooks/guard.mjs", import.meta.url));
 const SID = `case-cwd-${process.pid}-${Date.now()}`;
@@ -41,7 +42,7 @@ test("SessionStart：环境变量都没有时，按载荷 cwd 落卷宗", () => 
     assert.match(text, /^### 【一】/m, "模板结构应在");
     assert.match(text, /^- OS=/m, "【一】要写进真环境行，不能只留占位符");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
-    rmSync(statePath(SID), { force: true });
+    remove(dir, { recursive: true, force: true });
+    remove(statePath(SID), { force: true });
   }
 });

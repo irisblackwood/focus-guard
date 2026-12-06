@@ -8,13 +8,14 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync, rmSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   applyEvent, applySeqLinks, classify, decayTo, emptyIndex, entitiesOf, isNoise, loadConfig, prune, readNewLines, regionOf,
 } from "../tools/lib/brain-core.mjs";
 import { inferRelations, pmi } from "../tools/lib/brain-relate.mjs";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 test("分区：条号与高危进脑干，工具与机械动作进小脑，代码进左脑，文档进右脑", () => {
   assert.equal(regionOf("rule", "第43条"), "stem");
@@ -133,7 +134,7 @@ test("增量幂等：同一份日志读第二遍，返回 0 行（不重复计�
     assert.equal(second.lines.length, 0, "第二遍不该再读到行");
     assert.equal(idx.seen, 1, "累计事件数不该涨");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    remove(dir, { recursive: true, force: true });
   }
 });
 

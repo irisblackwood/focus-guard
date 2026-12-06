@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rmSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir, tempFile } from "../src/core/temp.mjs";
+import { remove } from "../src/core/delete.mjs"
 
 // 改动面闸（2026-10-25）
 // 人类判据："改大量文件只换来一个小彩灯"——判的是**改动面 × 收益量级**，不是 token ROI。
@@ -120,4 +121,4 @@ test("端到端：裸 install 与开发依赖不再被改动面闸拦，生产�
   assert.ok(isValueGate(prod), "新增生产依赖仍要拦");
 });
 
-test.after(() => rmSync(DIR, { recursive: true, force: true }));
+test.after(() => remove(DIR, { recursive: true, force: true }));

@@ -11,8 +11,9 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { tempFile } from "../src/core/temp.mjs";
+import { remove } from "../src/core/delete.mjs"
 
 // 审计沙箱：必须在任何 audit 调用之前生效
 const AUDIT_TMP = tempFile("tracemeta-audit", "log");
@@ -36,7 +37,7 @@ const auditLines = () =>
         .filter(Boolean)
         .map((l) => JSON.parse(l))
     : [];
-const resetAudit = () => rmSync(AUDIT_TMP, { force: true });
+const resetAudit = () => remove(AUDIT_TMP, { force: true });
 
 describe("位置元数据 · turn/step（审计写入器单点注入）", () => {
   test("h1. 装配 provider 后，审计行自动带 turn/step", () => {

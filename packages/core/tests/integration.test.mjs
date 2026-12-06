@@ -17,7 +17,7 @@ await import("../src/adapters/dsh/tool-kinds.mjs");
 import { test, describe, after } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { readFileSync, rmSync, existsSync, writeFileSync } from "node:fs";
+import { readFileSync, existsSync, writeFileSync } from "node:fs";
 // —— 审计沙箱：必须在任何 applyEligibility 调用之前生效 ——
 const AUDIT_TMP = tempFile('integration-audit', 'log');
 process.env.FG_AUDIT_FILE = AUDIT_TMP;
@@ -32,6 +32,7 @@ import { decide } from "../src/core/decisionEngine.mjs";
 import { applyEligibility, gateToolCall, grantsFor, resetGrants, gatedReasonOf } from "../src/adapters/dsh/eligibility-gate.mjs";
 import { redlineExempt } from "../src/core/redlines.mjs";
 import { tempDir, tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 after(() => {
   // ⚠ 必须"恢复为沙箱路径"而不是 delete：node --test 的多文件可能共享进程，
@@ -39,9 +40,9 @@ after(() => {
   // 本文件之后的 state-ownership 泄漏 own- 33 条、gates 泄漏 gate- 6 条；而重新设置了
   // FG_AUDIT_FILE 的 seams/postProgress 为 0）。与 eligibility.test.mjs 的写法保持一致。
   process.env.FG_AUDIT_FILE = AUDIT_TMP;
-  rmSync(AUDIT_TMP, { force: true });
+  remove(AUDIT_TMP, { force: true });
   process.env.FG_APPROVAL_DIR = APPROVAL_TMP;
-  rmSync(APPROVAL_TMP, { recursive: true, force: true });
+  remove(APPROVAL_TMP, { recursive: true, force: true });
 });
 
 // —— 危险字面量：拆分构造 ——
@@ -573,8 +574,8 @@ describe("g. 取证闸：新建文件不死锁（任务 C 已修）", () => {
   const fresh = join(dir, "brand-new.txt"); // 故意不创建：模拟"新建文件"
 
   after(() => {
-    rmSync(stateFile, { force: true });
-    rmSync(dir, { recursive: true, force: true });
+    remove(stateFile, { force: true });
+    remove(dir, { recursive: true, force: true });
   });
 
   test("g1. 新建文件（目标不存在）→ 直接放行，不要求先取证", async () => {

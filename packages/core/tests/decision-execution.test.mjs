@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir, tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 // 决策-执行一致性探针（2026-10-22）
 // 断言"返回 deny 但工具其实执行了"这类 bug 不存在：用一个真实执行器模拟宿主派发——
@@ -32,7 +33,7 @@ async function dispatch(tool, args, executor) {
   );
   const kind = (decision && decision.kind) || "allow";
   const executed = kind === "allow" ? (executor(), true) : false;
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
   return { kind, executed };
 }
 
@@ -62,7 +63,7 @@ test("先读取再写 ⇒ allow 且执行器被调用、文件确实改变", asy
   assert.equal(kind, "allow", "读过之后应放行");
   writeFileSync(TARGET, "MUTATED\n");
   assert.equal(readFileSync(TARGET, "utf8"), "MUTATED\n");
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
 });
 
-test.after(() => rmSync(DIR, { recursive: true, force: true }));
+test.after(() => remove(DIR, { recursive: true, force: true }));

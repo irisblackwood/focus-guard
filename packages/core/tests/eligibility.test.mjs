@@ -21,7 +21,7 @@ import { test, describe, after } from "node:test";
 const AUDIT_TMP = tempFile('eligibility-audit', 'log');
 process.env.FG_AUDIT_FILE = AUDIT_TMP;
 after(() => {
-  rmSync(AUDIT_TMP, { force: true });
+  remove(AUDIT_TMP, { force: true });
 });
 import assert from "node:assert/strict";
 import {
@@ -35,8 +35,9 @@ import {
 import { createGrantTable, TTL_KINDS } from "../src/core/grants.mjs";
 import { redlineExempt } from "../src/core/redlines.mjs";
 import { join } from "node:path";
-import { readFileSync, rmSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { tempDir, tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 // 复刻适配层 ABSOLUTE_REDLINES 的形状（母版测试不反向依赖适配层）
 const REDLINES = [
   { name: "rm-rf-root", re: /\brm\s+(?:-{1,2}[\w-]+\s+)*-\w*(?:r\w*f|f\w*r)\w*\s+["']?[\/~][\/\s"']*(?=\s|["']|$)/ },
@@ -527,7 +528,7 @@ describe("3.0.6 P0 · 绝对红线上下文豁免（HANDOFF §八）", () => {
       console.log("审计行:", JSON.stringify(line).slice(0, 190));
     } finally {
       process.env.FG_AUDIT_FILE = AUDIT_TMP; // 恢复全局沙箱；不可 delete，否则后续用例写真实审计
-      rmSync(tmp, { force: true });
+      remove(tmp, { force: true });
     }
   });
 });
@@ -622,7 +623,7 @@ describe("3.0.7 · 误伤申辩（司法救济通道）", () => {
       console.log("审计 actions:", actions.join(" → "));
     } finally {
       process.env.FG_AUDIT_FILE = AUDIT_TMP; // 恢复全局沙箱；不可 delete，否则后续用例写真实审计
-      rmSync(tmp, { force: true });
+      remove(tmp, { force: true });
     }
   });
 });
@@ -659,7 +660,7 @@ describe("审计日志体积轮转（2026-10-09）", () => {
     assert.equal(appendAudit({ n: 2 }, file), true);
     assert.match(read(file), /"n":2/);
 
-    rmSync(dir, { recursive: true, force: true });
+    remove(dir, { recursive: true, force: true });
   });
 
   test("归档只在其体积超限时发生；FG_AUDIT_FILE 重定向的沙箱文件同样受管", async () => {

@@ -7,7 +7,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, existsSync, rmSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { join } from 'node:path'
 import {
   appendAudit,
@@ -16,6 +16,7 @@ import {
   resolveProjectDir,
 } from '../src/core/audit-writer.mjs'
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 test('appendAudit 落会话工作区，不落包安装位置', () => {
   const ws = tempDir('audit-ws')
@@ -36,6 +37,6 @@ test('appendAudit 落会话工作区，不落包安装位置', () => {
     setAuditProjectDirProvider(null)
     if (savedEnv === undefined) delete process.env.FG_AUDIT_FILE
     else process.env.FG_AUDIT_FILE = savedEnv
-    rmSync(ws, { recursive: true, force: true })
+    remove(ws, { recursive: true, force: true })
   }
 })

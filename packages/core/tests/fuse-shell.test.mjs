@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sandbox } from "./lib/harness.mjs";
+import { remove } from "../src/core/delete.mjs"
 
 // 熔断口径统一（2026-10-18）
 // 病根：layer3Check 的早退条件只看「写类工具 或 shell 写目标」，而 `git commit` / `npm install`
@@ -69,4 +70,4 @@ test("降权（probation）同样拦变更型 shell", async () => {
   assert.match(String(r.reason), /降权/);
 });
 
-test.after(() => rmSync(DIR, { recursive: true, force: true }));
+test.after(() => remove(DIR, { recursive: true, force: true }));

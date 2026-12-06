@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
+;
 import { join } from "node:path";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 // 跨会话快速交接（主图 L4，2026-10-22）
 // 目标：新会话打开就能看到"上次会话到哪了"，且**只在新会话**出现（同会话重复注入是噪音）。
@@ -108,4 +109,4 @@ test("快照是覆盖式：第二次写入不累积旧快照", () => {
   assert.equal(rec.snapshot.toolCalls, 1);
 });
 
-test.after(() => rmSync(WORK, { recursive: true, force: true }));
+test.after(() => remove(WORK, { recursive: true, force: true }));

@@ -16,9 +16,10 @@
 
 import { test, describe, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 // 沙箱：必须在任何 audit / 卷宗调用之前生效
 const WORK = tempDir('envcache');
 process.env.FG_AUDIT_FILE = join(WORK, "AUDIT.log");
@@ -38,11 +39,11 @@ mkdirSync(PROJ, { recursive: true });
 const mkAgent = (sid) => ({ session: { header: { id: sid, cwd: PROJ } } });
 const start = (sid) => sessionStartListener({ warn: noop })({ agent: mkAgent(sid) });
 const envOf = (sid) => loadState(statePath(sid)).envCache;
-const clean = (sid) => rmSync(statePath(sid), { force: true });
+const clean = (sid) => remove(statePath(sid), { force: true });
 const FIXED = "2000-01-01T00:00:00.000Z";
 
 after(() => {
-  rmSync(WORK, { recursive: true, force: true });
+  remove(WORK, { recursive: true, force: true });
 });
 
 describe("环境检测缓存复用（修「每次会话启动重付 228ms」）", () => {
@@ -65,8 +66,11 @@ describe("环境检测缓存复用（修「每次会话启动重付 228ms」）"
     // 执行体改成 bash 后，预置值永远对不上真值，这条"复用"用例实际在测"重算"。
     // 现在先真启动一次拿 shellIdKey，再拿它去预置——测的是「同 key 就复用」，不依赖具体值。
     await start(sid);
-    const realShell = envOf(sid).shellIdKey;
-    saveState(statePath(sid), { envCache: { os: process.platform, shellIdKey: realShell, detectedAt: FIXED } });
+    const real = envOf(sid);
+    // 2026-12-05：`timeZone` 进了缓存 key（老缓存没有这一列会重算一次），预置值同样取自真值。
+    saveState(statePath(sid), {
+      envCache: { os: process.platform, shellIdKey: real.shellIdKey, timeZone: real.timeZone, detectedAt: FIXED },
+    });
     await start(sid);
     assert.equal(envOf(sid).detectedAt, FIXED, "已检测过就不该重算——这是每次启动 228ms 的来源");
     clean(sid);

@@ -3,9 +3,10 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from 'node:path'
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const { buildWorkspaceTool, registerGateTools } = await import('../src/dsh/tools.mjs')
 const { workspaceHash } = await import('../src/memory/workspace.mjs')
@@ -46,7 +47,7 @@ test('fg_workspace 工具返回本工作区卷宗文本', () => {
     if (prev === undefined) delete process.env.FG_WORKSPACE_FILE
     else process.env.FG_WORKSPACE_FILE = prev
   } finally {
-    rmSync(dir, { recursive: true, force: true })
+    remove(dir, { recursive: true, force: true })
   }
 })
 

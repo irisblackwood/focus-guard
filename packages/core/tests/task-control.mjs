@@ -14,10 +14,11 @@
  * 用法：node tests/task-control.mjs [--json]
  */
 
-import { readFileSync, readdirSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const jsonOut = process.argv.includes('--json')
@@ -142,6 +143,6 @@ else {
   for (const f of report.failures.slice(0, 5)) console.log(`    ✗ ${f.group} ${f.tool} ${f.note}`)
 }
 
-rmSync(WORK, { recursive: true, force: true })
+remove(WORK, { recursive: true, force: true })
 process.exit(report.failures.length === 0 ? 0 : 1)
 

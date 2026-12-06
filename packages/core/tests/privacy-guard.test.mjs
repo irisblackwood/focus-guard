@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 // 私有面守卫（2026-10-30）
 //
@@ -85,7 +86,7 @@ test("匹配器：与真实 git 对拍（oracle，不信自己的直觉）", () 
     }
     assert.deepEqual(mismatched, [], `匹配器与 git 不一致：\n${mismatched.join("\n")}`);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    remove(root, { recursive: true, force: true });
   }
 });
 
@@ -135,7 +136,7 @@ function withFixture(name, canonicalText, excludeText, fn) {
     writeFileSync(exclude, excludeText, "utf8");
     return fn({ canonical, exclude });
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    remove(root, { recursive: true, force: true });
   }
 }
 

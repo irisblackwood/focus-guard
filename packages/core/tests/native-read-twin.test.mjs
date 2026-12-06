@@ -15,10 +15,11 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
+;
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { tempDir, tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const AUDIT_TMP = tempFile('native-twin', 'log');
 process.env.FG_AUDIT_FILE = AUDIT_TMP;
@@ -63,7 +64,7 @@ describe("内存读账：原生 Read 必须同时进内存 Set", () => {
     const pre = preExecuteListener({ warn: noop });
     const d = await pre(mkExec(sid, REPO, "Edit", { file_path: rel, old_string: "a", new_string: "b" }), pass);
     assert.ok(!d || d.kind !== "deny", `磁盘记录没了、内存还在时不得误拦，实际：${d && d.reason}`);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("没读过的文件照拦（内存记账不得变成无条件放行）", async () => {
@@ -75,6 +76,6 @@ describe("内存读账：原生 Read 必须同时进内存 Set", () => {
       pass,
     );
     assert.equal(d && d.kind, "deny", "未读过的既有文件必须被拦");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 });

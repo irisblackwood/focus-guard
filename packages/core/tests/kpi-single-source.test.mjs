@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -29,10 +29,18 @@ test("异常输入不炸：undefined / NaN / 字符串", () => {
 
 test("两侧都引用母版实现（防双写回归）", () => {
   const here = dirname(fileURLToPath(import.meta.url));
-  const guard = readFileSync(join(here, "..", "hooks", "guard.mjs"), "utf8");
+  // 2026-11-28：guard.mjs 拆成「派发壳 + modes/*」，KPI 结算落在 `modes/stop.mjs`。
+  // 断言对象从「那一个文件」改成「整个适配层」——否则拆分当天这条断言就变成空转。
+  const hooksDir = join(here, "..", "hooks");
+  const layer = [
+    readFileSync(join(hooksDir, "guard.mjs"), "utf8"),
+    ...readdirSync(join(hooksDir, "modes"))
+      .filter((f) => f.endsWith(".mjs"))
+      .map((f) => readFileSync(join(hooksDir, "modes", f), "utf8")),
+  ].join("\n");
   const seams = readFileSync(join(here, "..", "src", "dsh", "seams.mjs"), "utf8");
-  assert.match(guard, /from "\.\.\/src\/core\/kpi\.mjs"/, "hooks/guard.mjs 应 import core/kpi.mjs");
+  assert.match(layer, /from "\.\.\/\.\.\/src\/core\/kpi\.mjs"/, "hooks 适配层应 import core/kpi.mjs");
   assert.match(seams, /from '\.\.\/core\/kpi\.mjs'/, "src/dsh/seams.mjs 应 import core/kpi.mjs");
-  assert.doesNotMatch(guard, /grade = "优秀"/, "guard.mjs 不得再内联等次判定");
+  assert.doesNotMatch(layer, /grade = "优秀"/, "适配层不得再内联等次判定");
   assert.doesNotMatch(seams, /grade = '优秀'/, "seams.mjs 不得再内联等次判定");
 });

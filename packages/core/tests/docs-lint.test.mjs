@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 // 3.3 D5/D2：docs:lint 的四类判据必须**真的能红**。活仓库零问题不等于检查有效。
 const {
@@ -36,7 +37,7 @@ test("相对链接：存在则通过，缺失则报 dead-link（带行号）", (
   assert.equal(findings[0].rule, "dead-link");
   assert.match(findings[0].file, /docs\/a\.md$/);
   assert.equal(findings[0].line, 4);
-  rmSync(root, { recursive: true, force: true });
+  remove(root, { recursive: true, force: true });
 });
 
 test("相对链接：跨目录 ../ 与带锚点的链接都按目标文件判", () => {
@@ -46,7 +47,7 @@ test("相对链接：跨目录 ../ 与带锚点的链接都按目标文件判", 
   const findings = checkRelativeLinks(root);
   assert.equal(findings.length, 1);
   assert.match(findings[0].detail, /nope\.md/);
-  rmSync(root, { recursive: true, force: true });
+  remove(root, { recursive: true, force: true });
 });
 
 test("版本面：八处清单 + ENGINE_VERSION + CHANGELOG 最新段必须一致", () => {  const { root, put } = fixture();
@@ -72,7 +73,7 @@ test("版本面：八处清单 + ENGINE_VERSION + CHANGELOG 最新段必须一�
   assert.equal(bad.length, 1, JSON.stringify(bad));
   assert.equal(bad[0].rule, "version-inconsistent");
   assert.match(bad[0].detail, /1\.2\.2/);
-  rmSync(root, { recursive: true, force: true });
+  remove(root, { recursive: true, force: true });
 });
 
 /**
@@ -90,7 +91,7 @@ test("路径引用：本机有但未入库的文件算死链（带「未入库�
   assert.equal(findings.length, 1, JSON.stringify(findings));
   assert.equal(findings[0].rule, "dead-code-path");
   assert.match(findings[0].detail, /未入库/);
-  rmSync(root, { recursive: true, force: true });
+  remove(root, { recursive: true, force: true });
 });
 
 test("路径引用：入库文件不报，非 git 环境退回「存在即通过」", () => {
@@ -106,8 +107,8 @@ test("路径引用：入库文件不报，非 git 环境退回「存在即通过
   plain.put("docs/a.md", "# A\n\n见 `docs/local.md`\n");
   plain.put("docs/local.md", "# 本地文件\n");
   assert.deepEqual(checkCodePathRefs(plain.root, [join(plain.root, "docs/a.md")]), []);
-  rmSync(root, { recursive: true, force: true });
-  rmSync(plain.root, { recursive: true, force: true });
+  remove(root, { recursive: true, force: true });
+  remove(plain.root, { recursive: true, force: true });
 });
 
 test("扫描范围：运行产物与归档目录不进清单", () => {
@@ -119,7 +120,7 @@ test("扫描范围：运行产物与归档目录不进清单", () => {
   const files = listMarkdownFiles(root).map((f) => f.replace(/\\/g, "/"));
   assert.equal(files.length, 1, files.join(","));
   assert.match(files[0], /README\.md$/);
-  rmSync(root, { recursive: true, force: true });
+  remove(root, { recursive: true, force: true });
 });
 
 test("状态头：权威文档缺 `> **状态**：权威 …` 必须报", () => {
@@ -130,7 +131,7 @@ test("状态头：权威文档缺 `> **状态**：权威 …` 必须报", () => 
   assert.equal(bad.length, 1, JSON.stringify(bad));
   assert.equal(bad[0].rule, "missing-status-header");
   assert.match(bad[0].file, /a\.md$/);
-  rmSync(root, { recursive: true, force: true });
+  remove(root, { recursive: true, force: true });
 });
 
 test("INDEX 覆盖：权威文档没被 docs/INDEX.md 链接到必须报", () => {
@@ -145,8 +146,8 @@ test("INDEX 覆盖：权威文档没被 docs/INDEX.md 链接到必须报", () =>
   // 索引文件本身缺失时也要报，不能静默通过
   const { root: r2 } = fixture();
   assert.equal(checkIndexCoverage(r2, []).length, 1);
-  rmSync(root, { recursive: true, force: true });
-  rmSync(r2, { recursive: true, force: true });
+  remove(root, { recursive: true, force: true });
+  remove(r2, { recursive: true, force: true });
 });
 
 test("README 硬指标：超行数/超标题/三位数正文必须报（版本号与日期豁免）", () => {
@@ -163,7 +164,7 @@ test("README 硬指标：超行数/超标题/三位数正文必须报（版本�
 
   put("README.md", "# R\n\n> **状态**：权威 · 适用版本 3.2.1 · 最后核对 2026-10-28\n\n只有版本 3.2.1 与日期 2026-10-28。\n");
   assert.deepEqual(checkReadmeMetrics(root), []);
-  rmSync(root, { recursive: true, force: true });
+  remove(root, { recursive: true, force: true });
 });
 
 test("版本断言句：正文「当前 vX」与已发布不符必须报，相等则放行", () => {
@@ -173,5 +174,5 @@ test("版本断言句：正文「当前 vX」与已发布不符必须报，相�
   assert.equal(findings.length, 1, JSON.stringify(findings));
   assert.equal(findings[0].rule, "version-claim-stale");
   assert.equal(findings[0].line, 3);
-  rmSync(root, { recursive: true, force: true });
+  remove(root, { recursive: true, force: true });
 });

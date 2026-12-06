@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir, tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 // 2026-10-31：`dropEntry` / `tagEntry` 现在会写审计（case-drop / case-tag）。
 // 必须**文件级**重定向，不能只在个别测试里设——本文件有 5 处调用，只在其中一处设环境变量，
@@ -202,6 +203,6 @@ test("使用审计：drop/tag 各写一条 case-*，失败动作不写", () => {
   } finally {
     if (saved === undefined) delete process.env.FG_AUDIT_FILE;
     else process.env.FG_AUDIT_FILE = saved;
-    rmSync(TMP, { recursive: true, force: true });
+    remove(TMP, { recursive: true, force: true });
   }
 });

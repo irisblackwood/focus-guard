@@ -10,12 +10,13 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { rmSync } from "node:fs";
+;
 import { join } from 'node:path'
 import { auditTarget, setProjectDirProvider } from '../src/core/audit.mjs'
 import { rememberWorkspace, workspaceOf } from '../src/dsh/seams/shared.mjs'
 import { tempDir } from '../src/core/temp.mjs';
 import { stateDir } from '../src/core/tempPath.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 test('审计落点：按会话登记的工作区分流，未登记退状态目录', () => {
   // 显式重定向优先级最高，会把本用例短路掉；套件里可能被外层设上，先摘下来再放回去。
@@ -41,7 +42,7 @@ test('审计落点：按会话登记的工作区分流，未登记退状态目�
   } finally {
     setProjectDirProvider(null)
     if (saved !== undefined) process.env.FG_AUDIT_FILE = saved
-    rmSync(a, { recursive: true, force: true })
-    rmSync(b, { recursive: true, force: true })
+    remove(a, { recursive: true, force: true })
+    remove(b, { recursive: true, force: true })
   }
 })

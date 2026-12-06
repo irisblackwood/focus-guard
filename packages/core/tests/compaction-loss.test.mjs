@@ -15,16 +15,17 @@
 
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const SANDBOX = tempDir('cl')
 const AUDIT_TMP = join(SANDBOX, 'AUDIT.log')
 process.env.FG_AUDIT_FILE = AUDIT_TMP
 
-after(() => rmSync(SANDBOX, { recursive: true, force: true }))
+after(() => remove(SANDBOX, { recursive: true, force: true }))
 
 const { compactionEventListener } = await import('../src/dsh/compactionWatch.mjs')
 
@@ -62,7 +63,7 @@ const evEnd = (id, seq = 200, time = 1_500) => ({
 })
 
 test('有原文有摘要 → 记一条 compaction-loss，只报计数', () => {
-  rmSync(AUDIT_TMP, { force: true })
+  remove(AUDIT_TMP, { force: true })
   const listen = compactionEventListener({ warn: noop })
   const session = {
     id: 'cl-ok',
@@ -91,7 +92,7 @@ test('有原文有摘要 → 记一条 compaction-loss，只报计数', () => {
 })
 
 test('session 无 messages → 记一条 skip，且只记一次', () => {
-  rmSync(AUDIT_TMP, { force: true })
+  remove(AUDIT_TMP, { force: true })
   const listen = compactionEventListener({ warn: noop })
   const session = { id: 'cl-nomsg', header: { id: 'cl-nomsg' } }
 

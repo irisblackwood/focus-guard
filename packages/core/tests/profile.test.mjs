@@ -5,7 +5,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { checkEligibility, profileScope } from "../src/core/checkEligibility.mjs";
@@ -25,6 +25,7 @@ import {
 import { gateToolCall } from "../src/adapters/dsh/eligibility-gate.mjs";
 import { decide, skippedFromTrace, activeFromTrace } from "../src/core/decisionEngine.mjs";
 import { tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const PROFILE_IDS = ["deepseek-flash", "deepseek-pro", "glm", "gpt-astra", "default"];
 
@@ -265,7 +266,7 @@ describe("L1 画像包 · evasionRisk → 审批 scope", () => {
       if (prev === undefined) delete process.env.FG_AUDIT_FILE;
       else process.env.FG_AUDIT_FILE = prev;
       try {
-        rmSync(tmpAudit, { force: true });
+        remove(tmpAudit, { force: true });
       } catch {
         /* 清理失败可忽略 */
       }

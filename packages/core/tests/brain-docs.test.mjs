@@ -12,11 +12,12 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync, rmSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readDocs, syncDocs } from "../tools/lib/brain-docs.mjs";
 import { emptyIndex } from "../tools/lib/brain-core.mjs";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const SRC = [{ path: "rules.md", kind: "rule", label: "法条", region: "stem", defaultW: 8, start: /^- \*\*第/ }];
 
@@ -27,7 +28,7 @@ function withRepo(body, fn) {
     writeFileSync(join(dir, "rules.md"), body);
     return fn(dir);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    remove(dir, { recursive: true, force: true });
   }
 }
 
@@ -68,7 +69,7 @@ test("同步幂等：跑第二遍不会长出副本，源文件删了记忆也�
     assert.deepEqual(Object.keys(idx.entities).sort(), ids, "同一份文档两次同步必须得到同一批 id");
 
     // 源文件没了，记忆不该继续挂在脑里——这正是"记名字不记内容"会犯的错。
-    rmSync(join(dir, "rules.md"));
+    remove(join(dir, "rules.md"));
     const third = syncDocs(idx, dir, SRC);
     assert.equal(third.blocks, 0);
     assert.equal(Object.keys(idx.entities).length, 0, "源文件删了，对应记忆必须一起走");

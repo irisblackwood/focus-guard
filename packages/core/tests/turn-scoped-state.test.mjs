@@ -1,7 +1,8 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { rmSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 // 2026-11-28：回合级状态被按「每步」重置的回归锁。
 //
 // 背景（session-c00d686c，2107 行真实日志）：`agent/pre-step` 每个 step 都触发，
@@ -30,7 +31,7 @@ const mkTurn = (sid, turn, step, text = "继续") => ({
 });
 
 const withState = (sid, patch = {}) => {
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
   saveState(statePath(sid), { readSet: {}, ...patch });
 };
 
@@ -67,7 +68,7 @@ describe("回合级状态：同一回合内跨 step 存活，换回合才清", (
     for (const [k, v] of Object.entries(TURN_SCOPED)) {
       assert.deepEqual(s[k], v, `${k} 属回合级，同一回合内不得被 pre-step 清掉`);
     }
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("换回合（9→10）：11 个字段全部清空", async () => {
@@ -87,7 +88,7 @@ describe("回合级状态：同一回合内跨 step 存活，换回合才清", (
     assert.deepEqual(s.kpiScolded, {});
     assert.equal(s.delegated, false);
     assert.equal(s.kpiDelegatedAwarded, false);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("readSet 跨 step 保留 → 取证闸不会「读了还算没读」", async () => {
@@ -98,7 +99,7 @@ describe("回合级状态：同一回合内跨 step 存活，换回合才清", (
     await l(mkTurn(sid, 3, 6), pass);
     const s = loadState(statePath(sid));
     assert.deepEqual(s.readSet, { "E:/x/target.mjs": 1 }, "取证记录必须活到回合结束");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 });
 
@@ -114,7 +115,7 @@ describe("批示识别按回合执行，不按步", () => {
     const thrice = loadState(statePath(sid)).taskBudget;
     assert.equal(thrice, once, "同一句批示在同一回合内不得反复加额度");
     assert.ok(once > 10, "换回合（首次）时应真的加了一次");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("同一回合内 goal-preauth 只留一行", async () => {
@@ -126,7 +127,7 @@ describe("批示识别按回合执行，不按步", () => {
     await l(mkTurn(sid, 2, 3, "做完就推送"), pass);
     const rows = auditLines().filter((x) => x.includes("goal-preauth") && x.includes(sid));
     assert.equal(rows.length, 1, `同一回合 3 步应只记 1 行 goal-preauth，实际 ${rows.length}`);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("特赦标记不被同回合后续 step 覆写", async () => {
@@ -137,6 +138,6 @@ describe("批示识别按回合执行，不按步", () => {
     const first = loadState(statePath(sid)).mercy;
     await l(mkTurn(sid, 1, 2, "特赦"), pass);
     assert.equal(loadState(statePath(sid)).mercy, first, "特赦必须活到回合结束");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 });

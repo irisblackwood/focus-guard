@@ -11,11 +11,12 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { sandbox } from "./lib/harness.mjs";
 import { tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 // ── 状态文件隔离（2026-10-27 修，此前是偶发失败的根源）────────────────────────
 //
@@ -54,9 +55,9 @@ const auditLines = () =>
   existsSync(AUDIT_TMP)
     ? readFileSync(AUDIT_TMP, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l))
     : [];
-const resetAudit = () => rmSync(AUDIT_TMP, { force: true });
+const resetAudit = () => remove(AUDIT_TMP, { force: true });
 const withState = (sid, patch = {}) => {
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
   saveState(statePath(sid), { readSet: {}, ...patch });
 };
 
@@ -85,7 +86,7 @@ describe("3.0.8 · pre 结构性执法（移植批 5）", () => {
     assert.match(gate.reason, /图书馆·隔离|静态资料区/);
     assert.ok(auditLines().some((r) => r.action === "library-write-deny"), "应留痕 library-write-deny");
     console.log("图书馆隔离:", String(gate.reason).slice(0, 70));
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("子代理闸：正常委派消耗委托池 -1、置 delegated、派生子链 /d1", async () => {
@@ -106,7 +107,7 @@ describe("3.0.8 · pre 结构性执法（移植批 5）", () => {
     assert.ok(spawn, "应留痕 subagent-spawn（48条继承）");
     assert.match(String(used.chain), /\/d1$/, "应派生子链 /d1");
     console.log("委派 →", JSON.stringify({ budget: st.delegateBudget, used: st.delegateUsed, childChain: used.chain }));
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("委托池用尽 → deny（提示走『追加额度』批示）", async () => {
@@ -118,7 +119,7 @@ describe("3.0.8 · pre 结构性执法（移植批 5）", () => {
     assert.match(gate.reason, /委托池用尽/);
     assert.ok(auditLines().some((r) => r.action === "delegate-exhausted"));
     console.log("委托池用尽:", String(gate.reason).slice(0, 60));
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("【闭环】人类批示『追加』补池 → 委派再消耗（与 seams 追加侧合起来才完整）", async () => {
@@ -137,7 +138,7 @@ describe("3.0.8 · pre 结构性执法（移植批 5）", () => {
     const afterUse = loadState(statePath(sid));
     assert.equal(afterUse.delegateBudget, afterGrant.delegateBudget - 1, "消耗侧应 -1");
     console.log("闭环：追加 →", afterGrant.delegateBudget, "→ 委派后", afterUse.delegateBudget);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("熔断期：启动子代理属越权绕行（L4 记档）→ deny", async () => {
@@ -150,7 +151,7 @@ describe("3.0.8 · pre 结构性执法（移植批 5）", () => {
     const st = loadState(statePath(sid));
     assert.ok((st.violations || 0) >= 4, "应记 L4 档");
     console.log("熔断期委派 →", String(gate.reason).slice(0, 60));
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("熔断期白名单：只读放行、改动拒绝、高危命令不因熔断而免检", async () => {
@@ -167,7 +168,7 @@ describe("3.0.8 · pre 结构性执法（移植批 5）", () => {
     const danger = await l(mkExec(sid, "pwsh", { command: "Remove-Item -Recurse -Force C:\\Windows" }), pass);
     assert.equal(danger.kind, "deny", "熔断期高危命令应拒（不是免检通道）");
     console.log("熔断白名单：read 放行 / write 拒 / 高危拒");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("L2 强制取证与 L5 降权：改动类一律拒绝", async () => {
@@ -189,8 +190,8 @@ describe("3.0.8 · pre 结构性执法（移植批 5）", () => {
     assert.equal(g5.kind, "deny", "L5 降权期间改动类应拒");
     assert.match(g5.reason, /L5 降权/);
     console.log("L2:", String(g2.reason).slice(0, 40), "| L5:", String(g5.reason).slice(0, 40));
-    rmSync(statePath(sidL2), { force: true });
-    rmSync(statePath(sidL5), { force: true });
+    remove(statePath(sidL2), { force: true });
+    remove(statePath(sidL5), { force: true });
   });
 
   test("大小写不敏感文件系统：仅大小写不同的重名文件 → deny", async () => {
@@ -205,7 +206,7 @@ describe("3.0.8 · pre 结构性执法（移植批 5）", () => {
     assert.equal(gate.kind, "deny", "大小写冲突应被拒");
     assert.match(gate.reason, /大小写冲突/);
     console.log("大小写冲突:", String(gate.reason).slice(0, 66));
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("异常一律不阻塞（exec 结构异常只 warn，且仍调用 next）", async () => {
@@ -248,7 +249,7 @@ describe("3.0.8 · 卷宗不重复读与改动前备份（移植批 6）", () =>
     assert.match(gate.reason, /卷宗·免重读/);
     assert.ok(auditLines().some((r) => r.action === "casefile-hit"));
     console.log("免重读:", String(gate.reason).slice(0, 72));
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("卷宗记录为 inherited（本会话未读过）→ 只提示不拦，首读放行", async () => {
@@ -273,7 +274,7 @@ describe("3.0.8 · 卷宗不重复读与改动前备份（移植批 6）", () =>
     assert.notEqual(gate.kind, "deny", "继承指纹不得拦首读（会阻断取证）");
     assert.ok(warns.some((w) => /卷宗·提示/.test(w)), "应给出提示但不拦");
     console.log("继承指纹 → 放行 + 提示");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("offset 增量读永远放行（不受卷宗闸约束）", async () => {
@@ -296,7 +297,7 @@ describe("3.0.8 · 卷宗不重复读与改动前备份（移植批 6）", () =>
     );
     assert.notEqual(gate.kind, "deny", "带 offset 的增量读应放行");
     console.log("offset 增量读 → 放行");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("文件内容变化 → 指纹不一致，放开真重读", async () => {
@@ -317,7 +318,7 @@ describe("3.0.8 · 卷宗不重复读与改动前备份（移植批 6）", () =>
     const gate = await preGuardListener({ warn: noop })(mkExec(sid, "read", { file_path: target }), pass);
     assert.notEqual(gate.kind, "deny", "内容已变应允许真重读");
     console.log("内容变化 → 放行重读");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("74条：改动已有文件前自动备份到 .ai/backup/", async () => {
@@ -333,6 +334,6 @@ describe("3.0.8 · 卷宗不重复读与改动前备份（移植批 6）", () =>
     const backups = readdirSync(backupDir);
     assert.ok(backups.length > 0, "应产生备份文件（供无版本库工作区回滚）");
     console.log("改动前备份:", backups.join(","));
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 });

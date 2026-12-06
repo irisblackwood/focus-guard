@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
+;
 import { tempDir, tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 // 委派闸覆盖面（2026-10-22，A 项）
 // 病根：`RE_AGENT` 只认 `agent|subagent`，而 DSH 原生委派工具是 `subagent_fork`、
@@ -29,7 +30,7 @@ async function call(tool, args, seed) {
     allow,
   );
   const after = loadState(statePath(sid));
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
   return { kind: (r && r.kind) || "allow", reason: r && r.reason, state: after };
 }
 
@@ -61,4 +62,4 @@ test("只读工具不消耗委托池（不误伤）", async () => {
   assert.equal(r.state.delegateBudget, 5);
 });
 
-test.after(() => rmSync(DIR, { recursive: true, force: true }));
+test.after(() => remove(DIR, { recursive: true, force: true }));

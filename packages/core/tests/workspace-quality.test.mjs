@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 // 卷宗质量筛选（2026-10-22 人类批示"A 并做质量筛选"）
 // 病根：clean() 满 10 条就 break → 保留的是**最早**的 10 条，于是卷宗塞满会话开头的废话
@@ -70,6 +71,6 @@ test("下架：recordWorkspaceTurn 不再写 decisions，原文不落盘", () =>
     else process.env.FG_STATE_DIR = saved.state;
     if (saved.ws === undefined) delete process.env.FG_WORKSPACE_FILE;
     else process.env.FG_WORKSPACE_FILE = saved.ws;
-    rmSync(TMP, { recursive: true, force: true });
+    remove(TMP, { recursive: true, force: true });
   }
 });

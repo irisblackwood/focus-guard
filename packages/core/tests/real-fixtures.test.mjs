@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 // 真实调用回归（2026-10-22）：直接吃 `tools/capture-fixtures.mjs` 从**真实会话**导出的夹具。
 // 纪律：本文件的输入不得手写；只允许跳过"依赖会话状态"的样本（取证闸第二次即放行那类）。
 // 这样"实现作者手写参数"这条自欺路径就被堵死了。
@@ -110,11 +111,11 @@ if (!existsSync(FIXTURES)) {
       if (wantDeny && kind === "allow") misses.push(label);
       if (!wantDeny && kind !== "allow") overs.push(`${label}（目标现已 ≤ ${WHOLE_FILE_LIMIT} 行，闸不应再拦）`);
       try {
-        rmSync(statePath(sid), { force: true });
+        remove(statePath(sid), { force: true });
       } catch {}
     }
     delete process.env.FG_ENV_FP_FILE;
-    for (const p of envFiles) rmSync(p, { force: true });
+    for (const p of envFiles) remove(p, { force: true });
     assert.deepEqual(misses, [], `这些真实被拦的调用现在放行了（漏拦回归）：\n${misses.join("\n")}`);
     assert.deepEqual(overs, [], `这些调用已无拦截前提却仍被拦（过时的拦）：\n${overs.join("\n")}`);
   });

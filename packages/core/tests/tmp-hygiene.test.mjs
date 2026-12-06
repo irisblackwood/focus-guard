@@ -93,6 +93,32 @@ test('tests / tools / src 都不许自己造 tmpdir 路径——临时资源一�
   )
 })
 
+test('造目录只有一个入口：mkdtemp 只许出现在 temp.mjs 与 client-verify.mjs', () => {
+  // 2026-12-06 补口子。上面那条 OFFENSE 只抓「`mkdtempSync` 里套 `tmpdir()`」和
+  // 「`join(tmpdir(), …)`」两种形态——于是 `mkdtempSync(join(stateDir(), 'x-'))`
+  // 这种「换个根自己造」的写法能整条绕过去，而且照样不受 `dispose()` 管。
+  // 判据改成**这个动作本身**：谁要造目录，谁就走 `tempDir()`。
+  //
+  // 两处放行，都是「在统一入口里再造一层」而非另起一套：
+  //   · `temp.mjs`——`tempDir()` 自己的实现（在 box 里 `mkdtempSync`）；
+  //   · `tools/client-verify.mjs`——在校验沙箱里按用例再造子目录，父目录来自 `tempDir()`。
+  const OK = new Set([join(PKG, 'src', 'core', 'temp.mjs'), join(PKG, 'tools', 'client-verify.mjs')])
+  const CALL = /\bmkdtemp(?:Sync)?\s*\(/
+  const hits = []
+  for (const root of ROOTS) {
+    for (const f of walk(root)) {
+      if (OK.has(f)) continue
+      readFileSync(f, 'utf8')
+        .split('\n')
+        .forEach((ln, i) => {
+          if (/^\s*(\*|\/\/)/.test(ln)) return
+          if (CALL.test(ln)) hits.push(`${relative(PKG, f).replace(/\\/g, '/')}:${i + 1}`)
+        })
+    }
+  }
+  assert.deepEqual(hits, [], `临时目录只能由 src/core/temp.mjs 的 tempDir() 造，实际还有：${hits.join(', ')}`)
+})
+
 test('tag 必须是字面量：拼接出来的 tag 无法反查父文件', () => {
   const offenders = scanFor(TAG_CONCAT)
   assert.deepEqual(

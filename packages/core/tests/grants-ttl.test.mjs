@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { tempDir, tempFile } from "../src/core/temp.mjs";
+import { remove } from "../src/core/delete.mjs"
 
 // 授权 ttl 回收（2026-10-18 补口）
 // 病根：grants.mjs 自己写着"ttl 只记录、不生效；计时与自动回收见第五步"，第五步一直没做，
@@ -75,7 +76,7 @@ test("接线：turn-stopping 真的把 turn 档授权回收掉（端到端）", 
 
   const after = gate.gateToolCall({ session: sid, tool: "Bash", command: "npm publish" });
   assert.equal(after.kind, "deny", "回合结束后 turn 档授权必须失效");
-  rmSync(dir, { recursive: true, force: true });
-  rmSync(statePath(sid), { force: true });
+  remove(dir, { recursive: true, force: true });
+  remove(statePath(sid), { force: true });
   gate.resetGrants(sid);
 });

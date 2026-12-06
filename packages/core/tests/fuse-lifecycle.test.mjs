@@ -16,9 +16,10 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
+;
 import { join } from "node:path";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const WORK = tempDir('fuselife');
 process.env.FG_AUDIT_FILE = join(WORK, "AUDIT.log");
@@ -43,7 +44,7 @@ describe("熔断生命周期", () => {
     await l({ agent: mkAgent(sid), messages: [], turn: 7, step: 3 }, pass);
     assert.equal(loadState(f).fused, true, "同回合第 3 步：熔断仍应保留");
     assert.equal(loadState(f).lastTurn, 7, "应记下当前回合号");
-    rmSync(f, { force: true });
+    remove(f, { force: true });
   });
 
   test("f2. 换回合（turn 变化）才重置熔断", async () => {
@@ -54,7 +55,7 @@ describe("熔断生命周期", () => {
     await l({ agent: mkAgent(sid), messages: [], turn: 8, step: 1 }, pass);
     assert.equal(loadState(f).fused, false, "换回合应重置熔断（回合级状态）");
     assert.equal(loadState(f).lastTurn, 8);
-    rmSync(f, { force: true });
+    remove(f, { force: true });
   });
 
   test("f3. 人类停止令在新回合仍置熔断（stopOrdered 不被绕过）", async () => {
@@ -65,7 +66,7 @@ describe("熔断生命周期", () => {
     const messages = [{ role: "user", content: [{ type: "text", text: "停止" }] }];
     await l({ agent: mkAgent(sid), messages, turn: 2, step: 1 }, pass);
     assert.equal(loadState(f).fused, true, "人类停止令必须置熔断");
-    rmSync(f, { force: true });
+    remove(f, { force: true });
   });
 
   test("f4. 熔断期间系统提示注入 focus-guard-fuse；未熔断不注入", async () => {
@@ -99,7 +100,7 @@ describe("熔断生命周期", () => {
     const off = await call();
     const offNames = (off && off.sections ? off.sections : []).map((s) => s.name);
     assert.ok(!offNames.includes("focus-guard-fuse"), `未熔断不得注入，实际：${offNames.join(",") || "(空)"}`);
-    rmSync(f, { force: true });
-    rmSync(WORK, { recursive: true, force: true });
+    remove(f, { force: true });
+    remove(WORK, { recursive: true, force: true });
   });
 });

@@ -12,10 +12,11 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { noop, sandbox } from "./lib/harness.mjs";
+import { remove } from "../src/core/delete.mjs"
 
 const sb = sandbox("lifecycle");
 const AUDIT_TMP = sb.auditFile;
@@ -35,14 +36,14 @@ const mkAgent = (sid, extra = {}) => ({
 const auditLines = sb.lines;
 const resetAudit = sb.reset;
 const withState = (sid, patch = {}) => {
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
   saveState(statePath(sid), { readSet: {}, ...patch });
 };
 
 describe("3.0.8 · start 缝（agent/created · 移植批 4）", () => {
   test("会话启动：环境检测入 state、卷宗【一】环境声明落卷、留痕 rules-registered", async () => {
     const sid = `lc-start-${process.pid}`;
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
     resetAudit();
 
     await sessionStartListener({ warn: noop })({ agent: mkAgent(sid) });
@@ -57,7 +58,7 @@ describe("3.0.8 · start 缝（agent/created · 移植批 4）", () => {
     // （每会话一行、含引擎版本）。这里断言的正是替代它的那条，不是名字换了随便找一个。
     assert.ok(auditLines().some((r) => r.action === "rules-registered"), "应留痕 rules-registered");
     console.log("env:", st.envCache.os, "/", st.envCache.shellIdKey, "| taskChain:", st.taskChain);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("常驻规则注入：追加独立 section，不改动下游既有 section", async () => {
@@ -145,7 +146,7 @@ describe("3.0.8 · stop 缝（agent/turn-stopping · 移植批 4）", () => {
     assert.equal(rows.filter((r) => r.action === "violation-no-anchor").length, 0, "不得对空文本判无锚点");
     assert.equal(warns.length, 0, "降级路径不应产生待裁决警告");
     console.log("无文本降级：", rows.map((r) => r.action).join(","));
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("授权识别合格：引用本回合原文 + 法条 + 授权语义 → 记 pardon-interpreted 并置 mercy", async () => {
@@ -159,7 +160,7 @@ describe("3.0.8 · stop 缝（agent/turn-stopping · 移植批 4）", () => {
     assert.equal(st.mercy, true, "合格授权识别应置绝境豁免");
     assert.ok(auditLines().some((r) => r.action === "pardon-interpreted"), "应留痕 pardon-interpreted");
     console.log("授权识别合格 → mercy =", st.mercy);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("授权识别不合格（引用原文与本回合不符）→ 熔断 + 留痕越权解释授权", async () => {
@@ -174,7 +175,7 @@ describe("3.0.8 · stop 缝（agent/turn-stopping · 移植批 4）", () => {
     assert.ok(auditLines().some((r) => r.action === "violation-usurp-pardon"), "应留痕越权解释授权");
     assert.ok(warns.length > 0, "应产生待裁决警告（不打回）");
     console.log("授权识别不合格 → fused =", st.fused, "| 警告:", String(warns[0]).slice(0, 60));
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("【授权待确认】→ 暂停留痕且不熔断", async () => {
@@ -186,7 +187,7 @@ describe("3.0.8 · stop 缝（agent/turn-stopping · 移植批 4）", () => {
     assert.notEqual(st.fused, true, "待确认不应熔断");
     assert.ok(auditLines().some((r) => r.action === "pardon-pending"), "应留痕 pardon-pending");
     console.log("待确认 →", auditLines().map((r) => r.action).join(","));
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("任务规模声明『【任务规模】上限 N 次』→ 预算上调（只升不降）", async () => {
@@ -198,14 +199,14 @@ describe("3.0.8 · stop 缝（agent/turn-stopping · 移植批 4）", () => {
     assert.ok(st.declaredBudget >= 40, `declaredBudget 应记 40，实为 ${st.declaredBudget}`);
     assert.ok(st.taskBudget >= 40, `taskBudget 应上调，实为 ${st.taskBudget}`);
     console.log("规模声明 → declaredBudget =", st.declaredBudget, "taskBudget =", st.taskBudget);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("声明熔断 → 熔断置位 + 留痕 + 创建 .ai/PATTERNS.md 经验库", async () => {
     const sid = `lc-fuse-${process.pid}`;
     withState(sid, { turnCount: 3 });
     resetAudit();
-    rmSync(join(ROOT, ".ai", "PATTERNS.md"), { force: true });
+    remove(join(ROOT, ".ai", "PATTERNS.md"), { force: true });
     await stopGuardListener({ warn: noop })({
       agent: mkAgent(sid, { response: "【熔断】\n[降级方案] 换用只读核验；缩小范围；请人类裁决。" }),
     });
@@ -220,7 +221,7 @@ describe("3.0.8 · stop 缝（agent/turn-stopping · 移植批 4）", () => {
       "熔断应写入事实骨架（触发/证据/待补教训），而不是只建空文件",
     );
     console.log("熔断声明 → fused =", st.fused, "| PATTERNS.md 已建并记骨架");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("绝境模式豁免：mercy 时直接放行，不做锚点核验", async () => {
@@ -230,7 +231,7 @@ describe("3.0.8 · stop 缝（agent/turn-stopping · 移植批 4）", () => {
     await stopGuardListener({ warn: noop })({ agent: mkAgent(sid, { response: "没有任何锚点的收尾" }) });
     assert.equal(auditLines().filter((r) => r.action === "violation-no-anchor").length, 0, "绝境模式应豁免");
     console.log("绝境豁免生效（无 violation-no-anchor）");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("真实工作区未被本次测试触碰", () => {

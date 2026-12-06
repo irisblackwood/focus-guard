@@ -3,10 +3,11 @@
 // AUDIT.log 与卷宗写盘不进模型上下文，不计入。字符数按 1 token≈1.5 中文字符（区间 1.2~2.0）折算。
 // 用法：node tests/token-bench.mjs <引擎A.mjs> [引擎B.mjs]   （B 为对照基线时输出对比表）
 import { execFileSync } from "node:child_process";
-import { writeFileSync, rmSync, mkdirSync, readFileSync } from "node:fs";
+import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { statePath } from "../src/core/state.mjs";
 import { tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const engines = process.argv.slice(2);
 if (!engines.length) {
@@ -29,7 +30,7 @@ function call(engine, mode, obj, env = {}) {
 }
 
 const stateOf = (sid) => statePath(`${sid}-${RUN}`);
-const clear = (sid) => rmSync(stateOf(sid), { force: true });
+const clear = (sid) => remove(stateOf(sid), { force: true });
 const seed = (sid, patch) => writeFileSync(stateOf(sid), JSON.stringify({ ...JSON.parse(readFileSync(stateOf(sid), "utf8")), ...patch }));
 
 const fixtures = tempFile('bench', '');
@@ -152,4 +153,4 @@ const tok = (c) => `≈${Math.round(c / 1.5)} tokens（按1≈1.5字，区间${M
 console.log(`--- 典型会话 token 估算: 基线${tok(wa)} → 优化后${tok(wb)} ---`);
 
 // 清理本次运行在系统临时目录留下的 fixture（此前每次运行漏一个目录）
-rmSync(fixtures, { recursive: true, force: true });
+remove(fixtures, { recursive: true, force: true });

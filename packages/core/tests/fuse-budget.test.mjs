@@ -1,7 +1,8 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
+;
 import { tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 // 2026-10-28：熔断太容易的两条根因回归锁。
 //  ① 回合级计数被当会话累计 → 到 200 后每个有效调用都重新熔断，换回合也解不开；
 //  ② 闸门 deny 被当"无效调用" → 连拦 3 个文件就熔断。
@@ -22,7 +23,7 @@ const mkExec = (sid, name, args) => ({
   arguments: args,
 });
 const withState = (sid, patch = {}) => {
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
   saveState(statePath(sid), { readSet: {}, ...patch });
 };
 
@@ -53,7 +54,7 @@ describe("熔断预算：回合级计数 + 闸门拒绝不计停滞", () => {
     assert.equal(s.invWarned, false);
     assert.equal(s.fused, false, "非停止令的熔断应随回合重置解除");
     assert.equal(s.lastTurn, 2);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("同一回合内不清熔断（回合级状态语义）", async () => {
@@ -64,7 +65,7 @@ describe("熔断预算：回合级计数 + 闸门拒绝不计停滞", () => {
     const s = loadState(statePath(sid));
     assert.equal(s.fused, true, "同一回合内熔断不得被 pre-step 自己清掉");
     assert.equal(s.effectiveCalls, 5, "同一回合内计数不清零");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("闸门 deny 不计入 stalledStreak（被拦 ≠ 空转）", async () => {
@@ -78,7 +79,7 @@ describe("熔断预算：回合级计数 + 闸门拒绝不计停滞", () => {
     const s = loadState(statePath(sid));
     assert.notEqual(s.fused, true, "连续被闸拒绝不得触发熔断");
     assert.equal(s.stalledStreak || 0, 0, "deny 对停滞记中性");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("真失败仍按 STALL_FUSE 熔断（不因上面的豁免而失守）", async () => {
@@ -91,6 +92,6 @@ describe("熔断预算：回合级计数 + 闸门拒绝不计停滞", () => {
     }
     const s = loadState(statePath(sid));
     assert.equal(s.fused, true, `连续 ${STALL_FUSE} 次真失败应熔断`);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 });

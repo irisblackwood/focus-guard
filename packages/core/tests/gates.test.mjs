@@ -13,10 +13,11 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, rmSync, writeFileSync, truncateSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync, truncateSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const AUDIT_TMP = tempFile('gates-audit', 'log');
 process.env.FG_AUDIT_FILE = AUDIT_TMP;
@@ -32,7 +33,7 @@ const noop = () => {};
 
 /** 造一个"会话已建立"的状态，避免走 fail-open 分支。 */
 function withState(sid, patch = {}) {
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
   saveState(statePath(sid), { readSet: {}, ...patch });
 }
 
@@ -51,7 +52,7 @@ describe("3.0.8 · 体积刺客三闸（移植批 2）", () => {
     assert.equal(gate.kind, "deny", "超限整读应被拦");
     assert.match(gate.reason, /体积刺客|limit\+offset/);
     console.log("Read 整读拦截:", gate.reason.slice(0, 90));
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("审计任务整读同体积文件 → 放行并留痕（2.5.3 豁免，不误伤审计）", async () => {
@@ -67,7 +68,7 @@ describe("3.0.8 · 体积刺客三闸（移植批 2）", () => {
     );
     assert.equal(gate.kind, "allow", "审计任务整读应豁免（留痕不罚）");
     console.log("审计豁免生效，放行");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("小文件整读 → 放行（不误伤）", async () => {
@@ -80,7 +81,7 @@ describe("3.0.8 · 体积刺客三闸（移植批 2）", () => {
       allow,
     );
     assert.equal(gate.kind, "allow");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   // 2026-10-22 改正：原用例传 `output_mode: "content"` —— 真实 DSH grep 工具没有这个参数
@@ -99,7 +100,7 @@ describe("3.0.8 · 体积刺客三闸（移植批 2）", () => {
     );
     assert.equal(gate.kind, "deny", "Grep 目录级搜索未收窄应被拦");
     console.log("Grep 拦截:", String(gate.reason).slice(0, 80));
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("Grep 目录级搜索带 include → allow（收窄即放行，不得误伤）", async () => {
@@ -115,7 +116,7 @@ describe("3.0.8 · 体积刺客三闸（移植批 2）", () => {
       allow,
     );
     assert.equal(gate.kind, "allow", "带 include 的目录搜索不应被拦");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("cat 命令被拦（DSH 侧由 hardCheck 环境替代先拦；体积闸的 cat 段是冗余兜底）", async () => {
@@ -142,8 +143,8 @@ describe("3.0.8 · 体积刺客三闸（移植批 2）", () => {
     const piped = await listener(execWith("cat big.log | head -100"), allow);
     assert.equal(piped.kind, "deny", "含 cat 即被环境替代规则拦（与是否限量无关）");
     console.log("cat 拦于 hardCheck：", String(bare.reason).slice(0, 64));
-    rmSync(statePath(sid), { force: true });
-    rmSync(fpDir, { recursive: true, force: true });
+    remove(statePath(sid), { force: true });
+    remove(fpDir, { recursive: true, force: true });
   });
 });
 
@@ -165,7 +166,7 @@ describe("3.0.8 · 污染核实闸与风险文件留痕（移植批 2）", () =>
     const second = await listener({ sessionId: sid, name: "Edit", arguments: { file_path: target } }, allow);
     assert.notEqual(second.kind, "deny", "重试不应再被污染闸拦（一次性）");
     console.log("污染闸:", first.kind, "→ 重试:", second.kind);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("风险文件修改只留痕不拦（.github/ 路径）", async () => {
@@ -178,7 +179,7 @@ describe("3.0.8 · 污染核实闸与风险文件留痕（移植批 2）", () =>
     );
     assert.notEqual(gate.kind, "deny", "风险文件留痕不应拦截");
     console.log("风险文件留痕（不拦）：", gate.kind ?? "allow");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("真实工作区未被本次测试触碰", () => {

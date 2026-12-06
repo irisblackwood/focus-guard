@@ -11,7 +11,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync, utimesSync, readdirSync, rmSync, readFileSync, existsSync } from 'node:fs'
+import { mkdirSync, writeFileSync, utimesSync, readdirSync, readFileSync, existsSync } from "node:fs"
 import { join } from 'node:path'
 import {
   planRule,
@@ -24,6 +24,7 @@ import {
   FG_SCRATCH_PATH_RE,
 } from '../src/core/scratch.mjs'
 import { tempDir, tempFile, readLedger } from '../src/core/temp.mjs'
+import { remove } from "../src/core/delete.mjs"
 
 /** 目录树里所有 .mjs 的绝对路径（不用 shell grep：跨平台引号与盘符路径都要额外处理）。 */
 function walkMjs(dirUrl) {
@@ -110,7 +111,7 @@ test('调度：目录连带内容一起删，类型不符的跳过', () => {
     assert.ok(left.includes('fg-looks-like-file.log'), '类型不符的不许删（目录规则只认目录）')
     assert.deepEqual(readdirSync(join(dir, 'fg-t-old-3')), ['AUDIT.log'], '保留下来的目录内容必须完好')
   } finally {
-    rmSync(dir, { recursive: true, force: true })
+    remove(dir, { recursive: true, force: true })
   }
 })
 
@@ -134,7 +135,7 @@ test('调度：无扩展名的 path 不会被目录规则遮住（类型不符�
     assert.equal(existsSync(p), false, '无扩展名的 path 必须被清')
     assert.equal(existsSync(join(dir, 'fg-t-shape-ABCDEF')), true, '目录不该被 path 规则收走')
   } finally {
-    rmSync(dir, { recursive: true, force: true })
+    remove(dir, { recursive: true, force: true })
   }
 })
 
@@ -165,7 +166,7 @@ test('调度：目录不存在算跳过，真失败才进 failures', () => {
     assert.match(line, /清理失败 1 项/, '必须能生成给模型看的告警')
     assert.match(line, /EPERM\/EBUSY/, '必须给出可执行的下一步，而不是只报「失败了」')
   } finally {
-    rmSync(blocked, { force: true })
+    remove(blocked, { force: true })
   }
 })
 
@@ -178,32 +179,45 @@ test('调度：干净时告警为空串——正常路径零注入成本', () =>
     assert.equal(report.scanned, 0, '不匹配的不该进桶')
     assert.equal(scratchAlert(report), '')
   } finally {
-    rmSync(dir, { recursive: true, force: true })
+    remove(dir, { recursive: true, force: true })
   }
 })
 
-test('单一调度点：扫描式递归删除只许出现在 scratch.mjs', () => {
-  // 其余 `rmSync(force)` 都是「就地清自己刚写的中间文件」（原子写的 .tmp、审计轮转、
-  // 备份保留数），不是调度——它们的路径不是扫出来的，是当场构造的。
-  // 判据取 `recursive` 是因为只有「连根拔一棵目录树」才需要统一决策：删错了不可逆。
+test('删除只有一个入口：除 core/delete.mjs 外不许出现删除调用', () => {
+  // 2026-12-05 收口：原来只禁「带 recursive 的 rmSync」，于是同一个宿主拒绝
+  // （`BULK_CONFIRM`）在不同模块表现成「抛错崩掉」「静默吞掉」「记成 UNKNOWN」三种。
+  // 现在判据是**删这个动作本身**：`rmSync` / `unlinkSync` / `rmdirSync` 只许出现在
+  // `core/delete.mjs`，其余模块（含 tools）一律调 `remove()`——它不抛，并把
+  // 「删没删掉、为什么」写在返回值里。
   //
-  // 两处允许，性质不同：
-  //   · `core/scratch.mjs` —— 删**扫出来的候选**，判据一旦写宽就会删到别人的东西，
-  //     所以它必须是唯一决策点；
-  //   · `core/temp.mjs`    —— 删**自己 created 里记着的路径**，来源是本进程当场构造的，
-  //     不存在「认错命名」的可能（2026-12-04 工具侧收口时新增）。
-  const hits = [];
-  for (const f of walkMjs(new URL('../src', import.meta.url))) {
-    // 只认「rmSync 带 recursive」：`mkdirSync(recursive: true)` 遍地都是，与调度无关
-    if (/\brmSync\([^)\n]*recursive/.test(readFileSync(f, 'utf8'))) {
-      hits.push(f.split(/[\\/]src[\\/]/).pop().replace(/\\/g, '/'))
+  // 覆盖 `src/`、`tools/`、`tests/` 三棵树：工具的零散删除正是把 gate 崩掉的元凶
+  // （`ci-parity` 删一个 `block.ps1` 失败，整条 gate:fast 退出）。
+  //
+  // 2026-12-06 扩到测试：此前只扫 `src/`+`tools/`，于是 40 个测试文件、约 200 处裸
+  // `rmSync` 一直是「规则之外」——它们跑在宿主垫片下就把真删改成「挪回收站」，
+  // E 盘实测积了 3756 条。规则覆盖不到的地方，等于没有规则；现在测试也一律 `remove()`。
+  //
+  // 两处豁免，都靠行尾标记 `delete-entry-ok` 显式声明（可 grep、须在 review 里看见）：
+  //   · 子进程里的真删代码串（`spawnSync(node -e "...rmSync...")`）——那不是本进程的调用；
+  //   · 威胁样本/命令字符串（被测数据本身要长得像 `fs.rmSync(...)`）。
+  const CALL = /\b(?:rmSync|unlinkSync|rmdirSync)\s*\(/
+  const hits = []
+  for (const root of ['../src', '../tools', '../tests', '../../extended/tests']) {
+    for (const f of walkMjs(new URL(root, import.meta.url))) {
+      const rel = f.split(/[\\/]packages[\\/]/).pop().replace(/\\/g, '/')
+      if (rel === 'core/src/core/delete.mjs') continue
+      const text = readFileSync(f, 'utf8')
+      // 注释里讲「为什么不用 rmSync」是必要的说明，不算违规：只看非注释行
+      const offending = text.split('\n').filter((ln) => {
+        const t = ln.trim()
+        if (t.startsWith('*') || t.startsWith('//') || t.startsWith('/*')) return false
+        if (ln.includes('delete-entry-ok')) return false
+        return CALL.test(ln)
+      })
+      if (offending.length) hits.push(`${rel}:${offending.length}`)
     }
   }
-  assert.deepEqual(
-    hits.sort(),
-    ['core/scratch.mjs', 'core/temp.mjs'],
-    `递归删除只能出现在统一调度与自己创建路径的清理里，实际：${hits.join(', ')}`,
-  )
+  assert.deepEqual(hits, [], `删除只能走 core/delete.mjs 的 remove()，实际还有：${hits.join(', ')}`)
 })
 
 test('契约：常驻规则都必须带 TTL——否则残留要等到超上限才清', () => {
@@ -250,7 +264,9 @@ test('注入：失败告警只报一次——不刷屏，但下次仍然失败�
 test('契约：统一入口造的名字必须被调度器认得', () => {
   const dir = tempDir('probe')
   const base = dir.split(/[\\/]/).pop()
-  assert.match(base, /^fg-t-probe-[A-Za-z0-9]+$/, `临时目录命名不符：${base}`)
+  // 契约（2026-12-05）：`fg-t-<函数名/tag>-<时区时间>-<原子随机段>`。
+  // 名字里不带父文件哈希——那一段与函数名是同一件事，账本里有，名字不必重复占位。
+  assert.match(base, /^fg-t-probe-\d{8}T\d{6}-[A-Za-z0-9]+$/, `临时目录命名不符：${base}`)
   assert.match(base, FG_SCRATCH_DIR_RE, '产生端与清理端必须共用同一个前缀常量')
   // 文件命名规则同样要自洽，否则 tempFile 造的东西只能靠 exit 钩子
   assert.match(`fg-t-x-1-a.log`, FG_SCRATCH_FILE_RE)

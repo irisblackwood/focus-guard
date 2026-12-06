@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, rmSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 // KPI 可见性（2026-10-22，人类反馈"KPI 感觉不到"）
 // 事实：KPI 全仓只有写入与结算，**没有任何读取做判定** —— 所以它天然不可感知。
@@ -57,8 +58,8 @@ test("KPI 快照不影响判定（拦/放与 KPI 无关）", async () => {
   const low = await run(-999);
   const high = await run(999);
   assert.equal((low && low.kind) || "allow", (high && high.kind) || "allow", "KPI 不得改变判定");
-  rmSync(sp(sid), { force: true });
-  rmSync(dir, { recursive: true, force: true });
+  remove(sp(sid), { force: true });
+  remove(dir, { recursive: true, force: true });
 });
 
-test.after(() => rmSync(WORK, { recursive: true, force: true }));
+test.after(() => remove(WORK, { recursive: true, force: true }));

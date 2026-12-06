@@ -1,8 +1,9 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { rmSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir, tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 // postProgress 的 **state 断言**（2026-10-31）
 //
@@ -32,7 +33,7 @@ const mkExec = (sid, name, args, cwd = process.cwd()) => ({
   arguments: args,
 });
 const fresh = (sid) => {
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
   saveState(statePath(sid), { readSet: {} });
 };
 const run = (l, exec, res = { content: `ok-${Math.random()}` }) => l(exec, res, pass);
@@ -55,7 +56,7 @@ describe("postProgress 状态记账", () => {
     assert.equal(entry.path, file, "caseCache 要保留原始路径");
     assert.equal(entry.size, 3, "指纹取真实文件大小");
     assert.equal(entry.via, "mtime+size+sha", "有 sha 时口径是 mtime+size+sha");
-    rmSync(dir, { recursive: true, force: true });
+    remove(dir, { recursive: true, force: true });
   });
 
   test("Write 脚本：危险登记 d、安全登记 c，且写操作也进 readSet", async () => {

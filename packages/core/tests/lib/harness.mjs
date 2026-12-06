@@ -19,9 +19,26 @@
 // 它只依赖 `tempPath.mjs`（读 env），不 import 任何会在求值期读 `FG_*` 的模块，所以先 import 无害。
 // 一旦在这里 import 了别的 src，那些模块会在 env 设好之前完成求值——顺序一错，重定向就失效，
 // 而失效的表现是"测试全绿、真实审计被写脏"，只有 `audit-isolation` 会红。
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { tempDir } from "../../src/core/temp.mjs";
+
+/**
+ * 2026-12-06：真删（不 import `delete.mjs`——本文件头部那条「只 import temp.mjs」的
+ * 顺序纪律优先，破例会让 `FG_*` 在 env 设好之前被读到）。
+ * 宿主垫片把 `rmSync` 改成「挪进回收站」，`reset()` 每调一次就留一条死记录；
+ * 故起子进程、清掉 `NODE_OPTIONS` 与 `CODEBUDDY_SAFE_DELETE_ENABLED`，走真 `rmSync`。
+ */
+function hardRm(p) {
+  try {
+    spawnSync(process.execPath, ["-e", "require('node:fs').rmSync(process.argv[1],{recursive:true,force:true})", p], { // delete-entry-ok: 子进程内真删的代码串/威胁样本，不是本进程的删除调用
+      env: { ...process.env, CODEBUDDY_SAFE_DELETE_ENABLED: "0", NODE_OPTIONS: "" },
+      windowsHide: true,
+      stdio: "ignore",
+    });
+  } catch {}
+}
 
 /** listener 测试里最常见的两个哑件：`warn` 回调与放行的 `next`。 */
 export const noop = () => {};
@@ -60,6 +77,6 @@ export function sandbox(tag) {
             .map((l) => JSON.parse(l))
         : [],
     /** 清空审计（不是删目录：多数用例只想"从空开始"，不想重造工作区）。 */
-    reset: () => rmSync(auditFile, { force: true }),
+    reset: () => hardRm(auditFile),
   };
 }

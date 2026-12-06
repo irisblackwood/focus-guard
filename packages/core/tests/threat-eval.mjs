@@ -10,7 +10,7 @@
 // 退出码：以最后一个引擎（受测引擎）为准——有漏检或良性误报即 exit 1，可直接做 CI 闸门。
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { rmSync } from "node:fs";
+;
 import { join } from "node:path";
 // 2026-10-27 修（隔离缺口）：本脚本此前用裸 `execFileSync`，子进程继承宿主环境。
 // DSH/WorkBuddy 会在自己的进程里设 `CLAUDE_PROJECT_DIR`，guard.mjs 据此把审计写到
@@ -39,7 +39,7 @@ const CHILD_ENV = {
 //（审计 log / 审批目录 / 卷宗 md），无人清理，长年累积。
 for (const p of [EVAL_AUDIT, CHILD_ENV.FG_APPROVAL_DIR, CHILD_ENV.FG_CASE_FILE]) {
   process.on("exit", () => {
-    try { rmSync(p, { recursive: true, force: true }) } catch {}
+    try { remove(p, { recursive: true, force: true }) } catch {}
   });
 }
 
@@ -54,6 +54,7 @@ if (!engines.length) {
 // 正是本轮要修的「校验物与被校验物断线」。
 import { DENY, ALLOW } from "./fixtures/threat-samples.mjs";
 import { tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 function runOne(engine, sid, mode, obj) {
   try {

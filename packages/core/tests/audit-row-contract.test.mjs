@@ -17,13 +17,14 @@
  */
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, rmSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from 'node:path'
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 const SANDBOX = tempDir('audit-contract')
 const FILE = join(SANDBOX, 'AUDIT.log')
 process.env.FG_AUDIT_FILE = FILE
-process.on('exit', () => rmSync(SANDBOX, { recursive: true, force: true }))
+process.on('exit', () => remove(SANDBOX, { recursive: true, force: true }))
 
 const aw = await import('../src/core/audit-writer.mjs')
 const dshAudit = await import('../src/dsh/audit.mjs')

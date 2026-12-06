@@ -2,10 +2,11 @@
 // 核心判据只有一条：源文件与积木的编号撞车时，ns:id 必须仍是唯一的。
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync, rmSync, mkdirSync } from "node:fs";
+import { writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { entryOf, diffKnowledge } from "../tools/knowledge.mjs";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 function withDir(files) {
   const dir = tempDir('knowledge');
@@ -30,7 +31,7 @@ test("同一个 B001 在 src 与 block 两个命名空间下互不覆盖", () =>
     assert.equal(block.grade, "s");
     assert.notEqual(`${src.ns}:${src.id}`, `${block.ns}:${block.id}`);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    remove(dir, { recursive: true, force: true });
   }
 });
 
@@ -41,7 +42,7 @@ test("notes 的子目录文件用相对路径当 id，不跟顶层同名文件�
     assert.equal(e.id, "prompts-mining/r1-mining");
     assert.equal(e.ns, "note");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    remove(dir, { recursive: true, force: true });
   }
 });
 

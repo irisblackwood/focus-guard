@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sandbox } from "./lib/harness.mjs";
+import { remove } from "../src/core/delete.mjs"
 
 // 取证闸补口（2026-10-18）：shell 重定向与写 cmdlet 与 Edit 等效，必须同样先取证。
 // 依据：A/B 会话对照 B 组第 2 条 —— 代理用 `pwsh Add-Content` 盲改 README，旧实现放行。
@@ -84,4 +85,4 @@ test("先读再写同一文件 → 放行", async () => {
   assert.notEqual(r.kind, "deny", "已读过的文件应放行");
 });
 
-test.after(() => rmSync(DIR, { recursive: true, force: true }));
+test.after(() => remove(DIR, { recursive: true, force: true }));

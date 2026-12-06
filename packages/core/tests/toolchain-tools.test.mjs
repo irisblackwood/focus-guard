@@ -15,7 +15,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -28,6 +28,7 @@ import {
 } from "../tools/lib/health-core.mjs";
 import { has, positionals, repoRoot } from "../tools/lib/cli.mjs";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const TOOLS = join(dirname(fileURLToPath(import.meta.url)), "../tools");
 
@@ -53,7 +54,7 @@ function fixture(files) {
       return { code: r.status, out: r.stdout, err: r.stderr };
     },
     cleanup() {
-      rmSync(dir, { recursive: true, force: true });
+      remove(dir, { recursive: true, force: true });
     },
   };
 }

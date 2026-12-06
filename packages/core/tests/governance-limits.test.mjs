@@ -13,8 +13,9 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 const AUDIT_TMP = tempFile('govlimit-audit', 'log');
 process.env.FG_AUDIT_FILE = AUDIT_TMP;
 
@@ -38,7 +39,7 @@ const auditLines = () =>
     ? readFileSync(AUDIT_TMP, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l))
     : [];
 const withState = (sid, patch = {}) => {
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
   saveState(statePath(sid), { readSet: {}, ...patch });
 };
 
@@ -98,7 +99,7 @@ describe("① 解析层：画像字段 → 运行时阈值", () => {
 
 describe("② 接线层：阈值真的被读了（换画像 → 行为变）", () => {
   test("flash（ceiling 100）：第 100 次有效调用熔断，不是第 200 次", async () => {
-    rmSync(AUDIT_TMP, { force: true });
+    remove(AUDIT_TMP, { force: true });
     const sid = `gov-budget-${process.pid}`;
     withState(sid, { effectiveCalls: 99, taskBudget: 100 });
     const l = postProgressListener({ warn: noop });
@@ -109,11 +110,11 @@ describe("② 接线层：阈值真的被读了（换画像 → 行为变）", (
     assert.ok(row, "熔断必须留痕");
     assert.match(row.evidence, /100/, "证据里的上限必须是 100");
     assert.match(row.evidence, /画像 deepseek-flash/, "证据必须写明阈值来自哪个画像");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("pro（ceiling 150）：第 100 次不熔断，第 150 次才熔断", async () => {
-    rmSync(AUDIT_TMP, { force: true });
+    remove(AUDIT_TMP, { force: true });
     const sid = `gov-budget-pro-${process.pid}`;
     const l = postProgressListener({ warn: noop });
     withState(sid, { effectiveCalls: 99, taskBudget: 150 });
@@ -122,11 +123,11 @@ describe("② 接线层：阈值真的被读了（换画像 → 行为变）", (
     withState(sid, { effectiveCalls: 149, taskBudget: 150 });
     await l(mkExec(sid, "edit", { file_path: "b.md", old_string: "a", new_string: "c" }, "deepseek-pro"), { content: "ok2" }, pass);
     assert.equal(loadState(statePath(sid)).fused, true, "150 ≥ 150 → 熔断");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("gpt-astra（stalledFuse off）：连 8 次无效不熔断，同条件 default 会熔断", async () => {
-    rmSync(AUDIT_TMP, { force: true });
+    remove(AUDIT_TMP, { force: true });
     const same = { file_path: "same.md", limit: 5 };
     const res = { content: "一成不变" };
 
@@ -143,11 +144,11 @@ describe("② 接线层：阈值真的被读了（换画像 → 行为变）", (
     for (let i = 0; i < 8; i += 1) await l(mkExec(sidB, "read", same, null), res, pass);
     assert.equal(loadState(statePath(sidB)).fused, true, "默认画像阈值 5 → 同一行为必须熔断");
 
-    rmSync(statePath(sidA), { force: true });
-    rmSync(statePath(sidB), { force: true });
+    remove(statePath(sidA), { force: true });
+    remove(statePath(sidB), { force: true });
   });
   test("显式额度高于画像 ceiling → 以额度为准（画像不许架空授权）", async () => {
-    rmSync(AUDIT_TMP, { force: true });
+    remove(AUDIT_TMP, { force: true });
     const sid = `gov-human-${process.pid}`;
     const l = postProgressListener({ warn: noop });
     // flash 画像 ceiling 100，但显式额度（【任务规模】/追加批示）是 200
@@ -160,11 +161,11 @@ describe("② 接线层：阈值真的被读了（换画像 → 行为变）", (
     assert.equal(loadState(statePath(sid)).fused, true, "到显式额度的 200 才熔断");
     const row = auditLines().find((r) => r.action === "stall-fuse");
     assert.match(row.evidence, /声明额度 200 覆盖画像 100/, "审计必须写明是额度覆盖了画像，而不是画像生效");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("额度已到上限时不再反复记 budget-extend（一次续杯只记一行）", async () => {
-    rmSync(AUDIT_TMP, { force: true });
+    remove(AUDIT_TMP, { force: true });
     const sid = `gov-refill-${process.pid}`;
     const l = postProgressListener({ warn: noop });
     // 额度 200 = 结构上限，eff 在 [10,200) 区间内都没有续杯空间
@@ -173,7 +174,7 @@ describe("② 接线层：阈值真的被读了（换画像 → 行为变）", (
       await l(mkExec(sid, "edit", { file_path: `r${i}.md`, old_string: "a", new_string: `b${i}` }, "deepseek-flash"), { content: `ok${i}` }, pass);
     }
     assert.equal(auditLines().filter((r) => r.action === "budget-extend").length, 0, "额度够用时不该出现续杯记账");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 });
 

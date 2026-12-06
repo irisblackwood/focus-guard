@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, rmSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 // L5 收尾打回（DSH 侧）· 触发②（2026-10-25 模块普查）
 // 病根：模块有 259 行，但 DSH 侧此前没有专门用例；probe 里我甚至用错字段（turnCalls vs turnCount）
@@ -43,7 +44,7 @@ test("≥5 次调用且无锚点 → 写 violation-no-anchor 并给提示", asyn
   const log = readFileSync(process.env.FG_AUDIT_FILE, "utf8");
   assert.match(log, /violation-no-anchor/);
   assert.ok(warns.join(" ").includes("触发②"), "应给出收尾提示");
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
 });
 
 test("带 [文件:行号] 锚点 → 不触发", async () => {
@@ -54,7 +55,7 @@ test("带 [文件:行号] 锚点 → 不触发", async () => {
   await listener({ agent: agentWith("已改 src/a.mjs:12，验证通过。", sid) });
   const after = readFileSync(process.env.FG_AUDIT_FILE, "utf8");
   assert.equal(after.length, before, "有锚点不应新增审计行");
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
 });
 
-test.after(() => rmSync(WORK, { recursive: true, force: true }));
+test.after(() => remove(WORK, { recursive: true, force: true }));

@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rmSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir, tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 // 结果准入预算（2026-10-24，新功能③）
 // 体积闸只按硬阈值（默认 200KB）拦；但"每次只差一点"的多次中等体积整读同样撑爆上下文。
@@ -35,7 +36,7 @@ function run(args, statePatch = {}) {
 }
 
 test("额度内：放行且额度递减", async () => {
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
   saveState(statePath(sid), { fused: false, probation: false, readSet: {}, caseCache: {}, resultAdmitLeft: 2 });
   const r1 = await run({ file_path: "big.txt" });
   assert.notEqual(r1 && r1.kind, "deny", "首次应放行");
@@ -44,7 +45,7 @@ test("额度内：放行且额度递减", async () => {
 });
 
 test("额度用尽：再读大文件 → 拒，理由指向结果准入", async () => {
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
   saveState(statePath(sid), { fused: false, probation: false, readSet: {}, caseCache: {}, resultAdmitLeft: 0 });
   const r = await run({ file_path: "big.txt" });
   assert.equal(r.kind, "deny");
@@ -52,21 +53,21 @@ test("额度用尽：再读大文件 → 拒，理由指向结果准入", async 
 });
 
 test("分段读不受限（带 limit）", async () => {
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
   saveState(statePath(sid), { fused: false, probation: false, readSet: {}, caseCache: {}, resultAdmitLeft: 0 });
   const r = await run({ file_path: "big.txt", limit: 20 });
   assert.notEqual(r && r.kind, "deny");
 });
 
 test("小文件不受本闸影响", async () => {
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
   saveState(statePath(sid), { fused: false, probation: false, readSet: {}, caseCache: {}, resultAdmitLeft: 0 });
   const r = await run({ file_path: "small.txt" });
   assert.notEqual(r && r.kind, "deny");
 });
 
 test.after(() => {
-  rmSync(DIR, { recursive: true, force: true });
-  rmSync(statePath(sid), { force: true });
-  rmSync(process.env.FG_AUDIT_FILE, { force: true });
+  remove(DIR, { recursive: true, force: true });
+  remove(statePath(sid), { force: true });
+  remove(process.env.FG_AUDIT_FILE, { force: true });
 });

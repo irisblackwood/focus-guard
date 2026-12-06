@@ -10,7 +10,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
@@ -18,6 +18,7 @@ import { spawnSync } from "node:child_process";
 import { generateMutants, applyMutant, copyRepo } from "../tools/mutate.mjs";
 import { buildImportGraph, resolveSpec } from "../tools/lib/import-graph.mjs";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const TOOLS = join(dirname(fileURLToPath(import.meta.url)), "../tools");
 
@@ -137,7 +138,7 @@ test("mutate CLI 端到端：有断言则杀死，无断言则存活（受控夹
     assert.equal(m.score, 50, "1 杀 1 活 = 50%");
     assert.equal(m.unreliable, undefined, "夹具测试是确定的，不该报不可信");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    remove(dir, { recursive: true, force: true });
   }
 });
 
@@ -161,7 +162,7 @@ test("buildImportGraph：三种引用形态都要认（含 new URL 拼路径）"
     const names = [...reached].map((f) => f.split(/[\\/]/).pop()).sort();
     assert.deepEqual(names, ["a.mjs", "b.mjs", "c.mjs"], "三种形态都必须进图");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    remove(dir, { recursive: true, force: true });
   }
 });
 
@@ -211,7 +212,7 @@ test("copyRepo：新增顶层目录自动进副本，本机状态目录不进（
       assert.equal(existsSync(join(dest, skip)), false, `${skip} 是本机状态，不该进副本`);
     }
   } finally {
-    rmSync(src, { recursive: true, force: true });
-    rmSync(dest, { recursive: true, force: true });
+    remove(src, { recursive: true, force: true });
+    remove(dest, { recursive: true, force: true });
   }
 });

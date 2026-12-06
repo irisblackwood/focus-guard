@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir, tempFile } from "../src/core/temp.mjs";
+import { remove } from "../src/core/delete.mjs"
 
 // 真实参数回归（2026-10-19）：8 任务实测发现三条闸在真实 DSH 参数下全部摸不到。
 //   实测证据 session-002c143b（FG 开）：
@@ -42,21 +43,21 @@ test("相对路径整读大文件（真实形状）→ 必须拦", async () => {
   const r = await run(sid, "read", { file_path: "src/big.mjs" });
   assert.equal(r.kind, "deny", "相对路径必须按会话 cwd 解析后判行数");
   assert.match(String(r.reason), /整文件闸/);
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
 });
 
 test("绝对路径整读大文件 → 仍拦（不回归）", async () => {
   const sid = `real-read-abs-${process.pid}`;
   const r = await run(sid, "read", { file_path: join(DIR, "src", "big.mjs") });
   assert.equal(r.kind, "deny");
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
 });
 
 test("分段读（offset/limit）→ 放行", async () => {
   const sid = `real-read-seg-${process.pid}`;
   const r = await run(sid, "read", { file_path: "src/big.mjs", offset: 1, limit: 30 });
   assert.notEqual(r.kind, "deny");
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
 });
 
 test("相对路径 Add-Content 盲改已存在文件 → 必须拦", async () => {
@@ -64,7 +65,7 @@ test("相对路径 Add-Content 盲改已存在文件 → 必须拦", async () =>
   const r = await run(sid, "pwsh", { command: 'Add-Content -Path README.md -Value "x"' }, true);
   assert.equal(r.kind, "deny", "shell 写目标必须按会话 cwd 解析后查取证");
   assert.match(String(r.reason), /取证|未读/);
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
 });
 
 test("Grep 目录级搜索未给 include（真实 schema）→ 必须拦", async () => {
@@ -72,21 +73,21 @@ test("Grep 目录级搜索未给 include（真实 schema）→ 必须拦", async
   const r = await run(sid, "grep", { pattern: "state", path: "src" });
   assert.equal(r.kind, "deny", "目录级 content 搜索应收窄");
   assert.match(String(r.reason), /Grep 未收窄|include/);
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
 });
 
 test("Grep 给了 include → 放行", async () => {
   const sid = `real-grep-inc-${process.pid}`;
   const r = await run(sid, "grep", { pattern: "state", path: "src", include: "**/*.mjs" });
   assert.notEqual(r.kind, "deny");
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
 });
 
 test("Grep 单文件路径 → 放行", async () => {
   const sid = `real-grep-file-${process.pid}`;
   const r = await run(sid, "grep", { pattern: "state", path: "src/big.mjs" });
   assert.notEqual(r.kind, "deny");
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
 });
 
-test.after(() => rmSync(DIR, { recursive: true, force: true }));
+test.after(() => remove(DIR, { recursive: true, force: true }));

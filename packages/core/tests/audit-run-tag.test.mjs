@@ -11,13 +11,14 @@
  */
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, rmSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 const SANDBOX = tempDir('audit-run');
 const FILE = join(SANDBOX, "AUDIT.log");
 process.env.FG_AUDIT_FILE = FILE;
-process.on("exit", () => rmSync(SANDBOX, { recursive: true, force: true }));
+process.on("exit", () => remove(SANDBOX, { recursive: true, force: true }));
 
 // 动态 import：auditTarget() 在首次调用时读 FG_AUDIT_FILE 并缓存，必须先设环境再加载
 const { audit } = await import("../src/core/audit.mjs");

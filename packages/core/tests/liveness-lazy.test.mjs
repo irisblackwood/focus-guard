@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 // 按需自证（Lazy Liveness，2026-10-19）
 // 病根：心跳与模块状态常驻注入系统提示 → 每轮都占 token、稀释注意力，而"FG 是否在场"只在
@@ -56,7 +57,7 @@ test("心跳只写 status.json，不写审计（降噪）", async () => {
   assert.ok(typeof body.last_heartbeat === "string", "必须给出最后一次心跳时间");
   assert.ok(Number(body.stale_after_ms) > 0, "必须给出判死阈值，读取方才知道怎么算");
   assert.equal(existsSync(process.env.FG_AUDIT_FILE), false, "心跳不得往 AUDIT.log 写任何行");
-  rmSync(WORK, { recursive: true, force: true });
+  remove(WORK, { recursive: true, force: true });
 });
 
 test("装配层：系统提示不再包含 focus-guard-degraded 段", async () => {

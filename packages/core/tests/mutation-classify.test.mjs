@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rmSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir, tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 // 改动类工具分类补口（2026-10-22）
 // 病根：取证闸/授权闸/批量待批只认 MUTATING_TOOL 的 8 个大写名字，真实目录里
@@ -75,7 +76,7 @@ test("MCP 写盘：给出 project_dir+relative_path 且文件已存在未读 →
   const r = await run(sid, "mcp__cities2-mcp__write_project_file", { project_dir: DIR, relative_path: "a.txt", content: "x" });
   assert.equal(r.kind, "deny");
   assert.match(String(r.reason), /取证|未读/);
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
 });
 
 test("改动类工具无可解析路径（plugin_manager 写动作）→ 要求先授权", async () => {
@@ -85,7 +86,7 @@ test("改动类工具无可解析路径（plugin_manager 写动作）→ 要求�
   const r = await run(sid, "plugin_manager", { action: "install_bundle", target: "@scope/pkg@1.0.0" });
   assert.equal(r.kind, "deny");
   assert.match(String(r.reason), /fg_apply|可解析/);
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
 });
 
 test("plugin_manager 只读列举（list_*）→ 放行，不再要求路径或授权", async () => {
@@ -93,7 +94,7 @@ test("plugin_manager 只读列举（list_*）→ 放行，不再要求路径或�
     const sid = `mut-list-${action}-${process.pid}`;
     const r = await run(sid, "plugin_manager", { action });
     assert.notEqual(r && r.kind, "deny", `${action} 是只读动作，不应被拦`);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   }
 });
 
@@ -111,7 +112,7 @@ test("显式放开 FG_MUTATION_UNMAPPED=allow → 退回旧行为（放行）", 
   const r = await run(sid, "import_claude", { path: "x.jsonl" });
   assert.notEqual(r.kind, "deny");
   delete process.env.FG_MUTATION_UNMAPPED;
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
 });
 
-test.after(() => rmSync(DIR, { recursive: true, force: true }));
+test.after(() => remove(DIR, { recursive: true, force: true }));

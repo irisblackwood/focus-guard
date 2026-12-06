@@ -11,11 +11,12 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { noop, pass, sandbox } from "./lib/harness.mjs";
 import { tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const sb = sandbox("post");
 const AUDIT_TMP = sb.auditFile;
@@ -30,7 +31,7 @@ const mkExec = (sid, name, args) => ({ sessionId: sid, agent: mkAgent(sid), name
 const auditLines = sb.lines;
 const resetAudit = sb.reset;
 const withState = (sid, patch = {}) => {
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
   saveState(statePath(sid), { readSet: {}, ...patch });
 };
 
@@ -51,7 +52,7 @@ describe("3.0.8 · 进度检测与三预算池（移植批 3）", () => {
     assert.equal(s2.stalledStreak, 1, "重复相同响应 → 停滞 1");
     assert.equal(s2.ineffCalls, 1, "无效调用计数");
     console.log("停滞累加:", s1.stalledStreak, "→", s2.stalledStreak);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("连续无效达 STALL_FUSE → 熔断并留痕 stall-fuse", async () => {
@@ -71,7 +72,7 @@ describe("3.0.8 · 进度检测与三预算池（移植批 3）", () => {
     assert.equal(st.fused, true, "达 STALL_FUSE 应熔断");
     assert.ok(auditLines().some((r) => r.action === "stall-fuse"), "应留痕 stall-fuse");
     console.log("熔断：stalledStreak =", st.stalledStreak, "fused =", st.fused);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   // 2026-10-27：审计重复记账。判据是 `stalledStreak >= 3`，熔断后不清零 →
@@ -93,7 +94,7 @@ describe("3.0.8 · 进度检测与三预算池（移植批 3）", () => {
     assert.equal(rows.length, 1, `一次熔断只该留 1 行，实际 ${rows.length} 行`);
     assert.match(rows[0].evidence, /连续 \d+ 次无效调用/, "证据要保留跃迁点的真实次数");
     console.log("熔断重复记账：6 次调用 → stall-fuse 行数 =", rows.length);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("硬上限熔断后继续有效调用 → 不重复写 stall-fuse", async () => {
@@ -109,7 +110,7 @@ describe("3.0.8 · 进度检测与三预算池（移植批 3）", () => {
     assert.equal(rows.length, 1, `硬上限只该留 1 行，实际 ${rows.length} 行`);
     assert.match(rows[0].evidence, /硬上限/);
     console.log("硬上限重复记账：4 次调用 → stall-fuse 行数 =", rows.length);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("委派（subagent）不占主会话执行池", async () => {
@@ -120,7 +121,7 @@ describe("3.0.8 · 进度检测与三预算池（移植批 3）", () => {
     const st = loadState(statePath(sid));
     assert.equal(st.effectiveCalls, 3, "委派不应消耗执行池");
     console.log("委派后 effectiveCalls 仍为", st.effectiveCalls);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 });
 
@@ -137,7 +138,7 @@ describe("3.0.8 · 58条上下文污染检测（移植批 3 · 与批 2 消费�
     assert.equal(st.pollutionFlagged, true, "行数矛盾应标记污染");
     assert.ok(auditLines().some((r) => r.action === "ctx-pollution"), "应留痕 ctx-pollution");
     console.log("污染标记：head 10 实得 120 行 → pollutionFlagged =", st.pollutionFlagged);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("【闭环】污染标记被批 2 的污染核实闸消费：下一个改动类被拦一次，重试放行", async () => {
@@ -162,7 +163,7 @@ describe("3.0.8 · 58条上下文污染检测（移植批 3 · 与批 2 消费�
     const second = await pre(mkExec(sid, "Edit", { file_path: target }), pass);
     assert.notEqual(second.kind, "deny", "重试应放行（一次性）");
     console.log("闭环：post 标记 → pre 拦一次 →", first.kind, "→ 重试", second.kind);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 });
 
@@ -179,7 +180,7 @@ describe("3.0.8 · 委派 KPI 与抽查（移植批 3）", () => {
     const s2 = loadState(statePath(sid));
     assert.equal(s2.kpi, 0, "不合格摘要应 -3");
     console.log("委派摘要 KPI:", s1.kpi, "→", s2.kpi);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test(`每 ${RANDOM_AUDIT_EVERY} 次写操作触发全量审计抽查（确定性节奏）`, async () => {
@@ -191,7 +192,7 @@ describe("3.0.8 · 委派 KPI 与抽查（移植批 3）", () => {
     await l(mkExec(sid, "Write", { file_path: target, content: "x" }), { content: "ok" }, pass);
     assert.ok(auditLines().some((r) => r.action === "random-audit"), "应触发抽查留痕 random-audit");
     console.log("抽查触发于第", loadState(statePath(sid)).writeOps, "次写操作");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("异常一律不阻塞（exec 结构异常只 warn，且仍调用 next）", async () => {

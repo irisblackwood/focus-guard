@@ -13,9 +13,10 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync, readdirSync } from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, readdirSync } from "node:fs";
 import { join } from 'node:path'
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const base = tempDir('damage')
 process.env.FG_AUDIT_FILE = join(base, 'AUDIT.log')
@@ -114,5 +115,5 @@ test('R3：上限淘汰不得删掉 1 小时内写过的活会话状态', () => 
   cleanStaleTemp('self')
 
   assert.equal(existsSync(victim), true, '活会话状态被上限淘汰删掉了')
-  rmSync(base, { recursive: true, force: true })
+  remove(base, { recursive: true, force: true })
 })

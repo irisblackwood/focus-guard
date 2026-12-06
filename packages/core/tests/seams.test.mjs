@@ -8,10 +8,11 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 // 审计沙箱：必须在任何 audit 调用之前生效
 const AUDIT_TMP = tempFile('seams-audit', 'log');
@@ -41,12 +42,12 @@ const auditLines = () =>
   existsSync(AUDIT_TMP)
     ? readFileSync(AUDIT_TMP, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l))
     : [];
-const resetAudit = () => rmSync(AUDIT_TMP, { force: true });
+const resetAudit = () => remove(AUDIT_TMP, { force: true });
 
 describe("3.0.8 · 补充宿主缝（agent/created · agent/pre-step · agent/turn-stopping）", () => {
   test("agent/created → 建立本会话状态文件并留痕 rules-registered", async () => {
     const sid = `seams-start-${process.pid}`;
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
     resetAudit();
 
     await sessionStartListener({ warn: noop })({ agent: mkAgent(sid) });
@@ -59,12 +60,12 @@ describe("3.0.8 · 补充宿主缝（agent/created · agent/pre-step · agent/tu
       "应留痕 rules-registered",
     );
     console.log("rules-registered:", rows.find((r) => r.action === "rules-registered")?.evidence?.slice(0, 60));
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("agent/pre-step → 回合重置且必须 return next()（waterfall 不吞下游）", async () => {
     const sid = `seams-reset-${process.pid}`;
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
     saveState(statePath(sid), { turnCount: 7, stopBlocked: true, highRiskDeniedThisTurn: true, readSet: {} });
 
     let nextCalled = 0;
@@ -82,12 +83,12 @@ describe("3.0.8 · 补充宿主缝（agent/created · agent/pre-step · agent/tu
     assert.equal(st.turnCount, 0, "回合计数应归零");
     assert.equal(st.stopBlocked, false);
     console.log("reset →", JSON.stringify({ turnCount: st.turnCount, stopBlocked: st.stopBlocked }));
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("agent/turn-stopping → KPI 优秀：委托池 +5、跨任务累计、留痕 kpi-settle", async () => {
     const sid = `seams-kpi-hi-${process.pid}`;
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
     resetAudit();
     saveState(statePath(sid), { kpi: 20, delegateBudget: 20, kpiCarry: 3, readSet: {} });
 
@@ -100,12 +101,12 @@ describe("3.0.8 · 补充宿主缝（agent/created · agent/pre-step · agent/tu
     assert.ok(settle, "应留痕 kpi-settle");
     assert.match(settle.evidence, /等次=优秀/);
     console.log("kpi-settle:", settle.evidence.slice(0, 90));
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("agent/turn-stopping → KPI 增量结算：同一累计值不重复累加（修 ΣΣ）", async () => {
     const sid = `seams-kpi-delta-${process.pid}`;
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
     resetAudit();
     saveState(statePath(sid), { kpi: 0, delegateBudget: 20, kpiCarry: 0, readSet: {} });
     const run = turnStoppingListener({ warn: noop });
@@ -128,12 +129,12 @@ describe("3.0.8 · 补充宿主缝（agent/created · agent/pre-step · agent/tu
       "无增量的回合不应再记 kpi-settle",
     );
     console.log("kpi 增量：", JSON.stringify({ kpiCarry: st.kpiCarry, kpiSettled: st.kpiSettled }));
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("agent/turn-stopping → KPI 不称职：委托池 -5 且跌破阈值提醒一次 kpi-low", async () => {
     const sid = `seams-kpi-lo-${process.pid}`;
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
     resetAudit();
     saveState(statePath(sid), { kpi: -12, delegateBudget: 20, kpiCarry: 0, readSet: {} });
 
@@ -149,7 +150,7 @@ describe("3.0.8 · 补充宿主缝（agent/created · agent/pre-step · agent/tu
     await run({ agent: mkAgent(sid) });
     assert.equal(auditLines().filter((r) => r.action === "kpi-low").length, 1, "不得重复提醒");
     console.log("kpi-low 去重成立；delegateBudget:", after1.delegateBudget);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("三条缝异常都不阻塞（agent 缺失 / 结构异常一律只 warn）", async () => {
@@ -182,7 +183,7 @@ describe("3.0.8 · 批示识别（reset 移植自 guard.mjs L194-326）", () => 
   const msg = (text) => [{ content: [{ type: "text", text }] }];
   const pass = () => ({ kind: "allow" });
   const prep = (sid, patch) => {
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
     saveState(statePath(sid), { readSet: {}, ...patch });
   };
 
@@ -196,7 +197,7 @@ describe("3.0.8 · 批示识别（reset 移植自 guard.mjs L194-326）", () => 
     assert.ok(st.violations >= 3, "违例计数应抬高");
     assert.ok(auditLines().some((r) => r.action === "stall-fuse"), "应留痕 stall-fuse");
     console.log("stop →", JSON.stringify({ fused: st.fused, violations: st.violations }));
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("追加批示『追加』→ 三池各 +REFILL(10)", async () => {
@@ -207,18 +208,26 @@ describe("3.0.8 · 批示识别（reset 移植自 guard.mjs L194-326）", () => 
     assert.equal(st.delegateBudget, 20, "委托池应 +10");
     assert.equal(st.invCap, 20, "侦查池应 +10");
     console.log("extend →", JSON.stringify({ budget: st.taskBudget, invCap: st.invCap, delegate: st.delegateBudget }));
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("额度核定：批示含『审计』(KEY50_RE) → taskBudget=50", async () => {
     const sid = `seams-kw-${process.pid}`;
     prep(sid, { taskBudget: 10 });
-    await preStepListener({ warn: noop })({ agent: mkAgent(sid), messages: msg("做一次全面审计") }, pass);
+    // 缝内异常会被 `catch` 吞掉只留一句 warn（`preStepListener` 的约定：不阻塞宿主）。
+    // 测试原先传 `noop`，于是「吞了什么」在红的时候一点都看不见——只能重跑一遍猜
+    // （2026-12-05：并发 4 下偶发红，单跑全绿）。这里收下来，红时直接写进断言消息。
+    const warns = [];
+    await preStepListener({ warn: (...a) => warns.push(a.map(String).join(" ")) })(
+      { agent: mkAgent(sid), messages: msg("做一次全面审计") },
+      pass,
+    );
     const st = loadState(statePath(sid));
-    assert.equal(st.taskBudget, 50, "含 KEY50 关键词应核定为 50");
+    const swallowed = warns.length ? `（缝内异常被吞：${warns[0].slice(0, 200)}）` : "";
+    assert.equal(st.taskBudget, 50, `含 KEY50 关键词应核定为 50${swallowed}`);
     assert.equal(st.taskInitial, 50);
     console.log("额度核定 →", st.taskBudget);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("审批单退役：人类回复 y 不再构成任何执行级授权（授权唯一入口是 fg_apply）", async () => {
@@ -234,7 +243,7 @@ describe("3.0.8 · 批示识别（reset 移植自 guard.mjs L194-326）", () => 
     const rows = auditLines();
     assert.equal(rows.filter((r) => r.action === "high-risk-approved").length, 0, "不得再产生审批放行留痕");
     console.log("y 未产生授权；highRiskOk =", st.highRiskOk);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("非批示文本同样不产生授权（『是不是应该这样』不得被当成 y）", async () => {
@@ -244,13 +253,13 @@ describe("3.0.8 · 批示识别（reset 移植自 guard.mjs L194-326）", () => 
     const st = loadState(statePath(sid));
     assert.notEqual(st.highRiskOk, true, "长句不得构成执行级授权");
     console.log("非批示文本未产生授权；highRiskOk =", st.highRiskOk);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 });
 
 describe("3.0.8 · 人类文本提取的健壮性（真实载荷形状修正）", () => {
   const prep2 = (sid, patch = {}) => {
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
     saveState(statePath(sid), { readSet: {}, ...patch });
   };
   const pass2 = () => ({ kind: "allow" });
@@ -270,7 +279,7 @@ describe("3.0.8 · 人类文本提取的健壮性（真实载荷形状修正）"
       const st = loadState(statePath(sid));
       assert.equal(st.delegateBudget, 20, `形状 #${i} 应被识别为『追加』并补池，实为 ${st.delegateBudget}`);
       console.log(`形状 #${i} 识别成功 → delegateBudget=${st.delegateBudget}`);
-      rmSync(statePath(sid), { force: true });
+      remove(statePath(sid), { force: true });
     }
   });
 
@@ -288,7 +297,7 @@ describe("3.0.8 · 人类文本提取的健壮性（真实载荷形状修正）"
     assert.notEqual(st.mercy, true, "系统提示里的【特赦】不得被当人类批示");
     assert.equal(st.delegateBudget, 10, "系统提示里的『追加』不得补池");
     console.log("非 user 消息被正确忽略；mercy =", st.mercy, "delegateBudget =", st.delegateBudget);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("没有 role 信息时退回全量（兼容未知载荷）", async () => {
@@ -301,7 +310,7 @@ describe("3.0.8 · 人类文本提取的健壮性（真实载荷形状修正）"
     const st = loadState(statePath(sid));
     assert.equal(st.delegateBudget, 20, "无 role 时应退回全量提取");
     console.log("无 role 退回全量 → delegateBudget =", st.delegateBudget);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 });
 
@@ -312,7 +321,7 @@ describe("3.0.8 · 子代理分流（避免对 subagent 做无意义且有副作
   const mkSubAgent = (sid) => ({ session: { header: { id: sid, cwd: SROOT, origin: "subagent" } } });
   const mkMainAgent = (sid) => ({ session: { header: { id: sid, cwd: SROOT } } });
   const prep3 = (sid, patch = {}) => {
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
     saveState(statePath(sid), { readSet: {}, ...patch });
   };
   const pass3 = () => ({ kind: "allow" });
@@ -320,8 +329,8 @@ describe("3.0.8 · 子代理分流（避免对 subagent 做无意义且有副作
   test("subagent 的 agent/created → 轻量初始化：不载入卷宗、不写卷宗【一】", async () => {
     const sid = `sub-start-${process.pid}`;
     const sidMain = `main-start-${process.pid}`;
-    rmSync(statePath(sid), { force: true });
-    rmSync(statePath(sidMain), { force: true });
+    remove(statePath(sid), { force: true });
+    remove(statePath(sidMain), { force: true });
     const caseFile = join(SROOT, ".ai", "CASE_FILE.md");
 
     await sessionStartListener({ warn: noop })({ agent: mkSubAgent(sid) });
@@ -338,8 +347,8 @@ describe("3.0.8 · 子代理分流（避免对 subagent 做无意义且有副作
       "| 主会话: caseCache=" + Object.keys(main.caseCache || {}).length + " env=" + !!main.envCache,
     );
     void subMtime;
-    rmSync(statePath(sid), { force: true });
-    rmSync(statePath(sidMain), { force: true });
+    remove(statePath(sid), { force: true });
+    remove(statePath(sidMain), { force: true });
   });
 
   test("subagent 的 agent/pre-step → 跳过批示识别（复盘 prompt 不得被当成人类批示）", async () => {
@@ -354,7 +363,7 @@ describe("3.0.8 · 子代理分流（避免对 subagent 做无意义且有副作
     assert.equal(st.taskBudget, 10, "子代理的 prompt 不得触发额度核定");
     assert.equal(st.delegateBudget, 10, "子代理的 prompt 不得触发追加");
     console.log("子代理 pre-step → taskBudget 保持", st.taskBudget, "（未被误判为 50）");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("主会话仍正常识别批示（分流不影响主线）", async () => {
@@ -367,6 +376,6 @@ describe("3.0.8 · 子代理分流（避免对 subagent 做无意义且有副作
     const st = loadState(statePath(sid));
     assert.equal(st.taskBudget, 50, "主会话含 KEY50 关键词仍应核定为 50");
     console.log("主会话核实额度 →", st.taskBudget);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 });

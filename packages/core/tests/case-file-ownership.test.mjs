@@ -13,10 +13,11 @@
 
 import { test, describe, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..", "..");
@@ -31,7 +32,7 @@ const { sessionStartListener } = await import("../src/dsh/seams.mjs");
 const { CASE_TEMPLATE } = await import("../src/core/constants.mjs");
 
 after(() => {
-  rmSync(WORK, { recursive: true, force: true });
+  remove(WORK, { recursive: true, force: true });
 });
 
 function walk(dir, out = []) {

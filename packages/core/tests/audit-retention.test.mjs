@@ -8,10 +8,11 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, rmSync, writeFileSync } from "node:fs";
+import { readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AUDIT_MAX_BYTES, rotateAuditIfNeeded } from "../src/core/audit-writer.mjs";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 test("审计轮转：首条超龄即归档（不依赖体积）", () => {
   const dir = tempDir('audit-age');
@@ -25,6 +26,6 @@ test("审计轮转：首条超龄即归档（不依赖体积）", () => {
     assert.ok(dest, "首条 31 天前、体积仅数十字节，仍应轮转");
     assert.equal(readdirSync(join(dir, "archive")).length, 1, "应归档一份到 archive/");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    remove(dir, { recursive: true, force: true });
   }
 });

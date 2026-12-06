@@ -13,10 +13,11 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, copyFileSync, writeFileSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, copyFileSync, writeFileSync, readFileSync } from "node:fs";
 import { join, basename, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const GUARD = fileURLToPath(new URL("./audit-isolation.mjs", import.meta.url));
 
@@ -58,7 +59,7 @@ function sandbox() {
   copyClosure(join(import.meta.dirname, "..", "src", "core", "temp.mjs"), tempSrc);
   writeFileSync(
     join(dir, "writer.mjs"),
-    `import { appendFileSync } from 'node:fs'
+    `import { appendFileSync } from "node:fs"
 const mode = process.argv[2]
 const run = mode === 'host' ? null : process.env.FG_RUN_ID
 appendFileSync('.focus-guard/AUDIT.log', JSON.stringify({ run, action: 'probe' }) + '\\n')
@@ -85,7 +86,7 @@ describe("审计隔离守卫 · 分得开「宿主写的」与「测试写的」
       assert.match(r.out, /另有 1 条来自宿主进程并发写入/, "必须如实报出宿主那一条");
       assert.match(r.out, /PASS/, "宿主写入不能算隔离失效");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      remove(dir, { recursive: true, force: true });
     }
   });
 
@@ -97,7 +98,7 @@ describe("审计隔离守卫 · 分得开「宿主写的」与「测试写的」
       assert.match(r.out, /本批次 1 条/, "要指出是本批次写的");
       assert.match(r.out, /FAIL：测试链往真实 AUDIT\.log 写了 1 行/, "结论必须是 FAIL");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      remove(dir, { recursive: true, force: true });
     }
   });
 });

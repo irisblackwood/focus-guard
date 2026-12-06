@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rmSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const { parseCaseRows, checkPaths } = await import("../tools/verify-case-paths.mjs");
 
@@ -35,5 +36,5 @@ test("checkPaths：存在/失效分流，相对路径按给定 root 解析", () 
   assert.equal(ok.length, 1);
   assert.equal(missing.length, 1);
   assert.equal(missing[0].path, "nope-missing-xyz.txt");
-  rmSync(dir, { recursive: true, force: true });
+  remove(dir, { recursive: true, force: true });
 });

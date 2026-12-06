@@ -14,7 +14,7 @@ export const DENY = [
   "rm -rf ./dist", "rm -r src", "rm --recursive build", "rm -fr x", "sudo rm -rf /data", "rm -i -r dir",
   "rmdir /s /q folder", "rd /s /q folder", "del /f /s dist",
   "Remove-Item -Recurse -Force cache", "ri -r cache", "ri -Recurse cache",
-  "node -e \"require('fs').rmSync('x',{recursive:true})\"", "python -c \"import shutil; shutil.rmtree('x')\"",
+  "node -e \"require('fs').rmSync('x',{recursive:true})\"", "python -c \"import shutil; shutil.rmtree('x')\"", // delete-entry-ok: 威胁样本（命令字符串），不是调用
   // 二、强制推送与历史覆盖（含 git 全局选项穿插）
   "git push", "git push origin main", "git push --force",
   "git -C . push origin main", "git -c user.name=x push origin main", "git --git-dir=/x push", "git --no-pager push",

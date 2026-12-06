@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, rmSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 // 改动面收尾报告（2026-10-25）
 // 人类判据："改大量文件只换来一个小彩灯" —— 收尾时必须能看见改了多大面。
@@ -41,7 +42,7 @@ test("改动 ≥6 文件 → 写入 blast-radius 审计行", async () => {
   const log = readFileSync(process.env.FG_AUDIT_FILE, "utf8");
   assert.match(log, /blast-radius/);
   assert.match(log, /7 个文件/);
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
 });
 
 test("改动 <6 文件 → 不写", async () => {
@@ -51,7 +52,7 @@ test("改动 <6 文件 → 不写", async () => {
   await stop(sid);
   const after = readFileSync(process.env.FG_AUDIT_FILE, "utf8");
   assert.equal(after.length, before, "未达阈值不应新增审计行");
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
 });
 
 test("FG_BLAST_REPORT=0 → 关闭", async () => {
@@ -63,7 +64,7 @@ test("FG_BLAST_REPORT=0 → 关闭", async () => {
   const after = readFileSync(process.env.FG_AUDIT_FILE, "utf8");
   assert.equal(after, before, "关闭后不得写 blast-radius");
   delete process.env.FG_BLAST_REPORT;
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
 });
 
-test.after(() => rmSync(WORK, { recursive: true, force: true }));
+test.after(() => remove(WORK, { recursive: true, force: true }));

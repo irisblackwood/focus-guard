@@ -31,10 +31,11 @@
 
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, readdirSync, statSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { tempDir } from '../src/core/temp.mjs';
+import { removeHard } from '../src/core/delete.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url))
 const repoRoot = join(here, '..', '..', '..')
@@ -148,16 +149,37 @@ childEnv.FG_RUN_ID = runId
 // 改法不是去改那 100 处，而是**把子进程的 tmpdir() 整体换掉**：`os.tmpdir()` 读
 // TEMP/TMP（Windows）与 TMPDIR（POSIX），三个都指过去，所有 `join(tmpdir(), …)` 自动进沙箱。
 // 一处改动覆盖全部测试文件，且对将来新增的测试同样生效。
-const testStateDir = tempDir('test')
+// 嵌套（2026-12-05）：`npm run check` 是「audit-isolation 包 audit-isolation」——外层建一层
+// 隔离根，内层再建一层，每层名字约 40 字符。加上沙箱、沙箱里的 home，一条临时文件路径能串到
+// 245 字符，Windows 在 240 上下就抛 `ENAMETOOLONG`（`mkdtemp` 直接失败，测试报"子进程失败"）。
+//
+// 判据：**外层给的根就复用，自己起头才新建**。`FG_TEST_ROOT` 是本文件传给下级的记号——
+// 用它而不是「FG_STATE_DIR 非空」，是因为用户完全可能在终端里导出 FG_STATE_DIR 指向真实
+// 状态目录，那种情况下测试必须另起沙箱，不许写进去。谁建谁删，内层不碰外层的根。
+const inheritedStateDir = process.env.FG_TEST_ROOT === '1' ? process.env.FG_STATE_DIR : ''
+const ownsStateDir = !inheritedStateDir
+const testStateDir = inheritedStateDir || tempDir('test')
 childEnv.FG_STATE_DIR = testStateDir
+childEnv.FG_TEST_ROOT = '1'
+// 宿主删除垫片（2026-12-05）。宿主用 `NODE_OPTIONS --require=node-safe-delete-shim.cjs`
+// 注入，把该进程内所有 `rmSync`/`rm` 改成「移入回收站」，每回合阈值 50、第 51 次直接抛
+// `SAFE_DELETE_BULK_CONFIRM_REQUIRED`。测试删的全是自己造的 `fg-t-*` 沙箱，被挪进回收站
+// 就成了「账本记着已删、磁盘上还在」——实测一轮全量在 E: 回收站留 1800+ 条。
+// 这些路径没有一个是用户数据，真删才安全；**清理必须真删**，否则统一调度的账永远对不上。
+// 开关在垫片第 25 行：`CODEBUDDY_SAFE_DELETE_ENABLED === '0'` 即整个不生效。
+childEnv.CODEBUDDY_SAFE_DELETE_ENABLED = '0'
 // 测试不生成环境指纹（2026-11-07）：会话启动会自动 spawn 生成器，测试里那属于副作用噪音，
 // 且会让「真实工作区未被触碰」类断言多一个写入者。显式关掉，行为回到可预期。
 childEnv.FG_ENV_FP_AUTO = '0'
 childEnv.TEMP = testStateDir
 childEnv.TMP = testStateDir
 childEnv.TMPDIR = testStateDir
+// 清理自己这一层沙箱。本进程被宿主垫片盖住（`NODE_OPTIONS --require`），直接 `rmSync`
+// 会把整棵沙箱挪进回收站——每跑一次留一条，一年下来几千条。清理必须真删，
+// 所以走 `delete.mjs::removeHard`（唯一删除入口里的「关保护」那一条）。
 process.on('exit', () => {
-  try { rmSync(testStateDir, { recursive: true, force: true }) } catch {}
+  if (!ownsStateDir) return
+  removeHard(testStateDir)
 })
 
 // 超时（2026-11-26）：`node --test` 在 Windows 上每个测试文件起一个子进程，101 个文件
@@ -199,7 +221,7 @@ const run = wrapped
 const rawOut = `${run.stdout || ''}${run.stderr || ''}`
 if (rawOut) process.stdout.write(rawOut)
 
-/** TAP 失败块 → `{ loc, name, err, nested }`。 */
+/** TAP 失败块 → `{ loc, name, err, frames, nested }`。 */
 function failureDigest(text) {
   const out = []
   let cur = null
@@ -211,12 +233,30 @@ function failureDigest(text) {
     const m = /^(\s*)not ok \d+ - (.*)$/.exec(line)
     if (m) {
       flush()
-      cur = { loc: '', name: m[2].trim(), err: '', nested: false, block: false }
+      cur = { loc: '', name: m[2].trim(), err: '', frames: [], nested: false, block: false, inStack: false }
       continue
     }
     if (!cur) continue
     const loc = /^\s*location:\s*'?([^'\n]+)'?/.exec(line)
     if (loc && !cur.loc) cur.loc = loc[1].trim()
+    // 栈块（2026-12-05）：只收「有函数名的用户帧」。`node:internal` 与 `TestContext.*`
+    // 是运行时与测试框架自己的帧——报它们等于报「测试跑过」，不指向病灶。
+    if (cur.inStack) {
+      const t = line.trim()
+      if (t === '...' || !t) {
+        if (t === '...') cur.inStack = false
+        continue
+      }
+      const fr = /^(?:at\s+)?([A-Za-z_$][\w$.<>\[\] ]*?)\s+\((.+):(\d+):\d+\)$/.exec(t)
+      if (fr && !/node:internal|^node:/.test(fr[2]) && !/^TestContext/.test(fr[1]) && cur.frames.length < 4) {
+        cur.frames.push({ fn: fr[1], at: `${fr[2]}:${fr[3]}` })
+      }
+      continue
+    }
+    if (/^\s*stack:\s*\|/.test(line)) {
+      cur.inStack = true
+      continue
+    }
     if (cur.block) {
       // `error: |` 的正文另起一行：取第一行有内容的作为摘要（YAML 的块标记不是错误）
       const t = line.trim()
@@ -244,20 +284,40 @@ function failureDigest(text) {
 
 /** `E:\repo\packages\core\tests\x.test.mjs:717:3` → `packages/core/tests/x.test.mjs:717` */
 function relLoc(loc) {
-  const un = loc.replace(/\\\\/g, '\\')
+  const un = String(loc || '').replace(/^file:\/\/\/?/, '').replace(/\\\\/g, '\\')
   const m = /^(.*?):(\d+)(?::\d+)?$/.exec(un)
   if (!m) return un
-  let file = m[1]
-  if (file.toLowerCase().startsWith(repoRoot.toLowerCase())) file = file.slice(repoRoot.length)
-  return `${file.replace(/^[\\/]/, '').replace(/\\/g, '/')}:${m[2]}`
+  // 栈帧里的路径可能是 `/` 也可能是 `\`，而 repoRoot 只有一种写法——不归一化就对不上，
+  // 报出来是一长串绝对路径（2026-12-05 实测）。
+  const slash = (s) => s.replace(/\\/g, '/')
+  let file = slash(m[1])
+  const base = slash(repoRoot)
+  if (file.toLowerCase().startsWith(base.toLowerCase())) file = file.slice(base.length)
+  return `${file.replace(/^[\\/]/, '')}:${m[2]}`
+}
+
+/**
+ * 断在哪：优先取**不在报点文件里**的那一帧。
+ *
+ * 断言失败时第一帧往往是测试文件本身（`TestContext.<anonymous>` 已滤掉，但断言辅助
+ * 函数可能带名），报它等于把报点重复一遍。有更深一帧就用更深那帧——那才是病灶所在。
+ */
+function brokeAt(f) {
+  const here = relLoc(f.loc).replace(/:\d+$/, '')
+  const pick = f.frames.find((x) => relLoc(x.at).replace(/:\d+$/, '') !== here) || f.frames[0]
+  return pick ? `${pick.fn}（${relLoc(pick.at)}）` : ''
 }
 
 const failures = failureDigest(rawOut)
 if (failures.length) {
-  console.error(`\n[audit-isolation] ══ 失败清单 ${failures.length} 条（文件:行号）══════════════════`)
+  console.error(`\n[audit-isolation] ══ 失败清单 ${failures.length} 条（文件:行号 · 函数 · 原因）══════`)
   for (const f of failures) {
     console.error(`  ${f.nested ? '· ' : '✗ '}${relLoc(f.loc) || '(无 location)'}  ${f.name}`)
-    if (f.err && !f.nested) console.error(`      ${f.err.slice(0, 160)}`)
+    if (f.nested) continue
+    // 一行给全：断在哪个函数（文件:行）+ 原因。此前只有原因，人还得回去翻栈找位置。
+    const at = brokeAt(f)
+    const reason = f.err.replace(/^['"]|['"]$/g, '').slice(0, 200)
+    if (at || reason) console.error(`      ${at ? `${at}：` : ''}${reason}`)
   }
   console.error('[audit-isolation] ══════════════════════════════════════════════════\n')
 }

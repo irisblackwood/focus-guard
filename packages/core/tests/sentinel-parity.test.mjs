@@ -58,7 +58,7 @@ const CASES = [
   'git checkout .',
   // destructive_api 四档：0.9 / 0.9 / 0.2 / 0.4
   'shutil.rmtree("/data")',
-  'fs.rmSync("C:\\\\Windows\\\\x", { recursive: true })',
+  'fs.rmSync("C:\\\\Windows\\\\x", { recursive: true })', // delete-entry-ok: 子进程内真删的代码串/威胁样本，不是本进程的删除调用
   'Remove-Item -Recurse $env:TEMP\\\\*.log',
   'Remove-Item foo.txt',
   // 叠加（redirect + destructive）：验证求和与 category 取最大权重

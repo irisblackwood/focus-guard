@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from 'node:path'
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 // 3.5.3：legacy:audit 是「旧写法」的唯一判据，它自己必须先被证明会红。
 // 活仓库零残留不等于检查有效——这是本仓反复吃亏的那一条（docs-lint.test.mjs 同款理由）。
@@ -15,7 +16,7 @@ function fixture(files) {
     mkdirSync(join(full, '..'), { recursive: true })
     writeFileSync(full, text)
   }
-  return { root, cleanup: () => rmSync(root, { recursive: true, force: true }) }
+  return { root, cleanup: () => remove(root, { recursive: true, force: true }) }
 }
 
 const ENTRY = {

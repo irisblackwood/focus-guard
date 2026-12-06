@@ -15,9 +15,10 @@
  */
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
-import { rmSync } from "node:fs";
+;
 import { join } from 'node:path'
 import { tempDir } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const tmp = tempDir('path')
 process.env.FG_AUDIT_FILE = join(tmp, 'AUDIT.log')
@@ -96,5 +97,5 @@ describe('判定路径钩子', () => {
 })
 
 test('清理临时目录', () => {
-  rmSync(tmp, { recursive: true, force: true })
+  remove(tmp, { recursive: true, force: true })
 })

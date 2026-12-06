@@ -10,10 +10,11 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tempFile } from '../src/core/temp.mjs';
+import { remove } from "../src/core/delete.mjs"
 
 const AUDIT_TMP = tempFile('evidence-rel', 'log');
 process.env.FG_AUDIT_FILE = AUDIT_TMP;
@@ -34,7 +35,7 @@ const mkExec = (sid, cwd, name, args) => ({
   arguments: args,
 });
 const withState = (sid, patch = {}) => {
-  rmSync(statePath(sid), { force: true });
+  remove(statePath(sid), { force: true });
   saveState(statePath(sid), { readSet: {}, ...patch });
 };
 
@@ -51,7 +52,7 @@ describe("取证闸 · 相对路径读后改应放行（键归一化）", () => 
     const out = await l(mkExec(sid, cwd, "Edit", { file_path: rel, old_string: "a", new_string: "b" }), pass);
     console.log("[e1] 读后改（相对路径）→", JSON.stringify(out).slice(0, 160));
     assert.equal(out.kind, "allow", "读过同一文件就该放行；被拒说明读记录与查证用了不同形态的键");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("e2. 绝对路径（正斜杠）Read → 相对路径 Edit：同样必须放行（跨形态）", async () => {
@@ -66,7 +67,7 @@ describe("取证闸 · 相对路径读后改应放行（键归一化）", () => 
     const out = await l(mkExec(sid, cwd, "Edit", { file_path: rel, old_string: "a", new_string: "b" }), pass);
     console.log("[e2] 正斜杠绝对路径读过 → 相对路径改 →", JSON.stringify(out).slice(0, 160));
     assert.equal(out.kind, "allow", "同一个文件不该因路径写法不同被判未取证");
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 
   test("e3. 真的没读就改：仍必须拒一次（修复不得放宽闸门）", async () => {
@@ -77,6 +78,6 @@ describe("取证闸 · 相对路径读后改应放行（键归一化）", () => 
     const out = await l(mkExec(sid, cwd, "Edit", { file_path: "packages/core/README.md", old_string: "a", new_string: "b" }), pass);
     assert.equal(out.kind, "deny", "未取证必须拦");
     assert.match(out.reason, /第3层状态校验/);
-    rmSync(statePath(sid), { force: true });
+    remove(statePath(sid), { force: true });
   });
 });
