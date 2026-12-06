@@ -161,6 +161,7 @@ export function detectEnv(projDir, opts = {}) {
     if (real !== String(probeDir) && real.toLowerCase() === String(probeDir).toLowerCase()) caseSensitive = false;
   } catch {}
   const bsd = osName === "darwin"; // darwin 的 sed/grep/awk 为 BSD 版
+  const tz = timeZone();
   const cmds = {};
   const dirs = String(process.env.PATH || "").split(process.platform === "win32" ? ";" : ":").filter(Boolean);
   for (const name of ["grep", "sed", "awk", "gsed", "greadlink"]) {
@@ -184,6 +185,12 @@ export function detectEnv(projDir, opts = {}) {
     // 生成器要跑子进程探测，会话启动不该付这个钱，所以由调用方读档案后传进来。
     commands: (opts && opts.commands) || {},
     encoding,
+    // 用户时区（2026-12-05）：与 OS/Shell/编码同属「这台机器长什么样」，由本模块校验后一并给出。
+    // 消费方有两处，缺一处就会出现两套时间口径：卷宗【一】告诉模型「现在按哪个时区算」，
+    // 临时资源名用同一个值生成时间戳。取不到就退 UTC，`timeZoneOk=false` 说明为什么。
+    timeZone: tz.tz,
+    timeZoneOffsetMin: tz.offsetMin,
+    timeZoneOk: tz.valid,
     pathSep: sep,
     caseSensitive,
     bsd,
@@ -274,3 +281,42 @@ export function platformBashViolation(env, cmd) {
   return null;
 }
 
+
+/** 分钟偏移 → `+08:00`。`getTimezoneOffset()` 的符号与直觉相反，取负后再格式化。 */
+export function fmtOffset(min) {
+  const sign = min < 0 ? "-" : "+";
+  const a = Math.abs(min);
+  return `${sign}${String(Math.floor(a / 60)).padStart(2, "0")}:${String(a % 60).padStart(2, "0")}`;
+}
+
+/**
+ * 用户时区（2026-12-05）。
+ *
+ * 为什么不能直接用 UTC：临时文件名里带时间，是为了让人一眼看出「这个垃圾是刚才那次跑的」。
+ * 用户在 UTC+8，UTC 时间会把「下午 5 点造的」写成「早上 9 点」——看到的人得先做一次换算，
+ * 而换算正是判断"是不是刚才那次"最容易出错的地方。
+ *
+ * 校验放在这里而不是命名模块：时区是**环境事实**，和 shell 探测、OS 判定同一类。
+ * 取不到或无效就退 `UTC` 并说明——静默退回本地时间会让两台机器的名字不可比。
+ *
+ * @returns {{tz: string, offsetMin: number, label: string, valid: boolean, why: string}}
+ */
+export function timeZone() {
+  let tz = "";
+  try {
+    tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+  } catch {
+    return { tz: "UTC", valid: false, why: "Intl 不可用（精简运行时？）" };
+  }
+  if (!tz) return { tz: "UTC", offsetMin: 0, label: "UTC(+00:00)", valid: false, why: "resolvedOptions 没给 timeZone" };
+  try {
+    // 能格式化 = 运行时认得这个 IANA 名。`Asia/Shanghai` 这类名字在旧 Node 上可能缺失。
+    new Intl.DateTimeFormat("sv-SE", { timeZone: tz }).format(new Date(0));
+    // IANA 名**不含偏移**（`Asia/Shanghai` 本身没说 +08:00），而算时间要的是偏移。
+    // 补一个当刻偏移：名字负责"哪里"，偏移负责"差几小时"，缺一个都得让人再去查。
+    const offsetMin = -new Date().getTimezoneOffset();
+    return { tz, offsetMin, label: `${tz}(${fmtOffset(offsetMin)})`, valid: true, why: "" };
+  } catch (e) {
+    return { tz: "UTC", offsetMin: 0, label: "UTC(+00:00)", valid: false, why: `${tz} 不被运行时识别：${(e && e.message) || e}` };
+  }
+}

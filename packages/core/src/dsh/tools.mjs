@@ -127,6 +127,7 @@ async function runEnvArchive(args = {}, exec) {
   const lines = [
     `[环境档案] 机器 ${data.machine?.id || '?'} · ${data.machine?.host || '?'} · ${data.platform?.osLabel || data.platform?.os || '?'}`,
     `执行体 ${data.platform?.shell || '?'}（来源 ${data.platform?.shellSource || '?'}）/ 可用 ${shells || '-'}`,
+    `时区 ${data.platform?.timeZone || '?'}（临时资源名与报告里的时间都按它显示）`,
     `命令语法 ${cmds || '-'}`,
     `探测 ${probe.at || '-'} · 下次重探 ${probe.nextAt || '-'}（${Math.round((probe.ttlMs || 0) / 3600e3)}h，连续未变 ${probe.streak ?? '-'} 次）`,
   ]

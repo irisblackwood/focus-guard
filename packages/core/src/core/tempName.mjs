@@ -1,0 +1,130 @@
+/**
+ * 临时资源命名（2026-12-05）
+ *
+ * 格式：`fg-t-<label>-<yyyymmddThhmmss>-<后缀>[.ext]`
+ *
+ * 三段各有各的用途，缺一段就少一种判据：
+ *   · `label`  —— 谁造的。优先用源码推导的**函数名**（`materializeClient`），回退调用方给的 tag。
+ *     只靠 tag 时，`fg-t-test-…` 看不出是夹具还是测试自己造的；函数名是唯一的。
+ *   · 时间     —— **用户时区**的本地时间。UTC 会把「下午五点造的」写成「早上九点」，
+ *     而判断"是不是刚才那次跑的"正是靠这个时间。时区由 `env.mjs` 校验，取不到退 UTC。
+ *   · 后缀     —— `mkdtemp` 的原子随机段 / `tempFile` 的 `pid-seq`，防同秒碰撞。
+ *
+ * **为什么名字里不带父文件哈希**（2026-12-05）：`label` 与哈希是同一件事的两种说法——
+ * 都是「谁造的」。名字里留一个就够，另一个在账本里（`site` / `frames` / 调用点清单），
+ * 反查时读账本即可。名字每多一段就多 7 字符，而临时根会被测试套层层嵌套，
+ * 路径上限（Windows 实测 246）比名字好看重要得多。
+ *
+ * 为什么单独一个文件：`temp.mjs` 已贴 400 行阈值，而命名是**产生端与反查端的共同契约**，
+ * 谁都不该独占。放这里，两边都 import，依赖单向（本文件不 import 它们）。
+ */
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { timeZone } from './env.mjs'
+
+/** 产生端与清理端共用这一个前缀：改命名只改这里，`scratch.mjs` 的正则由它生成。 */
+export const SCRATCH_TMP_PREFIX = 'fg-t-'
+
+const PKG_ROOT = join(import.meta.dirname, '..', '..')
+
+/**
+ * tag 只留字母数字下划线横线：它会进文件名，也进 `scratch` 的判据。
+ *
+ * 顺带剥掉调用方自带的 `fg-` / `fg-t-` 前缀——前缀由本模块统一给，
+ * 调用方只该给「这件事叫什么」。
+ */
+export function normTag(tag) {
+  const t = String(tag || 'x')
+    .replace(/[^A-Za-z0-9_-]/g, '')
+    .replace(/^fg-(?:t-)?/, '')
+    .replace(/^[-_]+|[-_]+$/g, '')
+  return t.slice(0, 24).replace(/[-_]+$/, '') || 'x'
+}
+
+/**
+ * 名字的中间段：函数名优先，回退 tag。
+ *
+ * `TestContext.<anonymous>` / `<module>` 这类不是「谁造的」，回退到 tag——
+ * 报一个谁都认不出的名字，等于没有名字。
+ */
+export function labelOf(tag, frames) {
+  const fn = frames && frames[0] && frames[0].fn
+  const usable = fn && fn !== '<module>' && !/anonymous/i.test(fn) ? fn : ''
+  return normTag(usable || tag)
+}
+
+/** 父文件 → 内容哈希前 6 位。读不到返回空串（名字里省掉这一段，不留假哈希）。 */
+const HASH_CACHE = new Map()
+export function fileHash(site) {
+  const m = String(site || '').match(/^(.*):\d+$/)
+  if (!m) return ''
+  const file = m[1]
+  if (!HASH_CACHE.has(file)) {
+    try {
+      HASH_CACHE.set(file, createHash('sha256').update(readFileSync(join(PKG_ROOT, file))).digest('hex').slice(0, 6))
+    } catch {
+      HASH_CACHE.set(file, '')
+    }
+  }
+  return HASH_CACHE.get(file)
+}
+
+/** 用户时区的 `yyyymmddThhmmss`。取不到时区就退 UTC，并在账本里另有记录。 */
+export function stamp(now = new Date()) {
+  const { tz } = timeZone()
+  let s
+  try {
+    s = now.toLocaleString('sv-SE', { timeZone: tz })
+  } catch {
+    s = now.toISOString().slice(0, 19).replace(' ', 'T')
+  }
+  // sv-SE 给 `2026-12-05 17:34:20`；去掉分隔符再插 T，得到 15 字符。
+  const digits = s.replace(/[-: ]/g, '')
+  return `${digits.slice(0, 8)}T${digits.slice(8, 14)}`
+}
+
+/**
+ * 名字主体：够短就用完整契约，路径太深逐段退让（先舍时间、再截 label）。
+ *
+ * Windows 的 `MAX_PATH` 标称 260，实测 `mkdtempSync` 在**总长 246 通过、248 抛
+ * `ENAMETOOLONG`**（再长反而报 `ENOENT`，长得像"父目录不存在"，最容易误诊）。
+ * 而临时根**会被再套进去**：全量测试的隔离根、每个文件的沙箱、沙箱里的 home，
+ * 一层层串下来实测 264 字符。所以长度是**必须**让路的约束。
+ *
+ * 退让顺序按信息价值排：时间只是「是不是刚才那次」的加速判据（账本有 `at`），
+ * label 是「谁造的」——先舍时间，label 只截不弃。
+ */
+export const MAX_PATH_TOTAL = 238
+
+export function stemFor(tag, frames, dir) {
+  const label = labelOf(tag, frames)
+  // +7：分隔符 1 + mkdtemp 的 6 位随机段；文件名另有 `-pid-seq.ext`，一并在预算内。
+  const fit = (s) => dir.length + 1 + s.length + 7 <= MAX_PATH_TOTAL
+  const full = `${SCRATCH_TMP_PREFIX}${label}-${stamp()}`
+  if (fit(full)) return full
+  // 兜底：按剩余长度截断 label。退化成 `fg-t-<几个字>` 也胜过抛 `ENAMETOOLONG`——
+  // 账本里仍有完整信息，名字还能被清理端认出来。
+  const room = MAX_PATH_TOTAL - dir.length - 1 - 7 - SCRATCH_TMP_PREFIX.length
+  return `${SCRATCH_TMP_PREFIX}${label.slice(0, Math.max(1, room))}`
+}
+
+/**
+ * 从名字里抽 tag。只用于「账本没命中时给 grep 候选」，不参与判定。
+ *
+ * 按特异性从高到低试：新形态（时间戳）→ 12-05 前的现役形态 → 旧代 `fg-<tag>-<pid>-<ts>`。
+ * 新形态的 label 自身可含 `-`，所以用非贪婪 + 右侧锚定。
+ */
+export function tagOf(name) {
+  const leaf = String(name || '').split(/[\\/]/).filter(Boolean).pop() || ''
+  let m = leaf.match(/^fg-t-(.+?)-\d{8}T\d{6}-/)
+  if (m) return m[1]
+  m = leaf.match(/^fg-t-(.+)-[A-Za-z0-9]{6}$/)
+  if (m) return m[1]
+  m = leaf.match(/^fg-t-(.+?)-\d+-[a-z0-9]+(?:\.[A-Za-z0-9]+)?$/)
+  if (m) return m[1]
+  m = leaf.match(/^fg-(.+?)-\d+-?\d*(?:\.[A-Za-z0-9]+)?$/)
+  if (m) return m[1]
+  m = leaf.match(/^fg-(.+?)(?:\.[A-Za-z0-9]+)?$/)
+  return m ? m[1] : ''
+}

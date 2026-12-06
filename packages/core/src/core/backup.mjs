@@ -4,12 +4,13 @@
 //（`BACKUP_ALLOW_RE` / `BACKUP_ALLOW_NAME_RE`），其余一律跳过并留痕。理由见 constants.mjs。
 // 项目根由参数传入。
 // 2026-10-27：删掉从 guard.mjs 拆分时复制过来的未使用 import（11 个符号）。ESLint no-unused-vars 全量扫描发现。
-import { rmSync, statSync, mkdirSync, readdirSync, copyFileSync, lstatSync, existsSync, writeFileSync } from "node:fs";
+import { statSync, mkdirSync, readdirSync, copyFileSync, lstatSync, existsSync, writeFileSync } from "node:fs";
 import { join, dirname, relative, basename } from "node:path";
 import { SHA_LIMIT, BACKUP_KEEP, SECRET_FILE_RE, BACKUP_ALLOW_RE, BACKUP_ALLOW_NAME_RE } from "./constants.mjs";
 import { normalize } from "./state.mjs";
 import { audit, noteFail } from "./audit.mjs";
 import { sid } from "./session.mjs";
+import { remove } from './delete.mjs'
 
 export let backupSeq = 0; // 2.5.2：备份文件名加进程号+自增序号，避免同一毫秒内两次备份互相覆盖
 // ============ 2.2.0 正面指引（一.2）：改动前自动备份 ============
@@ -73,7 +74,7 @@ export function backupBeforeEdit(absPath, projDir) {
     })(root);
     if (all.length > BACKUP_KEEP) {
       all.sort((a, b) => a[1] - b[1]);
-      for (let i = 0; i < all.length - BACKUP_KEEP; i++) rmSync(all[i][0], { force: true });
+      for (let i = 0; i < all.length - BACKUP_KEEP; i++) remove(all[i][0], { force: true });
     }
   } catch {
     noteFail(sid, `改动前备份 ${absPath}（无副本可回滚，改动仍会放行）`);

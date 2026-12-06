@@ -29,7 +29,7 @@ import {
 import { scratchAlert } from '../../core/scratch.mjs'
 import { ensureRuntimeIgnored } from '../../core/ignoreRules.mjs'
 import { noteFail } from '../../core/audit.mjs'
-import { detectEnv, probeShells, quickShellId } from '../../core/env.mjs'
+import { detectEnv, fmtOffset, probeShells, quickShellId } from '../../core/env.mjs'
 import { bridgeNotice } from '../bridgeCheck.mjs'
 import { ENGINE_VERSION } from '../../core/constants.mjs'
 import { sidOf, projDirOf, isSubagent, auditRow, rememberWorkspace } from './shared.mjs'
@@ -171,7 +171,9 @@ function detectEnvInto(state, projDir) {
   // 仍要显式传参：Node 进程自身的 ComSpec 是 cmd，不传就会记成 cmd（也不是 bash）。
   // 用参数传，不写环境变量（否则会被子进程继承，污染测试）。
   const cached = state.envCache
-  if (cached && cached.os === process.platform && cached.shellIdKey === expectedShellId()) return
+  // `cached.timeZone` 一并作为缓存 key：老缓存里没有这一列，形状变了就得重算一次，
+  // 否则【一】会一直显示「时区=-」——缓存不能比它自己的字段活得久。
+  if (cached && cached.os === process.platform && cached.shellIdKey === expectedShellId() && cached.timeZone) return
   try {
     // 命令语法表（grep/sed/find 是 GNU 还是 BSD）来自环境档案。生成器要跑子进程探测，
     // 会话启动不该付这个钱——读一次 JSON 就够。读不到时 `platformBashViolation` 退回 OS 推断。
@@ -286,7 +288,13 @@ function writeEnvDeclaration(state, sid, projDir) {
     // 自带的不标（省地方），额外安装的标「(额外)」——这个区别决定模型该不该建议"去装一个"。
     // OS 用 `Windows/x64` 而不是 `win32`：后者是 Node 的 API 名，模型会误读成 32 位系统。
     const shells = (env.shells || []).map((s) => `${s.id}${s.origin === 'extra' ? '(额外)' : ''}`).join(',')
-    const envRow = `- OS=${env.osLabel || env.os} / Shell=${env.shellIdKey}${shells ? ` / 可用=${shells}` : ''} / 大小写=${env.caseSensitive === false ? '不敏感' : '敏感'} / 编码=${env.encoding || '-'} / 检测于 ${fmtTime(Date.now())}`
+    // 时区放在「检测于」之前：那一行的时间就是按它算的，模型要判断"这是刚才那次吗"、
+    // 要写 cron/日志时间，都得先知道是哪个时区。取不到时写明「未校验」，不假装 UTC 是本地。
+    // 只写 IANA 名不够：`Asia/Shanghai` 本身不含偏移，算时间还得知道是 +08:00。
+    const tzText = env.timeZone
+      ? `${env.timeZone}${env.timeZoneOffsetMin == null ? '' : `(${fmtOffset(env.timeZoneOffsetMin)})`}${env.timeZoneOk === false ? '(未校验)' : ''}`
+      : '-'
+    const envRow = `- OS=${env.osLabel || env.os} / Shell=${env.shellIdKey}${shells ? ` / 可用=${shells}` : ''} / 大小写=${env.caseSensitive === false ? '不敏感' : '敏感'} / 编码=${env.encoding || '-'} / 时区=${tzText} / 检测于 ${fmtTime(Date.now())}`
     // 命令语法行：同一台机器上 grep/sed/find 是 GNU 还是 BSD，决定 `-P`、`-i` 能不能那样写。
     // 这是"写命令前就该知道"的事，等被拦一次再说太晚——所以直接摆在【一】里给模型看。
     const cmdText = Object.entries(env.commands || {})

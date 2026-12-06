@@ -11,20 +11,10 @@
  *
  * 调用方约定：写失败只 warn，绝不阻断业务（也绝不因写失败把拦截降级成放行）。
  */
-import {
-  appendFileSync,
-  closeSync,
-  existsSync,
-  mkdirSync,
-  openSync,
-  readdirSync,
-  readSync,
-  renameSync,
-  rmSync,
-  statSync,
-} from 'node:fs'
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readSync, renameSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { basename, dirname, join } from 'node:path'
+import { remove } from './delete.mjs'
 
 // 本文件位于 <仓库根>/packages/core/src/core/ → 上溯 4 级到仓库根
 export const AUDIT_FILE = fileURLToPath(new URL('../../../../.focus-guard/AUDIT.log', import.meta.url))
@@ -313,7 +303,7 @@ export function rotateAuditIfNeeded(file = auditFilePath(), max = AUDIT_MAX_BYTE
       .sort()
     for (const n of olds.slice(0, Math.max(0, olds.length - AUDIT_ARCHIVE_KEEP))) {
       try {
-        rmSync(join(dir, n), { force: true })
+        remove(join(dir, n), { force: true })
       } catch {
         /* 清理旧存档失败可忽略 */
       }

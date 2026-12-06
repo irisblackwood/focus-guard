@@ -27,13 +27,14 @@
  *
  * 判据底线不变（2026-11-01 红队）：**删的每个文件都要能证明「是我建的」**。
  */
-import { readdirSync, lstatSync, rmSync, mkdirSync, writeFileSync, existsSync, chmodSync } from "node:fs";
+import { readdirSync, lstatSync, mkdirSync, writeFileSync, existsSync, chmodSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { stateDir, scratchDir } from "./tempPath.mjs";
 import { SCRATCH_TMP_PREFIX, appendLedger } from "./tempLedger.mjs";
 import { ensureRuntimeIgnored } from "./ignoreRules.mjs";
 import { noteFail, audit } from "./audit.mjs";
+import { errCode, remove } from "./delete.mjs";
 
 // 前缀的定义在产生端（`temp.mjs`），这里只引用——清扫端跟着产生端走，
 // 两边各写一份正是「判据与真实命名对不上」那三次事故的形态。
@@ -181,29 +182,25 @@ function markOnce(mark, report, zoneId, ruleId) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     writeFileSync(join(dir, mark), new Date().toISOString());
   } catch (e) {
-    report.failures.push({ zone: zoneId, rule: ruleId, phase: "mark", path: mark, code: e.code, message: e.message });
+    report.failures.push({ zone: zoneId, rule: ruleId, phase: "mark", path: mark, code: errCode(e), message: e.message });
   }
 }
 
 /** 唯一的删除执行点。任何 `rmSync` 只许出现在这里——见 tests/scratch-single-scheduler.test.mjs。 */
 function applyPlan(doomed, report, zoneId, ruleId) {
   for (const it of doomed) {
-    try {
-      rmSync(it.path, { force: true, recursive: it.kind === "dir" });
+    // 删除只有 `delete.mjs` 一个出口：它不抛，把「删没删掉、为什么」写在返回值里；
+    // 失败码能分 BULK_CONFIRM / EPERM / SALVAGE_CAP，告警才给得出下一步。
+    const r = remove(it.path, { force: true, recursive: it.kind === "dir" });
+    if (r.ok) {
       report.removed++;
       report.byRule[ruleId] = (report.byRule[ruleId] || 0) + 1;
       // 回收也要记账：否则账本里只有 make 没有 del，反查会把"被 TTL 收走"
       // 误判成"进程被 kill 后一直留着"——两种结论指向完全不同的整改方向。
       report.reaped.push({ name: it.name, rule: ruleId, zone: zoneId });
-    } catch (e) {
-      report.failures.push({
-        zone: zoneId,
-        rule: ruleId,
-        phase: "remove",
-        path: it.path,
-        code: e.code || "UNKNOWN",
-        message: String(e.message || "").slice(0, 120),
-      });
+    } else {
+      const fail = { zone: zoneId, rule: ruleId, phase: "remove", path: it.path, code: r.code || "UNKNOWN" };
+      report.failures.push({ ...fail, message: String(r.message || "").slice(0, 120) });
     }
   }
 }
@@ -233,7 +230,7 @@ export function sweep({ sid = "", now = Date.now(), zones = ZONES } = {}) {
         report.skipped.push(zone.id);
         continue;
       }
-      report.failures.push({ zone: zone.id, phase: "readdir", path: dir, code: e.code, message: e.message });
+      report.failures.push({ zone: zone.id, phase: "readdir", path: dir, code: errCode(e), message: e.message });
       continue;
     }
     // 规则顺序即优先级：一次性迁移（`legacy-root`）必须排在常驻规则之前，
@@ -247,7 +244,7 @@ export function sweep({ sid = "", now = Date.now(), zones = ZONES } = {}) {
       try {
         st = lstatSync(path); // lstat：符号链接按自身处理，绝不跟随进目标目录
       } catch (e) {
-        report.failures.push({ zone: zone.id, phase: "lstat", path, code: e.code, message: e.message });
+        report.failures.push({ zone: zone.id, phase: "lstat", path, code: errCode(e), message: e.message });
         continue;
       }
       // 规则顺序即优先级，但**类型也必须对上**。只看名字取第一条会有死区：
@@ -326,7 +323,11 @@ function recordSweepLedger(report) {
 function ensureStateDirHealthy(sid) {
   const dir = stateDir();
   // 忽略规则单独一个文件：它管的是「写进用户仓库的东西得先被忽略」，与清扫不是一件事。
-  ensureRuntimeIgnored(dirname(dir), (msg) => noteFail(sid, msg));
+  //
+  // 参数是**项目目录**，不是 `dirname(dir)`（2026-12-05 修）：状态根默认在 `<项目>/.focus-guard`，
+  // 两者相同所以旧写法看不出错；一旦 `FG_STATE_DIR` 指到别处，`dirname(dir)` 就成了
+  // 「往别人的仓库写规则」，真正的用户仓库一条都没有——`client:path` 正是靠这个巧合变绿的。
+  ensureRuntimeIgnored(process.env.FG_PROJECT_DIR || process.cwd(), (msg) => noteFail(sid, msg));
   let st;
   try {
     st = lstatSync(dir);

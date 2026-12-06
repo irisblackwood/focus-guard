@@ -21,10 +21,11 @@
  */
 
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { resolveDataDir } from './audit-writer.mjs'
+import { remove } from './delete.mjs'
 
 /**
  * 审批目录（2026-12-03 改）。
@@ -191,7 +192,7 @@ function clearPendingIfMatches(dir, id) {
   if (!existsSync(pendingFile)) return
   try {
     const p = JSON.parse(readFileSync(pendingFile, 'utf8'))
-    if (p && p.id === id) rmSync(pendingFile, { force: true })
+    if (p && p.id === id) remove(pendingFile, { force: true })
   } catch {
     /* 损坏则不管 */
   }
@@ -222,7 +223,7 @@ export function consumeApproval(tool, command, session = null) {
   // ⑤ 时效：过期即失效，并当场清掉（连同 pending），免得死批准在目录里越积越多
   const age = approvalAge(record)
   if (age.expired) {
-    rmSync(file, { force: true })
+    remove(file, { force: true })
     clearPendingIfMatches(dir, id)
     return { consumed: false, expired: true, id, ageMs: age.ageMs, limitMs: age.limitMs }
   }
@@ -231,7 +232,7 @@ export function consumeApproval(tool, command, session = null) {
   const match = sessionMatches(record.session, session)
   if (!match.ok) return { consumed: false, wrongSession: true, id }
 
-  rmSync(file, { force: true })
+  remove(file, { force: true })
   clearPendingIfMatches(dir, id)
   return { consumed: true, id, loose: match.loose, ageMs: age.ageMs, limitMs: age.limitMs }
 }

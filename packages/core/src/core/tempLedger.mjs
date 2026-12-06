@@ -34,9 +34,11 @@ import { appendFileSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { stateDir, scratchDir } from './tempPath.mjs'
+import { SCRATCH_TMP_PREFIX, tagOf } from './tempName.mjs'
 
-/** 产生端与清理端共用这一个前缀：改命名只改这里，`scratch.mjs` 的正则由它生成。 */
-export const SCRATCH_TMP_PREFIX = 'fg-t-'
+// 命名契约（前缀 + tag 解析）住在 `tempName.mjs`：产生端与反查端都 import 它，
+// 这里只转出，免得调用方要认识两个模块。
+export { SCRATCH_TMP_PREFIX, tagOf } from './tempName.mjs'
 
 /**
  * 账本：每造一个资源记一行，用于事后反查父文件。
@@ -151,24 +153,6 @@ const STATE_NAME_RE = /^(?:focus-guard|focus-guard-.*(?:\.json|-AUDIT\.log|\.tmp
 function samePath(a, b) {
   const norm = (p) => (process.platform === 'win32' ? resolve(p).toLowerCase() : resolve(p))
   return norm(a) === norm(b)
-}
-
-/**
- * 从名字里抽 tag。只用于「账本没命中时给 grep 候选」，不参与判定。
- *
- * 三个形态按特异性从高到低试：现役目录（mkdtemp 6 位尾）、带 pid 的（现役文件 / 旧目录）、
- * 旧代（`fg-<tag>-<pid>-<ts>`）。tag 自身可含 `-`，所以都用非贪婪 + 右侧锚定。
- */
-export function tagOf(name) {
-  const leaf = String(name || '').split(/[\\/]/).filter(Boolean).pop() || ''
-  let m = leaf.match(/^fg-t-(.+)-[A-Za-z0-9]{6}$/)
-  if (m) return m[1]
-  m = leaf.match(/^fg-t-(.+?)-\d+-[a-z0-9]+(?:\.[A-Za-z0-9]+)?$/)
-  if (m) return m[1]
-  m = leaf.match(/^fg-(.+?)-\d+-?\d*(?:\.[A-Za-z0-9]+)?$/)
-  if (m) return m[1]
-  m = leaf.match(/^fg-(.+?)(?:\.[A-Za-z0-9]+)?$/)
-  return m ? m[1] : ''
 }
 
 /** 命中的退役代次说明。两条正则互斥（`^fg-(?!t-)` 与 `^fg-t-`），不会同时命中。 */
@@ -358,5 +342,11 @@ export function explainTempName(name, { dir = '', ledgerDir = null } = {}) {
           lastEvent: '',
           onDisk: dir ? existsAt(join(dir, leaf)) : false,
         }
-  return { ...base, chain: (last && last.chain) || [], run: (last && last.run) || '' }
+  return {
+    ...base,
+    chain: (last && last.chain) || [],
+    // 带函数名的调用链（2026-12-05）。旧账本没有这一列，空数组由输出层降级处理。
+    frames: (last && last.frames) || [],
+    run: (last && last.run) || '',
+  }
 }

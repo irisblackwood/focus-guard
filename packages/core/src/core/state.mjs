@@ -1,10 +1,7 @@
 // FocusGuard 母版层 · 状态与卷宗（v3.0.5；《资料与代码分层自规范》二·1）
 // 会话状态读写与陈旧清扫；卷宗【三】取证记录与 TTL 自适应；文件指纹与 git 脏检。
 // 2026-10-27：删掉从 guard.mjs 拆分时复制过来的未使用 import（6 个符号）。ESLint no-unused-vars 全量扫描发现。
-import {
-  readFileSync, writeFileSync, rmSync, statSync, mkdirSync,
-  existsSync, renameSync, openSync, writeSync, closeSync,
-} from "node:fs";
+import { readFileSync, writeFileSync, statSync, mkdirSync, existsSync, renameSync, openSync, writeSync, closeSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { stateDir } from "./tempPath.mjs";
 import { createHash, randomBytes } from "node:crypto";
@@ -12,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import { BUDGET_DEFAULT, INV_POOL_DEFAULT, SHA_LIMIT, CASE_MAX_ROWS, TTL_FIRST, TTL_FLOOR, TTL_CEIL, TTL_GAIN, DELEGATE_DEFAULT, CASE_TEMPLATE } from "./constants.mjs";
 import { noteFail, audit } from "./audit.mjs";
 import { sid } from "./session.mjs";
+import { remove } from './delete.mjs'
 
 export function statePath(id) {
   // 2026-11-01（P0-1）：改落独立子目录。原先是 tmpdir() 根下平铺——730 个测试每个写一份且不删，
@@ -129,7 +127,7 @@ export function saveState(path, state) {
   } catch {
     if (fd >= 0) { try { closeSync(fd); } catch {} }
     try {
-      rmSync(tmp, { force: true });
+      remove(tmp, { force: true });
     } catch {}
     noteFail(sid, "会话状态落盘（本次状态未保存，熔断/预算计数可能回退）");
   }
@@ -255,7 +253,7 @@ function rewriteCase(projDir, replacer, failNote) {
     renameSync(tmp, p);
   } catch {
     // FG-D3：rename 失败清理 .tmp 残片（对齐 saveState 防线，防 .ai/ 积累孤片）
-    try { if (tmp) rmSync(tmp, { force: true }); } catch {}
+    try { if (tmp) remove(tmp, { force: true }); } catch {}
     noteFail(sid, failNote);
   }
 }

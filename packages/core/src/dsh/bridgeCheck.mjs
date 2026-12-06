@@ -10,6 +10,17 @@
  *   ② 从当前解析链读桥的 package.json（DSH 把桥放在 app.asar 内，普通 fs 读不到时跳过）
  *
  * 区间依据：hooks 六事件映射在 0.2.1-rc.1 ~ 0.2.2-rc.5 实测通过；0.3 起未回归。
+ *
+ * 2026-11-28 复核（新版本 0.2.3-alpha.2，发布于 2026-11-22）：**契约面未变，无需改适配层**。
+ * 对 npm 上 0.2.2-rc.5 与 0.2.3-alpha.2 两个 tarball 做逐文件 diff，只有三处：
+ *   ① `tools/pre-execute` 的 deny 与 `tools/post-execute` 的 block 多带一个
+ *      `info: { name: 'HookError', code: 'HOOK_DENIED' | 'HOOK_BLOCKED' }`（给宿主记结构化错误，不吃我们的 reason）；
+ *   ② `blocksToText` 换成了平台提供的 `extractTextContent`（同一个意思的器具，载荷字段名不变）；
+ *   ③ README 补记 ① 的行为。
+ * 事件集合仍为 SessionStart / UserPromptSubmit / PreToolUse / PostToolUse / Stop / SubagentStart / SubagentStop；
+ * `systemMessage` 与 `updatedInput` 仍「记录但不呈现给模型」——4.0 的 P0 spike 结论不变。
+ * **未做端到端回归**（本机解析不到桥，DSH 把它放在 app.asar 内）：所以它落在支持区间内但**不进
+ * `VERIFIED_BRIDGE_VERSIONS`**——那份清单只收跑过的版本，静态核对不能算实测。
  */
 import { createRequire } from 'node:module'
 

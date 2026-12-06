@@ -27,6 +27,7 @@ export function queryLedger({
   pid = 0,
   run = '',
   site = '',
+  fn = '',
   argv = '',
   cwd = '',
   kind = '',
@@ -51,6 +52,13 @@ export function queryLedger({
   if (pid) rows = rows.filter((r) => r.pid === pid)
   if (run) rows = rows.filter((r) => r.run === run)
   if (site) rows = rows.filter((r) => String(r.site || '').includes(site) || (r.chain || []).some((c) => c.includes(site)))
+  // 函数名是子串：`sandbox` 能命中 `sandbox` / `Object.sandbox` / `TestContext.<anonymous>` 之外的所有形态。
+  // 只看 `fn` 与 `frames[].fn` 两处——旧账本没有这两列，自然查不到，而不是错查。
+  if (fn) {
+    rows = rows.filter(
+      (r) => String(r.fn || '').includes(fn) || (r.frames || []).some((f) => String((f && f.fn) || '').includes(fn)),
+    )
+  }
   if (argv) rows = rows.filter((r) => String(r.argv || '').includes(argv))
   if (cwd) rows = rows.filter((r) => String(r.cwd || '').includes(cwd))
   if (since) rows = rows.filter((r) => Date.parse(r.at || 0) >= since)
