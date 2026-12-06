@@ -13,6 +13,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { listMarkdownFiles } from './docs-files.mjs'
 import { escapeRe, lineOf } from './where.mjs'
+import { cmpVersion } from './semver.mjs'
 
 /** 八处清单（与 RELEASE-POLICY 第三节逐字对应；2026-11-22 补 package-lock.json）。 */
 export const VERSION_FILES = [
@@ -80,15 +81,11 @@ export function publishedMax(root) {
   }
 }
 
-/** 粗比 semver（只比 x.y.z 三段数字）；任一侧不可解析返回 0（不比较）。 */
-function cmpVersion(a, b) {
-  const pa = String(a).split('.').map(Number)
-  const pb = String(b).split('.').map(Number)
-  if (pa.length !== 3 || pb.length !== 3) return 0
-  if ([...pa, ...pb].some((n) => !Number.isFinite(n))) return 0
-  for (let i = 0; i < 3; i += 1) if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1
-  return 0
-}
+/**
+ * 版本比较已挪到 `./semver.mjs`（2026-12-06）。原来的「粗比三段」在预发布版本进来后
+ * 直接返回 0：`3.5.5-vega.1` 段数是 4，`length !== 3` 就短路成「不比较」，
+ * 于是该报的「CHANGELOG 落后于清单」永远不报。
+ */
 
 /**
  * 版本面检查（2026-11-05 改判据）。

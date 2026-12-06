@@ -127,6 +127,10 @@ export const ENGINE_MODULES = [
     paths: [
       'packages/core/src/core/scratch.mjs',
       'packages/core/src/core/temp.mjs',
+      // 删除的**唯一入口**（2026-12-05 收口）：判据、执行、失败归码都在这里。
+      // `scratch.mjs` 决定删哪些，`temp.mjs` 删自己造的，tools 删自己的中间文件——
+      // 全都调 `remove()`，不许各自拼 `rmSync`（有测试钉住）。
+      'packages/core/src/core/delete.mjs',
       // 账本的**读侧**单独成文件，是因为 `temp.mjs` 已贴 400 行阈值（结构异味闸）：
       // 「造/删」与「读/判定」是两件事，分开放才不用抬阈值。
       'packages/core/src/core/tempLedger.mjs',
@@ -141,6 +145,13 @@ export const ENGINE_MODULES = [
       'packages/core/tools/tmp-why.mjs',
       // 反查的输出层：判据在 tmp-why、排版在这里，分开是为了不顶行数阈值
       'packages/core/tools/lib/tmp-report.mjs',
+      // `文件:行` → 「模块 / 函数 / 测试标题」：只依赖源码，不依赖账本，与查账本不是一类
+      'packages/core/tools/lib/site-locate.mjs',
+      // 命名契约的唯一出处（`fg-t-<函数名>-<时区时间>-<后缀>` 与路径预算退让）：
+      // `temp.mjs` 只管造，名字怎么拼是独立判据，塞回去又顶阈值。
+      'packages/core/src/core/tempName.mjs',
+      // 调用点清单的产出侧（`npm run tmp:sites`）：把父文件的可校验参数预先入库，反查直接读
+      'packages/core/tools/tmp-sites.mjs',
     ],
   },
   {

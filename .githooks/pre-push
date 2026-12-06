@@ -16,10 +16,12 @@ log_ci() {
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$2" >> .focus-guard/AUDIT.log 2>/dev/null || true
 }
 
-echo "[CI] 本地质量闸启动：npm run check（验收 + 对抗评测）..."
+echo "[CI] 本地质量闸启动：npm run check + acceptance 全量（验收 + 对抗评测）..."
 t0=$(date +%s)
 
-if npm run check; then
+# 2026-12-06：`check` 里只跑 acceptance 的 14 个冒烟用例（14s，避免把 check 从 20s 拖到 45s）；
+# 102 个的全量在这里补——它此前不在任何闸里，13 条红挂了很久没人知道。
+if npm run check && npm run test:acceptance; then
   echo "[CI] 全绿（$(( $(date +%s) - t0 ))s）→ 推送放行。"
   log_ci "pass" "质量闸全绿（npm run check），推送放行"
   exit 0

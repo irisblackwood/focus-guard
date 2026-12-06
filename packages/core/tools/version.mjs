@@ -26,6 +26,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { baseVersion, isPrerelease } from './lib/semver.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '..', '..', '..')
@@ -84,10 +85,15 @@ function survey() {
 
 function print(rows) {
   const truth = rows.find((r) => r.authority).value
-  const bad = rows.filter((r) => r.value !== truth)
+  // 2026-12-06：预发布版本（`3.5.5-vega.1`）进来之后，**清单必须逐字相等**——npm 认的就是
+  // 完整串；但 CHANGELOG 段标题只写正式版本号（发布记录记的是版本，不是第几次构建），
+  // 所以那一行按 base 比。混着用全等，要么逼 CHANGELOG 每次预发布新开一段，
+  // 要么把清单的差异放过——两种都是在制造第二套真值。
+  const same = (r) => (r.where.startsWith(CHANGELOG) ? baseVersion(r.value) === baseVersion(truth) : r.value === truth)
+  const bad = rows.filter((r) => !same(r))
   const pad = Math.max(...rows.map((r) => r.where.length))
   for (const r of rows) {
-    const mark = r.value === truth ? '✓' : '✗'
+    const mark = same(r) ? '✓' : '✗'
     const tag = r.authority ? '（真源）' : ''
     console.log(`  ${mark} ${r.where.padEnd(pad)}  ${r.value}${tag}`)
   }
@@ -95,6 +101,8 @@ function print(rows) {
     console.log(`\n✗ ${bad.length} 处与真源 ${truth} 不一致：`)
     for (const r of bad) console.log(`    ${r.where} = ${r.value}`)
     console.log('\n  修法：node tools/version.mjs --set ' + truth + '   （以真源为准写回副本）')
+  } else if (isPrerelease(truth)) {
+    console.log(`\n✓ 十处一致：${truth}（预发布；CHANGELOG 段为 ${baseVersion(truth)}）`)
   } else {
     console.log(`\n✓ 十处一致：${truth}`)
   }
@@ -130,18 +138,28 @@ function writeEngineVersion(version, dry) {
   return true
 }
 
-/** 在第一个 `## ` 之前插入新版本段。标题机械、正文留白——正文是人写的，工具不代笔。 */
+/**
+ * 在第一个 `## ` 之前插入新版本段。标题机械、正文留白——正文是人写的，工具不代笔。
+ *
+ * 2026-12-06：预发布（`3.5.5-vega.1`）**不新开段**——CHANGELOG 是发布记录，一个版本一段，
+ * 预发布只是这个版本的第 N 次构建。所以标题取 `baseVersion`；代号（`vega`）写进标题，
+ * 正式版发布时那一行就是它的归宿，不需要另立一张代号对照表。
+ */
 function writeChangelogSection(version, dry) {
   const path = join(ROOT, CHANGELOG)
   const text = readFileSync(path, 'utf8')
+  const base = baseVersion(version)
   // 不用 RegExp 拼版本号：CodeQL js/regex-injection 的正确解法是不把变量塞进正则。
-  const marker = `## ${version}`
+  const marker = `## ${base}`
   const exists = text.split(/\r?\n/).some((line) => line === marker || line.startsWith(`${marker} `) || line.startsWith(`${marker}·`))
   if (exists) return false
   const at = text.search(/^## /m)
   if (at < 0) throw new Error(`${CHANGELOG} 里找不到任何 ## 段，不敢插`)
   const day = new Date().toISOString().slice(0, 10)
-  const block = `## ${version} · ${day}\n\n> 待填：本段正文（工具只写标题，正文必须人写）。\n\n`
+  // 代号 = 预发布后缀的第一段（`vega.1` → `vega`）。没有预发布后缀就没有代号。
+  const codename = isPrerelease(version) ? version.slice(version.indexOf('-') + 1).split('.')[0] : ''
+  const heading = codename ? `## ${base} · ${codename} · ${day}` : `## ${base} · ${day}`
+  const block = `${heading}\n\n> 待填：本段正文（工具只写标题，正文必须人写）。\n\n`
   if (!dry) writeFileSync(path, text.slice(0, at) + block + text.slice(at))
   return true
 }

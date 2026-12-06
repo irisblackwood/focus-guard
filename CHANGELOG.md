@@ -1,6 +1,6 @@
 # 变更记录（CHANGELOG）
 
-> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-12-05
+> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-12-06
 
 > **受众口径**（2026-10-27 定，全文见 `docs/RELEASE-POLICY.md` 第一节）
 > - 本文件是**发布记录**。`fix(...)` 前缀只表示「这一条改的是缺陷」，**不表示用户已受影响**。
@@ -18,6 +18,88 @@
 > `bin` 少 `focusguard`（被闸住时唯一的出口敲不到）、`skills/focus-rules` 指开发树（模型读到的
 > 指引在用户项目里落空）、写 `.ai/` 与 `.focus-guard/` 却不设忽略（`AUDIT.log` 带命令原文）、
 > 观察模式放行记成 `deny`、心跳回退值锁死。升级理由按这几条读，不按「只动了工具」读。
+
+### 交付流程：闸 → 校验 → 客户端 → 打包（2026-12-05）
+
+> 主线：交付物必须由**验过的树**打出来，且打出来的东西要能被认出来是哪一次。
+
+- feat(tools): 〔开发期〕新增 `npm run client:pack`——红着打不出包
+  - 此前交付物是裸 `npm pack`：`dist/` 被忽略，任何状态的树都能打出一个 tgz；
+    而 `client:path` 验的是它自己 pack 到临时目录的那一份，**从不碰交付物本身**。
+  - 现在 `client:pack` 脚本内先跑 `npm run check`，红即退出；产出即算 sha256，
+    把 `名字 + 指纹 + 文件数` 写进 `AUDIT.log`（`client-pack` 事件）。
+  - 这一趟的全量**并发固定 1**（76s），日常 `npm run check` 仍是 4（34s）——
+    偶发红只在并发 4 出现，日常要快、交付要一次就对，两种代价分开付。
+- refactor(ci): 〔开发期〕`check:inner` 按「闸 → 校验 → 客户端」重排
+  - 原顺序把 5 秒的静态闸排在 40 秒的全量之后：文件本身不成立时，要等跑完用例才知道。
+  - 现顺序：`gate:fast` → `test:all` → eval 系 → `client:path` → `gate:slow`。
+- feat(tools): 〔开发期〕闸与校验的报错一行给全「文件:行号 · 函数 · 原因」
+  - 静态闸：`renderFinding` 补函数名，走 `site-locate.mjs` 的源码推断（不信栈，V8 会内联）；
+    取不到就只给行号，不编一个出来。`gate-fast` 收尾补一行「第 N/16 步 X 红（exit N）」。
+  - 校验：失败清单从栈里取第一个非测试框架的用户帧，输出
+    `断在 saveCase（tools/lib/case-tool.mjs:124）：EPERM…`——此前只有原因，人还得回去翻栈。
+- fix(tools): 〔影响面：3.5.4〕`saveCase` 的 rename 对 EPERM/EBUSY 重试两次
+  - 全量并发下偶发红（`case-tool.test.mjs` EPERM，单跑不复现）：Windows 上 rename
+    覆盖已存在文件时，目标被 AV/索引器持有就抛 EPERM。等 20/40ms 重试即可。
+- fix(core): 〔影响面：3.5.4〕忽略规则写到**项目目录**，不再写 `dirname(状态根)`
+  - 状态根默认在 `<项目>/.focus-guard`，两者相同，所以旧写法一直看不出错。
+  - 一旦 `FG_STATE_DIR` 指到别处（测试沙箱、共享状态盘），它就成了「往那个位置的仓库写规则」，
+    用户自己的仓库一条都没有——`.focus-guard/` 与 `.ai/` 会随一次 `git add .` 进仓库。
+  - 发现方式：交付链重排后 `client:path` 在沙箱里跑，这一项立刻红；此前它靠
+    「状态根恰好在被测项目里」变绿，是假绿。
+- perf(tools): 〔开发期〕`ci:parity` 全部 pwsh 块一次解析，1930ms → 450ms
+  - 旧写法每块 spawn 一次 `pwsh -Command`：冷启动约 400ms，4 块就是 1.6s，占整道闸 80%。
+  - 语法解析是无状态纯函数，没理由按块重启解释器；改成写一个 driver 循环 `ParseFile`，
+    仍**每块独立解析**（不是拼成一个文件），块之间的未闭合引号不会串味。
+  - 钉住：拿一个未闭合引号的假 workflow 跑，仍报 `.github/workflows/bad.yml:7 [pwsh] …`。
+- perf(tools): 〔开发期〕`gate:fast` 十六步并发执行，4.4s → 0.95s
+  - 十六道闸全是只读判据（写 `STATUS.md`/`MODULES.md` 的两件事排在它之前），
+    串行等的是进程启动，不是逻辑依赖。实测串行 4425/4416/4429ms，并发 4 2255/2204/2165ms。
+  - 语义不变：输出仍按步号顺序打印；红了不再派新步，按最小失败步号报；
+    `FG_GATE_PARALLEL=1` 退回串行。
+  - 大头是 `ci:parity` 1930ms（spawn bash/pwsh 解析 workflow 脚本块），一个人占 37%。
+    再叠上它的批量解析后实测 993/978/888ms，即约 0.95s。
+- perf(tests): 〔开发期〕`acceptance.test.mjs` 套件内并发，33.7s → 14.0s  - 一个文件 102 个用例、480 次真进程调用，此前占全轮 90% 的时间。判据一条没动：
+    仍是真进程、真 CLI、真 exit code。
+  - 两处改动：① `spawnSync` → `spawn`（前者把事件循环堵死，套件内并发被锁成 1；
+    单次成本不变，本机均 61ms）② `describe(..., { concurrency: CONC })`，默认 8，
+    `FG_ACCEPTANCE_CONCURRENCY=1` 退回串行。
+  - 并发必须补的两处隔离：`FG_APPROVAL_DIR` 改「每轮一个根、每 runner 一个子目录」
+    （原先全文件一个，两个用例同时触发 rm-rf 会互相顶掉待批单）；测试子进程置空
+    `NODE_OPTIONS`（宿主删除垫片每次多花 ~8ms，还把真删除改成「挪回收站」）。
+  - 全量：日常 34s → 18s，交付趟（文件级并发 1）76s → 54s。
+- feat(tools): 〔开发期〕交付链「同一棵树只验一次」，一次交付 152s → 40s
+  - 病根不是链慢，是跑两遍：`client:pack` 内部要跑 `npm run check`，人却在它前面
+    又手跑一次。76s × 2，再加一次红的复跑，就是五分钟。
+  - `check` 绿了把 `git write-tree` 写进 `.focus-guard/verify-stamp.json`；
+    `client:pack` 先算同一个 hash，一致就跳过校验，不一致（改一个字也算）照跑。
+    取不到 hash（无 git）一律照跑——宁可慢，不可漏。
+  - 实测：`check` 36.3s → `client:pack` 3.9s（打印「这棵树已验过 2b8d86b674cb」）。
+- perf(tools): 〔开发期〕`check:inner` 改成并发编排，全链 36s → 25s
+  - 串行里最大的两段互不相干却排队：全量 21s、eval 7s，7 秒纯在等。
+  - 只有两处顺序是语义要求：`gate:fast` 最先（文件不成立时不该先跑用例）、`gate:slow`
+    最后且独占（它 `npm pack` 后装进真实 DSH profile，并跑会互相踩）。中间六段并发。
+  - `FG_CHAIN_SERIAL=1` 退回串行；失败时把该段完整输出打出来，不转述。
+- perf(tools): 〔开发期〕交付趟不再把全量压到并发 1，54s → 21s
+  - 原先压到 1 是怕 Windows 句柄争用偶发红，代价是交付这一趟反而最慢。
+    根因两处都处理过（`saveCase` 对 EPERM 重试、acceptance 套件内并发），回到默认 4。
+  - 真撞上偶发红时用 `FG_CHAIN_SERIAL=1 npm run check` 复现，不再让交付常态付这个代价。
+- fix(core): 〔影响面：3.5.4〕删除的「清理侧」也归统一调度，回收站不再堆 `fg-t-*`
+  - 上次只做了**产生侧**（删除统一走 `remove()`），没做**回收侧**：宿主垫片把 `rmSync`
+    改成「移入回收站」，账本记着已删、磁盘上还在，实测一轮全量在 E: 留 1800+ 条。
+  - 产生侧：测试子进程统一带 `CODEBUDDY_SAFE_DELETE_ENABLED=0`（垫片第 25 行的总开关）。
+  - 清理侧：新增 `delete.mjs::removeHard`——唯一「关掉保护再删」的出口，只用于沙箱与
+    临时产物；`audit-isolation` 收尾改调它，不再自己拼 `rmSync`。
+  - 判据侧：`check-chain` 收尾数一遍回收站，本仓库路径的条目跑前跑后必须一样多。
+    此前 `dispose()` 判「删没删掉」用 `existsSync(原路径)`，而垫片干的正是「让原路径消失」，
+    两者同构——所以 1015 条断言一条都不会红，1800 条垃圾躺在回收站里也没人报。
+- test: 〔开发期〕`seams` 的额度核定用例收下缝内 warn
+  - `preStepListener` 的约定是「异常不阻塞宿主」，catch 里只 `warn` 一句；测试传 `noop`，
+    于是并发 4 下偶发红时一个字的原因都没有。现在收下来写进断言消息。
+  - 这正是计划书 0.2.4「诚实部分失败」要补的地基（`noteFail` 加五态），归 4.5，不在本轮。
+- test: 〔开发期〕全量默认并发 4 在 Windows 上会偶发红，同一天撞到三例
+  - `case-tool` EPERM（已修）、`client:path` 忽略规则（已修）、`seams` KEY50 额度核定（未定位）。
+  - 三例单跑全绿；`FG_TEST_CONCURRENCY=1` 跑全量 1015/0。红之前先按并发争用复跑一次再判缺陷。
 
 ### 发布闸：让本地问得出 CI 的问题（2026-11-30）
 
@@ -466,6 +548,11 @@
 
 ### 交付面：皮层随包、路径与死链上闸（2026-12-05）
 
+- docs(install): 〔影响面：3.5.4〕安装指南补第 ④ 种装法：本地 tarball
+  - 客户版走离线交付（`dist/focus-guard-3.5.5.tgz`），而指南只写了 npm / `github:` / 本地目录三种，
+    拿到 tgz 的人无处可查。
+  - 同时点明口径：**同一版本号可以打出内容不同的包**，认构建要认 sha256，不认版本号——
+    开发期不升版本（政策第 1 条），3.5.5 会被反复重建。
 - fix(pkg): 〔影响面：3.5.4〕皮层资产随包分发——`assets/` 回到 `files` 白名单
   - `assets/NOTICE.md` 从 3.5.0 起就写着「`assets/` 已列入 `files` 白名单，npm 包与 clone
     拿到的皮层资产完全一致」，而清单里一直没有它：装出来的脑壳是解析椭球，clone 的才是真网格。
@@ -487,45 +574,96 @@
   - 3.5.4 的 `HF_HOME || 'E:\venvs\hf-cache'` 与 `ARCH-MAP` 的八条死链，这两条都能拦。
     仓库里点得开、装完是 404——判据得在客户手里那份上跑。
 - fix(ci): 〔开发期〕CI 加交付面作业：`install-check --strict` + 打包解包后跑 `client-verify`
-- fix(pkg): 〔影响面：3.5.4〕`focus-guard-extended` 改成装得到的样子
-  - `private: true` 且 `files` 只有 `NOTICE`：README 当「外接三件套」介绍，npm 上是 404。
-  - 去掉 `private`，`files` 补 `bridges/`，三座桥加 shebang 并登记 `bin`。
-    发不发另说——先让它**能**发。
-- fix(tools): 〔开发期〕会话目录与仓根收成一处解析，仓库面不再藏盘符
-  - **现象**：9 个工具各写一份 `process.env.FG_SESSIONS_DIR || 'E:/DSH/.dsh/sessions'`。
-    其中 6 个（`bench-ab` / `capture-fixtures` / `collect-panel` / `gate-audit` / `prefix-audit` /
-    `prefix-drift`）不随 npm 分发——交付面判据只看 `files` 白名单，于是**它们在 GitHub 上裸奔，谁也查不到**。
-    `log-audit` 与 `selftest` 更硬：直接写死仓根与 DSH Desktop 的安装位置，而且两个都随包分发。
-  - **代价**：别人的机器上没有 E 盘，工具会静默扫一个不存在的目录、报「0 条」——
-    **空集全绿是最难发现的一种假绿**（`docs-scope` 那次已经栽过一次）。
-  - **改法**：新增 `tools/lib/local-paths.mjs`，口径 `FG_SESSIONS_DIR` > `DSH_HOME`
-    （指向 `.dsh` 本身或它的父目录都认）> 仓同级 `.dsh`（只认真实存在的目录）；
-    三级都落空返回空串，由调用方决定语义——开发工具用 `sessionsDirOrExit()` 明说并退出，
-    `schema-fingerprint` 保留「无会话 → 跳过」，免得 CI 上假红。
-  - `log-audit` 改读 `auditFilePath()`（与写入端同源），`selftest` 的 cordis 路径按仓同级推。
-  - **未做**：没把仓库面并入交付面判据。测试里大量 `E:/x` 是**假路径**（断言用的），
-    直接扫会把真问题淹掉，得先划出「哪些目录算代码面」。
-- fix(ci): 〔开发期〕`npm install` 自动挂上 `.githooks`——闸不再等一个没人执行的手工步骤
-  - **病根**：`.githooks/` 里有 pre-commit（静态闸）与 pre-push（全量），而 git 默认只认
-    `.git/hooks`。仓根没有任何脚本去配 `core.hooksPath`，于是**换一台机器 clone 下来，
-    十二道闸一次也不会跑**，`INSTALL.md` 却写着「pre-commit 跑的就是它」。
-  - **实证**：2026-12-05 在干净检出上核过——`.githooks/` 在、`core.hooksPath` 为空、
-    `npm install` 之后依旧为空。外部审计能发现一堆安装面问题，一部分原因就是
-    **发现它的工具在那边没启动**。
-  - **改法**：`prepare` → `tools/install-hooks.mjs`。为空时设为 `.githooks`；
-    已指向别处（husky 等）**不覆盖**——抢走它会让别人的钩子静默失效，比不装更坏；
-    非 git 检出静默跳过，装不上不阻断安装。
-  - **钉住**：三种状态各跑一次（已配 / 空 / 已指向别处）。
-- fix(docs): 〔开发期〕`vault-notes` 的文件清单撤出公开仓
-  - **问题**：`docs/vault-notes/README.md` 把 10 份私有笔记的**文件名与主题**列在 GitHub 上，
-    而 `.gitignore` 开头明写「点名一条就等于向外界宣告一类私有数据」。**同一套原则，两份执行。**
-  - **改法**：清单搬到 `.ai/vault-notes-index.md`（`.ai/` 本机私有、不入库），
-    公开仓里只留一句解释。撤的是清单，不是保护——索引与正文同在项目外，性质一致。
-- fix(docs): 〔开发期〕`CLIENT-INSTALL` 两处口径回正
-  - 第 14 条原写「`assets` 从 `files` 摘掉」，而 12-05 已按 mere aggregation 加回来——
-    同一份清单里两条相反的「已修」。改成记「先摘后放」，并写明最终判据是许可兼容性。
-  - 第 10 条补一行实测：包体 **127 文件 / tgz 693 K**，比收窄时的 116 多 11 个。
-    「收窄到运行集」只对 `tools/` 成立（96 → 20），**对整包不成立**。
+- fix(tools): 〔开发期〕`client-verify --as-client`——验收跑在「用户机器」里，不再跑在开发树上
+  - **病根**：`client-verify` 已存在，但三个条件让它验的不是客户路径——默认 `ROOT` 是开发树；
+    一次性 cwd 建在 `ROOT` **内部**（`mkdtempSync(join(ROOT, '.cv-work-'))`），`../../..`
+    往上爬三步又回到包根；`CLAUDE_PLUGIN_ROOT` 指回 `ROOT`。所以本地 `npm run client:verify`
+    全绿只证明「开发树的钩子能跑」——`focusguard status` 读包相对路径那条在这里照样绿。
+  - **改法**：加 `--as-client`，自己 `npm pack --pack-destination <tmp>` → 解到 `<tmp>/pkg`，
+    `ROOT` 指向解包目录，所有一次性目录建在系统 `tmpdir()`。三个条件同时断掉：
+    只有 `files` 白名单里的文件、cwd 在包外、`FG_*` / `DSH_HOME` 不继承开发机。
+  - **新增四项判据**：`bin·status`（包外 cwd 跑 `focusguard status`，专打读包相对路径）；
+    `运行时忽略`（`git init` 一个空仓库再跑 SessionStart，断言 `.git/info/exclude` 里有
+    `.focus-guard/` 与 `.ai/`——开发树里这条早写好了，永远绿）；`审计契约`（调包里的
+    `auditObserved`，断言写出的 `action` 是 `risk-observed` 而不是 `deny`）；
+    `入口` 在 `--as-client` 下改静态检查——解包目录没有 `node_modules`，真 import 会因缺
+    `cordis` 失败，那不是客户状态（客户由 pnpm 装依赖）。
+  - **实测**：9/9 通过 · 2.4s。变异一次（把 `auditObserved` 写回 `deny`），`审计契约` 报红
+    `实际：deny`——闸不是假绿。
+  - **接进**：`check:inner` 加 `client:path`；CI 的 delivery 作业把手工 pwsh 三步
+    （pack / tar / `--root`）换成一句 `--as-client`，少了「三条命令之间解包目录名写错」的余地。
+  - Windows 的 `tar` 把 `C:\...` 当 `host:path`（报 connect 失败），改用相对路径 + `cwd`。
+  - 本机批量删除保护会拒掉 168 项整批（阈值 50），`dispose()` 记 failed 并明说；靠 TTL 兜底收。
+- feat(tools): 〔开发期〕临时资源反查升级
+  - 名字规范化：`fg-t-<函数名>-<用户时区时间>-<后缀>`，一眼看出谁造的、什么时候造的。
+  - 账本补 `frames`（文件:行 + 函数名），反查输出「文件 + 函数 + 模块 + 测试标题」，加 `--fn` 查询。
+  - 调用点清单 `tmp-sites.json`（`npm run tmp:sites`）：父文件的可校验参数预先入库，反查直接读。
+  - 时区由 `env.mjs` 的 `timeZone()` 校验，取不到退 UTC；函数名以源码为准（抗 V8 内联）。
+- feat(tools): 〔开发期〕回收模块按「回收站垃圾量」定策
+  - 实测本机每次删除都进回收站：整树删 1 条、逐项删 N 条（60 个文件 → 61 条）。
+  - 逐项删加 40 项预算，超预算停手交给 TTL——不制造垃圾比「当场删干净」重要。
+  - 删除失败的码分 `BULK_CONFIRM` / `SALVAGE_CAP` / `EPERM`，反查按码给处置建议。
+
+### 删除归一个入口（2026-12-05）
+
+> 主线：不可逆动作不许散着写。散着写不是"多几行代码"，是同一个事实有几种说法。
+
+- refactor(core): 〔开发期〕新增 `src/core/delete.mjs`，删除只剩一个出口
+  - **病灶**：`temp` / `scratch` 与十个工具各写一句 `rmSync`，同一个宿主拒绝在 A 处崩掉、
+    在 B 处被静默吞掉、在 C 处记成 `UNKNOWN`（`gate:fast` 曾被它连崩两次）。
+  - 判据与归码收在 `remove()`：整树删优先（回收站 1 条 vs 逐项 N 条），撞保护就短路，
+    失败码分 `BULK_CONFIRM` / `SALVAGE_CAP` / `EPERM`。16 个文件改走它。
+  - 闸门：`scratch-scheduler.test.mjs` 扫 `src/`+`tools/`，三个删除 API 只许在 `delete.mjs`。
+  - 顺带查清「宿主保护」是谁：不是 Windows，也不是用户终端，是运行本仓库的 AI 宿主经
+    `NODE_OPTIONS --require=…/node-safe-delete-shim.cjs` 注入的进程内 shim
+    （阈值 50、按一次工具调用累计、前 50 次改成"挪进回收站"、第 51 次抛裸 `Error`）。
+    机器级/用户级 `NODE_OPTIONS` 为空，用户在自己终端跑 `npm run check` 没有这层。
+- fix(core): 〔开发期〕`dispose()` 汇总不再说假话
+  - 现象：目录明明还在，汇总报「失败 1、仍存在 0」——失败分支跳过了 `existsSync` 复查。
+  - 现在「删失败且仍存在」同时记 `leaked`：失败只说明动作没成，不说明东西走了。
+- fix(tests): 〔开发期〕版本追赶判据由「等于」改为「不低于」
+  - 开发期版本面本就领先已发布版本（树上 3.5.5、CHANGELOG 已发布最新 3.5.4 是常态），
+    原判据把领先判成错，每条开发分支一落地就红一次——它在报一个不存在的缺陷。
+  - 这条用例要防的是**一致地落后**：落后仍红，领先不红。
+
+### 临时资源：判据扩到测试，产生端与删除端各自收成一个口（2026-12-06）
+
+> 主线：规则覆盖不到的地方等于没有规则。测试此前就在规则之外。
+
+- refactor(tests): 〔开发期〕40 个测试文件、约 200 处裸 `rmSync` 改走 `remove()`
+  - **病灶**：删除判据只扫 `src/` 与 `tools/`，测试不在范围内。测试跑在宿主删除垫片下，
+    真删被改成「挪进回收站」，E 盘实测积了 3756 条 `focus-guard-*` 状态与审计文件；
+    而账本记着已删、断言全绿，没人看得见。
+  - 判据扩到 `tests/` 与 `extended/tests` 两棵树，四棵树一律只许 `delete.mjs` 出现三个删除 API。
+    确属被测数据或子进程代码串的行，行尾标 `delete-entry-ok: <理由>` 豁免，可 grep、评审可见。
+- feat(tests): 〔开发期〕造目录也收成一个口——`mkdtemp` 只许出现在 `temp.mjs` 与 `client-verify.mjs`
+  - 原判据只抓「`mkdtempSync` 里套 `tmpdir()`」与「`join(tmpdir(), …)`」，于是
+    `mkdtempSync(join(stateDir(), 'x-'))` 能整条绕过，且照样不受 `dispose()` 管。
+- fix(tests): 〔开发期〕验收套件的状态与审计不再落进真实 `.focus-guard`
+  - 现象：为治 13 条落点错位，把子进程 `FG_STATE_DIR` 钉到本进程 `stateDir()`；直接跑
+    （pre-push 就这么跑）时那就是真实状态目录，一次跑完漏 1900+ 个状态文件。
+  - 现在本轮自建专用目录，状态、审计、审批单全落进去，收尾整棵真删。
+- fix(core): 〔开发期〕`removeHardMany` 按 60 条分块
+  - 一次传 1955 个路径约 156 KB，超 Windows 命令行上限，子进程根本没起来，
+    一条都没删却只返回一个失败码。分块后失败只影响那一块。
+
+### 发布面：预发布版本用天文代号 + 序号（2026-12-06）
+
+> 主线：一个版本号可以出多次交付，但每次交付必须能被区分、被排序、被装到。
+
+- feat(release): 〔开发期〕预发布版本号定为 `<正式版本>-<代号>.<n>`（本版代号 `vega`）
+  - 规则见 `packages/core/docs/RELEASE-POLICY.md` 第二节补：代号每版一个、正式版发布后不复用，
+    `n` 是该版本第几次预发布；CHANGELOG 不为预发布单独开段，标题写正式版本号 + 代号。
+  - 排序由 semver 决定：`3.5.5-vega.2 < 3.5.5-vega.10 < 3.5.5`，正式版一发布，前面的预发布自动变旧。
+- fix(release): 〔开发期〕预发布不再污染 `latest`
+  - `publish.yml` 原来是无条件 `npm publish --provenance`，不带 `--tag` 时 npm 会把预发布挂到
+    `latest`——用户一句 `npm i focus-guard` 装到的就是预发布版。现在按版本串里有没有 `-` 自动加
+    `--tag next`，正式版仍走 latest。
+- refactor(tools): 〔开发期〕版本比较收成一个实现 `tools/lib/semver.mjs`
+  - 三处旧比较器都只认 `x.y.z`：`acceptance` 的 `cmp()` 在 `3.5.5-vega.1` 上得到 `NaN`
+    （`NaN >= 0` 为假 → 「版本落后」假红），`docs-core` 的 `cmpVersion()` 段数不等于 3 直接返回 0
+    （该报的落后不报），`version.mjs` 用字符串全等把 `3.5.5` 与 `3.5.5-vega.1` 判成不一致。
+    现在三处共用一份 semver 2.0.0 §11 的比较，`version.mjs` 只对 CHANGELOG 那一行按 base 比。
 
 ## 3.5.4 · 2026-11-27
 

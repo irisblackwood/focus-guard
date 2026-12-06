@@ -27,18 +27,42 @@
 提交前跑一次，不跳步：
 
 ```powershell
-npm run check          # test:all + eval + selftest + bridges，必须全绿
-npm run bench:decision # 判定基准，准确率须为 100%
+npm run gate:fast      # ① 闸：静态判「代码/文档本身成不成立」，约 2s，先跑
+npm run check          # ② 校验 + ③ 客户端检验（含 ①，串行：闸→用例→客户端）
+npm run client:pack    # ④ 打包交付：全绿才产出 dist/*.tgz，指纹写进 AUDIT.log
 ```
 
+改到判定逻辑时另跑一次 `npm run bench:decision`（判定基准，准确率须为 100%）——它不在
+`check` 链里，因为 15 用例 × 10 轮比全量还慢，只在动判定时才有意义。
+
+顺序是硬的（2026-12-05 定）：**开发 → 闸 → 校验 → 客户端检验 → 打包**。三条不许：
+不许跳过闸直接跑全量、不许拿客户端检验替代校验、不许红着打包。详见
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 的「交付流程」节。
+
+闸或校验红了，报告里必须已经有「文件:行号 · 函数 · 原因」——拿不到这三样说明闸门有缺陷，
+补闸门，不要用「再跑一遍看仔细点」代替。
+
+**红之前先分清是哪一种红**（2026-12-05）：默认并发 4 在 Windows 上会因文件句柄争用偶发红
+（`EPERM` on rename、状态文件读写撞车）。同一棵树上单跑该文件绿、并发 1 跑全量也绿，那就是争用，
+不是缺陷；`FG_TEST_CONCURRENCY=1 npm run test:all` 是判定手段，不是修法。
+
 - 新增/修改判定逻辑 → 必须补测试（`packages/core/tests/`），并说明"哪条闸、什么输入、期望决策"
-- **基线对比不要用 `git stash` / `git checkout --`**：本机实测这两条会把被替换的文件送进回收站
-  （一次近百个文件的改动 ≈ 几百条），事后翻回收站会误读成"测试又把源码删了"。改用
+- **基线对比不要用 `git stash` / `git checkout --`**：一次换掉近百个文件，在注入了
+  safe-delete shim 的环境里正好越线（阈值 50），被替换的文件会整批进回收站，事后翻回收站
+  会误读成"测试又把源码删了"。判据是**一次删了多少个**，不是用哪条 API——逐个
+  `unlinkSync` 删 79 个照样中招。改用
   `node packages/core/tools/baseline.mjs -- <命令>`：`git archive HEAD` 导到临时目录再跑，仓内零写入。
 - 要造临时文件/目录 → 一律 `tempDir('tag')` / `tempFile('tag', 'ext')`（`src/core/temp.mjs`），
-  tag 写字面量；不要自己 `mkdtempSync`，`tmp-hygiene` 会红。
+  tag 写字面量；不要自己 `mkdtempSync`（**哪怕根是 `stateDir()`**），`tmp-hygiene` 会红。
   现场有残留时用 `node packages/core/tools/tmp-why.mjs <名字>` 反查是谁造的，
   `--all` 按代次分类（现役 / 12-04 前旧代 / 状态文件）。
+- 要删东西 → 一律 `remove()`（`src/core/delete.mjs`），**不要**在自己模块里写
+  `rmSync` / `unlinkSync` / `rmdirSync`。删除是不可逆动作，散着写必然各说一套：同一个宿主拒绝
+  在 A 处崩掉、在 B 处被静默吞掉、在 C 处记成 `UNKNOWN`（2026-12-05 之前就是这样）。
+  `scratch-scheduler.test.mjs` 会扫 `src/`、`tools/`、`tests/`、`extended/tests` 四棵树，
+  只有 `delete.mjs` 里允许出现这三个 API。**新写的测试同样算数**：2026-12-06 之前测试不在
+  判据范围内，40 个文件约 200 处裸 `rmSync` 在宿主垫片下全变成「挪进回收站」，E 盘积了 3756 条。
+  确属「被测数据/子进程代码串」的行，行尾加 `delete-entry-ok: <理由>` 豁免（可 grep、评审可见）。
 - 改动能力 → 同步 `packages/core/docs/ARCH-MAP.md` 的状态表
 - 改动面向使用者 → 在 `CHANGELOG.md` 的「未发版」节追加一条（**不要**自行 bump 版本）
 - 提交信息用 `fix:` / `feat:` / `docs:` / `test:` / `chore:` 前缀，正文写"为什么"，不写"改了什么"
@@ -52,6 +76,7 @@ npm run bench:decision # 判定基准，准确率须为 100%
 | 引入运行时依赖 | 核心包必须保持零依赖（`packages/core`） |
 | 绕过闸门的"临时捷径"（如注释掉熔断、放宽阈值） | 执法系统最忌讳"为了方便先关掉" |
 | 把 Windows 专用断言改成 `skip` 来骗绿 | 应改为跨平台断言，或标注为观察项 |
+| 绕过 `remove()` 自己删文件 | 不可逆动作必须归一个入口，否则判据与归码分叉，出事时没有单点可查 |
 
 ## 四、界面与语言
 

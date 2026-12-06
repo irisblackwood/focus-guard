@@ -20,6 +20,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
+import { enclosingFunction } from './site-locate.mjs'
 
 /** 原文预览的截断长度：够看清写的是什么，又不至于把终端撑爆。 */
 const SRC_MAX = 120
@@ -128,11 +129,17 @@ export function sourceOf(file, line, root) {
 /**
  * 单条 finding 的渲染，全仓闸门统一走这里。
  *
- * 默认一行：`file:line\t[rule] detail`——沿用既有格式，改动只在"行号变真"。
+ * 默认一行：`file:line · fn()\t[rule] detail`——沿用既有格式，改动只在"行号变真"。
  * `withSource` 时追加一行缩进原文，像 traceback 那样把上下文摆在眼前。
+ *
+ * 函数名（2026-12-05）：报点只有行号时，人还得打开文件找"这行在哪个函数里"，
+ * 于是红一次就要回查一次。带函数名是**一次给全**：位置、所属函数、原因同屏。
+ * 定位走 `site-locate.mjs`（与反查同一套：源码推断，不信栈——V8 会内联薄封装）。
+ * 取不到就只给行号，不编一个函数名出来。
  */
 export function renderFinding(f, { root, withSource = false } = {}) {
-  const head = `${where(f.file, f.line)}\t[${f.rule || f.kind}] ${f.detail}`
+  const fn = root && f.line > 0 ? enclosingFunction(`${f.file}:${f.line}`, root) : ''
+  const head = `${where(f.file, f.line)}${fn ? ` · ${fn}()` : ''}\t[${f.rule || f.kind}] ${f.detail}`
   if (!withSource) return head
   const src = sourceOf(f.file, f.line, root)
   return src ? `${head}\n    │ ${src}` : head

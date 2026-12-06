@@ -25,9 +25,10 @@
  * 单行 `run: node -v && …` 不查：那是 shell 命令拼接，语法由 shell 自己管，且没有块结构
  * 可供定位。块（`run: |`）才是本仓写多行逻辑的地方。
  */
+import { remove } from '../src/core/delete.mjs'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { tempDir } from '../src/core/temp.mjs'
 
 const ROOT = process.cwd()
@@ -74,88 +75,130 @@ export function shellOf(blockText, fileText) {
   return /windows-latest/.test(fileText) ? 'pwsh' : 'bash'
 }
 
-function have(cmd) {
+/**
+ * 解析一段脚本（bash 用）。返回 `[{line, message}]`（块内相对行号），语法无误返回空数组。
+ * 抛错表示解释器不可用——调用方据此 skip，不据此判绿。
+ */
+function parseBash(text, file) {
+  writeFileSync(file, `${text}\n`, 'utf8')
   try {
-    execFileSync(cmd, ['-NoProfile', '-Command', '$PSVersionTable.PSVersion.Major'], { stdio: 'ignore' })
-    return true
-  } catch {
-    try {
-      execFileSync(cmd, ['-c', 'true'], { stdio: 'ignore' })
-      return true
-    } catch {
-      return false
-    }
+    execFileSync('bash', ['-n', file], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+    return []
+  } catch (e) {
+    if (e && e.code === 'ENOENT') throw e
+    const msg = String(e.stderr || e.message || '').trim().split('\n').slice(0, 3).join(' ')
+    return [{ line: 1, message: msg.slice(0, 200) }]
   }
 }
 
 /**
- * 解析一段脚本。返回 `[{line, message}]`（line 是块内相对行号），语法无误返回空数组。
- * 返回 null 表示解释器不可用——调用方据此 skip，不据此判绿。
+ * 全部 pwsh 块**一次调用**解析（2026-12-05）。
+ *
+ * 旧写法是每块 spawn 一次 `pwsh -Command`：实测 pwsh 冷启动约 400ms，4 块就是 1.6s，
+ * 占整道闸的 80%。语法解析本来是无状态纯函数，没有任何理由按块重启解释器——
+ * 那是「一次一件事」的写法，不是判据要求的。
+ *
+ * 判据没变：仍是**每块独立** ParseFile（不是一个文件里拼起来），所以块之间的
+ * 未闭合引号不会串味。只有解释器进程被复用。
+ *
+ * 返回 `Map<文件, [{line, message}]>`；`pwsh` 不存在时抛 ENOENT，由调用方转成 skip。
  */
-function parseScript(shell, text, dir) {
-  const file = join(dir, shell === 'pwsh' ? 'block.ps1' : 'block.sh')
-  writeFileSync(file, `${text}\n`, 'utf8')
+function parsePwshBatch(files) {
+  if (!files.length) return new Map()
+  const list = files.map((f) => `'${f.replace(/'/g, "''")}'`).join(',')
+  const driver = join(dirname(files[0]), 'driver.ps1')
+  writeFileSync(
+    driver,
+    [
+      '$bad = 0',
+      `foreach ($f in @(${list})) {`,
+      '  $e = $null; $t = $null',
+      '  [System.Management.Automation.Language.Parser]::ParseFile($f, [ref]$t, [ref]$e) | Out-Null',
+      '  if ($e.Count -gt 0) { $bad = 1; foreach ($x in $e) {',
+      '    Write-Output ("{0}`t{1}`t{2}" -f $f, $x.Extent.StartLineNumber, ($x.Message -replace "`r?`n", " "))',
+      '  } }',
+      '}',
+      'exit $bad',
+    ].join('\n'),
+    'utf8',
+  )
+  const out = new Map(files.map((f) => [f, []]))
   try {
-    if (shell === 'pwsh') {
-      const script = [
-        '$e = $null; $t = $null',
-        `[System.Management.Automation.Language.Parser]::ParseFile('${file.replace(/'/g, "''")}', [ref]$t, [ref]$e) | Out-Null`,
-        'if ($e.Count -gt 0) { $e | ForEach-Object { Write-Output ("{0}\t{1}" -f $_.Extent.StartLineNumber, $_.Message) }; exit 1 }',
-      ].join('; ')
-      try {
-        execFileSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8' })
-        return []
-      } catch (e) {
-        const out = String(e.stdout || '').trim()
-        if (!out) return [{ line: 1, message: String(e.message || e).slice(0, 200) }]
-        return out
-          .split('\n')
-          .map((l) => l.split('\t'))
-          .filter((p) => p.length === 2)
-          .map(([n, msg]) => ({ line: Number(n), message: msg.trim() }))
-      }
+    execFileSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', driver], { encoding: 'utf8' })
+  } catch (e) {
+    if (e && e.code === 'ENOENT') throw e
+    for (const line of String(e.stdout || '').split('\n')) {
+      const [file, n, ...rest] = line.split('\t')
+      if (!file || !n || !out.has(file)) continue
+      out.get(file).push({ line: Number(n), message: rest.join('\t').trim().slice(0, 200) })
     }
-    try {
-      execFileSync('bash', ['-n', file], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
-      return []
-    } catch (e) {
-      const msg = String(e.stderr || e.message || '').trim().split('\n').slice(0, 3).join(' ')
-      return [{ line: 1, message: msg.slice(0, 200) }]
-    }
-  } finally {
-    rmSync(file, { force: true })
   }
+  return out
 }
 
 const files = existsSync(WF_DIR) ? readdirSync(WF_DIR).filter((f) => /\.ya?ml$/.test(f)).map((f) => join(WF_DIR, f)) : []
 const dir = tempDir('ci')
 const findings = []
-let checked = 0
 const skipped = []
-const havePwsh = have('pwsh')
-const haveBash = have('bash')
+let checked = 0
+
+/** 先把所有块摊平：`{ rel, line, shell, src, body }`。解析阶段一次一份，执行阶段按 shell 归堆。 */
+const jobs = []
+for (const abs of files) {
+  const rel = abs.slice(ROOT.length + 1).replace(/\\/g, '/')
+  const text = readFileSync(abs, 'utf8')
+  for (const block of extractRunBlocks(text)) {
+    const src = block.body.map((b) => b.text).join('\n')
+    if (!src.trim()) continue
+    jobs.push({ rel, line: block.line, body: block.body, src, shell: shellOf(src, text) })
+  }
+}
 
 try {
-  for (const abs of files) {
-    const rel = abs.slice(ROOT.length + 1).replace(/\\/g, '/')
-    const text = readFileSync(abs, 'utf8')
-    for (const block of extractRunBlocks(text)) {
-      const src = block.body.map((b) => b.text).join('\n')
-      if (!src.trim()) continue
-      const shell = shellOf(src, text)
-      if ((shell === 'pwsh' && !havePwsh) || (shell === 'bash' && !haveBash)) {
-        skipped.push(`${rel}:${block.line}（${shell}，本机没有该解析器）`)
-        continue
+  const pwshJobs = jobs.filter((j) => j.shell === 'pwsh')
+  const bashJobs = jobs.filter((j) => j.shell === 'bash')
+
+  // pwsh：写盘 → 一次调用 → 回填
+  const pwshFiles = pwshJobs.map((j, i) => {
+    const f = join(dir, `pw-${i}.ps1`)
+    writeFileSync(f, `${j.src}\n`, 'utf8')
+    return f
+  })
+  try {
+    const errs = parsePwshBatch(pwshFiles)
+    checked += pwshJobs.length
+    pwshJobs.forEach((j, i) => {
+      for (const err of errs.get(pwshFiles[i]) || []) {
+        const at = j.body[Math.max(0, err.line - 1)]?.line ?? j.line
+        findings.push({ file: j.rel, line: at, shell: 'pwsh', message: err.message })
       }
-      checked++
-      for (const err of parseScript(shell, src, dir)) {
-        const at = block.body[Math.max(0, err.line - 1)]?.line ?? block.line
-        findings.push({ file: rel, line: at, shell, message: err.message })
+    })
+  } catch {
+    for (const j of pwshJobs) skipped.push(`${j.rel}:${j.line}（pwsh，本机没有该解析器）`)
+  }
+
+  // bash：`bash -n` 一次只认一个文件（多传的参数会被当成脚本入参），逐块跑，本身很便宜。
+  for (const [i, j] of bashJobs.entries()) {
+    const f = join(dir, `ba-${i}.sh`)
+    try {
+      const errs = parseBash(j.src, f)
+      checked += 1
+      for (const err of errs) {
+        const at = j.body[Math.max(0, err.line - 1)]?.line ?? j.line
+        findings.push({ file: j.rel, line: at, shell: 'bash', message: err.message })
       }
+    } catch {
+      skipped.push(`${j.rel}:${j.line}（bash，本机没有该解析器）`)
+    } finally {
+      remove(f, { force: true })
     }
   }
 } finally {
-  rmSync(dir, { recursive: true, force: true })
+  // 清理失败不许把整条闸带崩（2026-12-05）：宿主的批量删除保护按「一次工具调用累计
+  // 50 次删除」判定，跑在一条长命令链里时，前面的步骤可能已经把这个额度用光——
+  // 这时 `rmSync` 抛的是裸 Error，没接住就整条 gate:fast 退出，真正的结论反而看不到。
+  // 删不掉只是留个临时目录（TTL 会收），不能因为留垃圾就没结论。
+  if (!remove(dir)) console.log('[ci-parity] 临时目录未能删除（宿主删除保护），留给 TTL 回收')
 }
 
 if (AS_JSON) {
@@ -163,7 +206,7 @@ if (AS_JSON) {
   process.exit(findings.length ? 1 : 0)
 }
 
-console.log(`[ci-parity] workflow 脚本 ${checked} 块（pwsh ${havePwsh ? '有' : '无'} / bash ${haveBash ? '有' : '无'}）`)
+console.log(`[ci-parity] workflow 脚本 ${checked} 块已解析${skipped.length ? `，跳过 ${skipped.length} 块` : ''}`)
 if (skipped.length) {
   console.log(`[ci-parity] 跳过 ${skipped.length} 块（本机缺解析器，未判）`)
   for (const s of skipped) console.log(`  ${s}`)

@@ -109,7 +109,7 @@
 |---|---|
 | 文件 | `.ai/PATTERNS.md`，182 字节，mtime **2026-10-07 13:15** |
 | 内容 | 仅标题 + 一行格式说明，**0 条** |
-| 写入方 | 仅两处 `writeFileSync`（`hooks/guard.mjs:1062`、`src/dsh/stopGuard.mjs:185`），**都是"不存在才建"，无一处追加** |
+| 写入方 | 仅两处 `writeFileSync`（`hooks/modes/start.mjs:43`、`src/dsh/stopGuard.mjs:185`），**都是"不存在才建"，无一处追加** |
 | 承诺方 | `constants.mjs:89` 提示词「解除后经验按 `[环境:x][任务:y]` 记入 `.ai/PATTERNS.md`」 |
 
 **三处引用、零追加**——这是「写了但没连上」的第八例（前七例见 `VERSION-PLAN.md` 1.5 节）。

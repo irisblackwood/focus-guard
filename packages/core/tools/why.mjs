@@ -23,8 +23,9 @@
  *   node packages/core/tools/why.mjs --list            # 只列声明顺序
  */
 
-import { readFileSync, rmSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { tempDir } from '../src/core/temp.mjs'
+import { remove } from '../src/core/delete.mjs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -103,7 +104,7 @@ try {
 } catch {
   auditRows = 0
 }
-rmSync(auditDir, { recursive: true, force: true })
+remove(auditDir, { recursive: true, force: true })
 
 const ran = path.filter((p) => !p.offGraph).map((p) => p.id)
 const missing = PRE_STAGE_ORDER.filter((id) => !ran.includes(id))

@@ -36,10 +36,20 @@
  *   node packages/core/tools/tmp-why.mjs --op reap-fail     # 只看看收不掉的那批
  *   node packages/core/tools/tmp-why.mjs --op scan-fail     # 只看没扫到的（与上面不是一回事）
  *   node packages/core/tools/tmp-why.mjs --site harness     # 哪个调用点造得最多（子串匹配）
+ *   node packages/core/tools/tmp-why.mjs --fn sandbox       # 哪个函数造得最多（子串匹配）
  *   node packages/core/tools/tmp-why.mjs --run 15284@...    # 一次运行的全部资源
  *   node packages/core/tools/tmp-why.mjs --gone             # 账本记过、磁盘上已不在的
  *   node packages/core/tools/tmp-why.mjs --since 30m        # 最近 30 分钟
  *   以上都可加 `--json`；`--no-history` 跳过 git 追溯。
+ *
+ * ## 定位到函数（2026-12-05）
+ *
+ * 单条输出给三样东西，回答「哪个文件、哪个模块、哪个函数」：
+ *   · `父文件` —— `文件:行` + 所在函数 + 所属模块；
+ *   · `定位`   —— 最近的 `test('标题')`，匿名测试回调里这条比函数名有用；
+ *   · `←`      —— 转发链的其余帧（`harness.sandbox()` → 测试）。
+ * 函数名**以源码为准**，不以栈为准：V8 会把薄封装内联掉，栈里直接少一帧。
+ * 实现在 `lib/site-locate.mjs`（拆出去是因为本文件曾到 421 行，越过阈值）。
  */
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
@@ -51,6 +61,7 @@ import { explainTempName, readLedger } from '../src/core/tempLedger.mjs'
 import { groupRuns, ledgerGone, queryLedger } from '../src/core/tempQuery.mjs'
 import { stateDir, scratchDir } from '../src/core/tempPath.mjs'
 import { printAll, printGone, printOne, printQuery, printRuns } from './lib/tmp-report.mjs'
+import { contextOf, enclosingFunction } from './lib/site-locate.mjs'
 
 const PKG = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const argv = process.argv.slice(2)
@@ -70,6 +81,7 @@ function opt(name) {
 
 const wantTag = opt('tag')
 const wantSite = opt('site')
+const wantFn = opt('fn')
 const wantRun = opt('run')
 const wantPid = opt('pid')
 const wantKind = opt('kind')
@@ -207,7 +219,12 @@ function reportOne(target) {
   // 产物还在，代码已经删了，唯一能回答"谁当初造的"的地方是提交记录。
   const history = retired && !candidates.length && !noHistory ? gitHistory(e.tag) : []
   // 结论在这里算一次，排版层只负责显示——两个地方各算一遍必然分叉。
-  return { ...e, dir, candidates, history, alive: alive(e.record && e.record.pid), fate: fateOf(e) }
+  // `owner` 来自源码（该行所属函数），比栈更抗内联：V8 会把 `sandbox()` 这类薄封装
+  // 内联掉，栈里直接少了那一帧，而源码不会说谎。
+  const site = e.record && e.record.site
+  const context = site ? contextOf(site, PKG) : ''
+  const owner = site ? enclosingFunction(site, PKG) : ''
+  return { ...e, dir, candidates, history, context, owner, alive: alive(e.record && e.record.pid), fate: fateOf(e) }
 }
 
 /**
@@ -225,6 +242,15 @@ function fateOf(r) {
     return `TTL 回收失败：${r.reapFailed || 'UNKNOWN'}（被占用或权限不足，重试无用，要查谁握着它）`
   }
   if (r.lastEvent === 'dispose') {
+    if (r.deleteFailed === 'SALVAGE_CAP') {
+      // 逐项删有预算：每删一项就是一条回收站记录。超了就停手，剩下的交给 TTL。
+      return '没删干净：逐项删超预算已停手（每项都会在回收站留一条记录），剩下的等 TTL 收'
+    }
+    if (r.deleteFailed === 'BULK_CONFIRM') {
+      // 宿主批量删除保护：不是权限问题，也不是句柄占用，是「一次删太多，要人确认」。
+      // 说成「等 TTL 收」会让人以为机制会自己好——它不会，得人工删或分次删。
+      return '没删掉：宿主的批量删除保护要人工确认（一次删太多），不是泄漏也不是权限问题'
+    }
     if (r.deleteFailed) return `dispose 释放失败：${r.deleteFailed}（当时没删掉，等 TTL 收）`
     if (r.leak) return `dispose 后仍在：${r.leak}（rm 返回了但文件没走，通常是句柄占用）`
     return r.onDisk
@@ -270,7 +296,7 @@ function scanAllZones() {
 }
 
 /** 位置参数 = 不是开关、也不是开关取值的那些。`--tag pre` 里的 `pre` 不算目标。 */
-const VALUED = new Set(['tag', 'site', 'run', 'pid', 'since', 'kind', 'argv', 'cwd', 'op'])
+const VALUED = new Set(['tag', 'site', 'fn', 'run', 'pid', 'since', 'kind', 'argv', 'cwd', 'op'])
 function positional() {
   const out = []
   for (let i = 0; i < argv.length; i++) {
@@ -288,6 +314,7 @@ const targets = positional()
 const hasQuery =
   wantTag !== null ||
   wantSite !== null ||
+  wantFn !== null ||
   wantRun !== null ||
   wantPid !== null ||
   wantKind !== null ||
@@ -317,6 +344,7 @@ if (showRuns) {
     op: wantOp || null,
     tag: wantTag || null,
     site: wantSite || '',
+    fn: wantFn || '',
     run: wantRun || '',
     pid: Number(wantPid) || 0,
     kind: wantKind || '',
@@ -330,6 +358,7 @@ if (showRuns) {
       wantOp ? `op=${wantOp}` : '',
       wantTag ? `tag=${wantTag}` : '',
       wantSite ? `site~${wantSite}` : '',
+      wantFn ? `fn~${wantFn}` : '',
       wantRun ? `run=${wantRun}` : '',
       wantPid ? `pid=${wantPid}` : '',
       wantKind ? `kind=${wantKind}` : '',

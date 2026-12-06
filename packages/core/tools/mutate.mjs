@@ -43,10 +43,11 @@
  */
 
 import { spawnSync } from 'node:child_process'
-import { readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join, dirname, resolve, basename, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { tempDir } from '../src/core/temp.mjs'
+import { remove } from '../src/core/delete.mjs'
 import { buildImportGraph } from './lib/import-graph.mjs'
 import { generateMutants, applyMutant } from './lib/mutation-ops.mjs'
 import { copyRepo } from './lib/repo-copy.mjs'
@@ -302,14 +303,14 @@ function runSurvey() {
       // 串行跑同一副本时，前一个模块的测试会把 `.focus-guard/` 写脏；后一个模块的基线
       // 读到脏状态就红，于是被标成「基线测试未通过」。实测 `core/risk.mjs` 单跑 100%，
       // 在 survey 里却报基线红——**同一份源码两种结论，只能是状态污染**。
-      rmSync(join(work, '.focus-guard'), { recursive: true, force: true })
+      remove(join(work, '.focus-guard'), { recursive: true, force: true })
       process.stderr.write(`[${i + 1}/${plans.length}] ${p.rel} … `)
       const r = runModule(work, g, p)
       rows.push(r)
       process.stderr.write(r.skipped ? '跳过\n' : `${r.score}%\n`)
     }
   } finally {
-    rmSync(work, { recursive: true, force: true })
+    remove(work, { recursive: true, force: true })
   }
   if (SHARD) {
     // 子进程只交数据，排版交给父进程——两边各排一份必然分叉。
@@ -353,7 +354,7 @@ function main() {
   try {
     for (const p of plans) results.push(runModule(work, g, p))
   } finally {
-    rmSync(work, { recursive: true, force: true })
+    remove(work, { recursive: true, force: true })
   }
   process.exit(report(results))
 }

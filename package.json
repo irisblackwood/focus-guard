@@ -11,7 +11,7 @@
     "eval": "node packages/core/tests/threat-eval.mjs packages/core/hooks/guard.mjs",
     "bench": "node packages/core/tests/token-bench.mjs packages/core/hooks/guard.mjs",
     "check": "node packages/core/tests/audit-isolation.mjs --wrap \"npm run check:inner\"",
-    "check:inner": "npm run test:all && npm run eval && npm run eval:dsh && npm run selftest && npm run test:bridges && npm run gate:fast && npm run gate:slow",
+    "check:inner": "node packages/core/tools/check-chain.mjs",
     "ci:parity": "node packages/core/tools/ci-parity.mjs",
     "gate:fast": "node packages/core/tools/gate-fast.mjs",
     "gate:slow": "npm run install:gate",
@@ -21,6 +21,8 @@
     "client:verify": "node packages/core/tools/client-verify.mjs",
     "test:bridges": "node --test packages/extended/tests/bridges.test.mjs",
     "test:eligibility": "node --test packages/core/tests/eligibility.test.mjs",
+    "test:acceptance": "node --test packages/core/tests/acceptance.test.mjs",
+    "test:acceptance:smoke": "node packages/core/tools/acceptance-smoke.mjs",
     "library": "node packages/core/tools/library-build.mjs",
     "chain": "node packages/core/tools/audit-chain.mjs",
     "sentinel": "node packages/core/tools/sentinel.mjs",
@@ -93,7 +95,12 @@
     "docs:refs": "node packages/core/tools/docs-refs.mjs",
     "docs:refs:strict": "node packages/core/tools/docs-refs.mjs --strict",
     "brain:index": "node packages/core/tools/brain-cosmic.mjs --quiet --index-only",
-    "index:stale:check": "node packages/core/tools/index-stale.mjs"
+    "index:stale:check": "node packages/core/tools/index-stale.mjs",
+    "client:path": "node packages/core/tools/client-verify.mjs --as-client",
+    "client:pack": "node packages/core/tools/client-pack.mjs",
+    "tmp:sites": "node packages/core/tools/tmp-sites.mjs --sync",
+    "tmp:sites:check": "node packages/core/tools/tmp-sites.mjs --check",
+    "tmp:why": "node packages/core/tools/tmp-why.mjs"
   },
   "license": "AGPL-3.0-only",
   "engines": {

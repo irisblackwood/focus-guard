@@ -12,10 +12,11 @@
  *
  * 硬纪律：**自检永远只写 tmpdir()，绝不碰真实工作区**（FG_CASE_FILE 重定向 + 真实卷宗未触碰断言）。
  */
-import { writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs'
+import { writeFileSync, readFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { tempDir } from '../src/core/temp.mjs'
+import { remove } from '../src/core/delete.mjs'
 import { REPO_ROOT } from './lib/local-paths.mjs'
 
 // —— 卷宗隔离：自检**永远只写临时目录**，绝不碰真实工作区 ——
@@ -491,7 +492,7 @@ console.warn('== 测试 C：fail-open ==')
   } catch (error) {
     isolated = error instanceof SyntaxError
   } finally {
-    rmSync(dirname(bad), { recursive: true, force: true })
+    remove(dirname(bad), { recursive: true, force: true })
   }
   check('语法错误模块在 import 层抛错、可被加载方捕获', isolated)
 }
@@ -530,7 +531,7 @@ console.warn('== 装机 cordis 冒烟（可选） ==')
 {
   let cleaned = 0
   try {
-    rmSync(guardStatePath(SELFTEST_SID), { force: true })
+    remove(guardStatePath(SELFTEST_SID), { force: true })
     cleaned = 1
   } catch {
     /* 删不掉不致命：唯一 sid 保证下次不会读到它 */

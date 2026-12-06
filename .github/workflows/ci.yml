@@ -64,14 +64,11 @@ jobs:
       - name: 安装自检（静态：生命周期脚本 / 补丁 / 入口 / engines.dsh / 交付面路径与死链）
         run: node packages/core/tools/install-check.mjs --strict
 
-      - name: 打包 → 解包 → 客户版验收
-        shell: pwsh
-        run: |
-          $tgz = (npm pack ./packages/core --pack-destination $env:RUNNER_TEMP | Select-Object -Last 1).Trim()
-          $dir = Join-Path $env:RUNNER_TEMP 'pkg'
-          New-Item -ItemType Directory -Path $dir | Out-Null
-          tar -xzf (Join-Path $env:RUNNER_TEMP $tgz) -C $dir
-          node packages/core/tools/client-verify.mjs --root (Join-Path $dir 'package')
+      # `--as-client` 自己做 pack → 解包 → 在包外 cwd 跑：包只有 `files` 白名单里的文件，
+      # 临时根在系统目录，`FG_*` / `DSH_HOME` 不继承开发机。手工 pwsh 那套（pack / tar / --root）
+      # 已经被这一步覆盖，且少了「三条命令之间解包目录名写错」的余地。
+      - name: 客户路径验收（pack → 解包 → 包外 cwd）
+        run: node packages/core/tools/client-verify.mjs --as-client
 
   # 跨平台观察项：只在**手动触发**时跑。已知会红（Windows 专用断言未平台化），
   # 目的是需要时快速看到「还差哪些用例才能跨平台」，而不是每次推送都给一个红叉。

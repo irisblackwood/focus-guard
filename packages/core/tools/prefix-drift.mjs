@@ -25,8 +25,9 @@
 
 import { basename, dirname, join } from 'node:path'
 import { createHash } from 'node:crypto'
-import { rmSync } from 'node:fs'
+import {  } from 'node:fs'
 import { tempDir } from '../src/core/temp.mjs'
+import { remove } from '../src/core/delete.mjs'
 import { decodeSession, firstDiff, textOfMessage, walkSessionFiles } from './lib/sessionDump.mjs'
 import { sessionsDirOrExit } from './lib/local-paths.mjs'
 import { attachPanel, runCost } from './lib/prefix-cost.mjs'
@@ -170,7 +171,7 @@ async function runAB() {
   else process.env.FG_WORKSPACE_FILE = savedWs
   if (savedAudit === undefined) delete process.env.FG_AUDIT_FILE
   else process.env.FG_AUDIT_FILE = savedAudit
-  rmSync(TMP, { recursive: true, force: true })
+  remove(TMP, { recursive: true, force: true })
   return { turns: TURNS, before: a, after: b }
 }
 

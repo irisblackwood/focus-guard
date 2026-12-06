@@ -60,7 +60,11 @@ export const SUPPORT_MODULES = [
       'packages/core/tools/smells.mjs',
       'packages/core/tools/selftest.mjs',
       'packages/core/tools/gate-fast.mjs',
+      'packages/core/tools/check-chain.mjs',
+      // 验收套件的冒烟子集：与 check-chain 同一件事（把该跑的跑起来），只是范围小。
+      'packages/core/tools/acceptance-smoke.mjs',
       'packages/core/tools/client-verify.mjs',
+      'packages/core/tools/client-pack.mjs',
       'packages/core/tools/mutate.mjs',
       'packages/core/tools/lib/mutation-ops.mjs',
       'packages/core/tools/lib/repo-copy.mjs',
@@ -162,6 +166,9 @@ export const SUPPORT_MODULES = [
       'packages/core/tools/lib/delivery-surface.mjs',
       'packages/core/tools/manifest-sync.mjs',
       'packages/core/tools/version.mjs',
+      // 版本比较（含预发布语义）：version.mjs / docs-core / 验收套件共用一份，
+      // 与「版本一致」是同一件事，放一起才会一起变。
+      'packages/core/tools/lib/semver.mjs',
       'packages/core/tools/release.mjs',
       // 发布确认：与 release.mjs 同一件事的两端（发出去 / 发成功没），放一起才会一起变。
       'packages/core/tools/registry-check.mjs',

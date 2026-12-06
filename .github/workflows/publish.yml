@@ -121,8 +121,19 @@ jobs:
         run: |
           # 判绿看的是**registry 的 201 回执**，不是「命令没报错」。npm 在收到写入后才打印
           # `+ focus-guard@<v>`；没有这一行就说明只是退出了 0，不能当发成功。
+          #
+          # 2026-12-06：**预发布走 next 通道**。版本串里带 `-`（`3.5.5-vega.1`）时，
+          # 不加 `--tag` 的话 npm 会把它挂到 `latest`——用户一句 `npm i focus-guard`
+          # 就装到了预发布版。正式版（`3.5.5`）不带该参数，仍是 latest。
           $v = node -p "require('./package.json').version"
-          $out = (npm publish --access public --provenance 2>&1 | Out-String)
+          $pub = @('publish', '--access', 'public', '--provenance')
+          if ($v -match '-') {
+            $pub += @('--tag', 'next')
+            Write-Output "预发布版本 $v → dist-tag next"
+          } else {
+            Write-Output "正式版本 $v → dist-tag latest"
+          }
+          $out = (npm @pub 2>&1 | Out-String)
           $code = $LASTEXITCODE
           Write-Output $out
           if ($code -ne 0) { Write-Error "npm publish 失败（exit $code）"; exit 1 }

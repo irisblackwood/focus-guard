@@ -17,7 +17,7 @@ import { join, dirname, delimiter } from "node:path";
 import { execFileSync } from "node:child_process";
 import { hostname } from "node:os";
 import { buildEnvMap, droppedAlternatives } from "./lib/envMap.mjs";
-import { osLabel, probeShellDetails } from "../src/core/env.mjs";
+import { osLabel, probeShellDetails, timeZone } from "../src/core/env.mjs";
 
 // PATH 补全：宿主进程的 PATH 可能是启动时的旧快照，补上常见安装位置后再探测（只影响本脚本）。
 // 注意：这不是"假设装在 C 盘"——只是把 scoop/winget 的 shim 目录补进 PATH，探不到就当没有。
@@ -137,6 +137,10 @@ const streak = changed ? 0 : Math.min((prev?.probe?.streak || 0) + 1, 12);
 const ttlMs = Math.min(TTL_FIRST * 2 ** streak, TTL_CEIL);
 
 const sessionShell = String(argOf("--shell") || "").trim();
+// 时区与操作系统/终端同属「这台机器长什么样」，一起校验、一起给模型（2026-12-05）。
+// 为什么必须在这里：临时资源名里的时间是**用户时区**，模型要判断「这是刚才那次跑的吗」
+// 就得拿到同一个时区；只写进账本的话，模型只能猜，猜错就会把今天下午的产物当成昨天早上的。
+const tz = timeZone();
 const fingerprint = {
   schema: 2,
   machine,
@@ -147,6 +151,10 @@ const fingerprint = {
     shell: sessionShell || shells[0]?.id || "unknown",
     shellSource: sessionShell ? "session" : "probe",
     encoding: detectEncoding(),
+    timeZone: tz.tz,
+    utcOffsetMin: tz.offsetMin,
+    timeZoneOk: tz.valid,
+    ...(tz.valid ? {} : { timeZoneWhy: tz.why }),
   },
   shells,
   // 同一条命令在不同实现上的语法差异（BSD sed 的 -i 要后缀、BSD grep 无 -P、GNU find 有 -printf）。
@@ -173,6 +181,7 @@ const shellText = shells.map((s) => `${s.id}(${s.origin === "builtin" ? "自带"
 console.log(`env-fingerprint：${out}`);
 console.log(`  机器 ${machine.id} · ${machine.host} · ${fingerprint.platform.osLabel}`);
 console.log(`  执行体 ${fingerprint.platform.shell}（来源 ${fingerprint.platform.shellSource}）/ 可用 ${shellText}`);
+console.log(`  时区 ${tz.label}${tz.valid ? "" : "（未校验，退 UTC）"}`);
 console.log(`  编码 ${fingerprint.platform.encoding} / 下次重探 ${fingerprint.probe.nextAt}（${Math.round(ttlMs / 3600e3)}h，连续未变 ${streak} 次）`);
 console.log(`  命令语法 ${Object.entries(commands).map(([k, v]) => `${k}=${v.impl}${v.version ? " " + v.version : ""}`).join(" ") || "-"}`);
 console.log(`  可用工具 ${available.join(" ") || "-"}`);

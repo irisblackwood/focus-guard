@@ -121,7 +121,20 @@ function saveCase(record, file) {
   mkdirSync(dirname(file), { recursive: true })
   const tmp = `${file}.tmp`
   writeFileSync(tmp, `${JSON.stringify(record, null, 2)}\n`)
-  renameSync(tmp, file)
+  // Windows 上 rename **覆盖已存在文件**时，目标被 AV / 索引器持有就抛 EPERM（偶发 EBUSY）。
+  // 与内容无关，等几十毫秒就过——实测全量并发下会随机红一条（2026-12-05：
+  // `case-tool.test.mjs` 的 EPERM，单跑不复现）。重试两次；仍失败就抛，不吞——
+  // 吞掉会留下半份卷宗，比红一次坏得多。
+  for (let i = 0; ; i += 1) {
+    try {
+      renameSync(tmp, file)
+      return
+    } catch (e) {
+      const code = e && e.code
+      if (i >= 2 || (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES')) throw e
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 * (i + 1))
+    }
+  }
 }
 
 /** 展平成带序号的行：指令残片 / 约束 / 下一步 各自编号，用前缀区分。

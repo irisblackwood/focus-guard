@@ -15,9 +15,10 @@
 
 import { decodeSession as decode, walkSessionFiles } from './lib/sessionDump.mjs'
 import { sessionsDirOrExit } from './lib/local-paths.mjs'
-import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { remove } from '../src/core/delete.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const CORE = join(HERE, '..')
@@ -122,7 +123,7 @@ for (const { f } of files) {
   }
 }
 
-if (existsSync(OUT)) rmSync(OUT, { recursive: true, force: true })
+if (existsSync(OUT)) remove(OUT, { recursive: true, force: true })
 mkdirSync(OUT, { recursive: true })
 
 fixtures.forEach((fx, i) => {

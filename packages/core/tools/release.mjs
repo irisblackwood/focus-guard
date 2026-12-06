@@ -97,25 +97,6 @@ function changelogSection(version) {
   return { title: lines[start], body: lines.slice(start + 1, end).join('\n').trim() }
 }
 
-/**
- * Release 正文：CHANGELOG 段的快照，但「发布状态」这一行不能照抄。
- *
- * `--go` 那一刻该段写的必然是「未发布」——发之前事实如此，提前改成「已发布」才是假话。
- * 照抄的结果是：发布页上永远写着「未发布」。2026-11-26 的 `v3.5.3` 就是这样：
- * Release 建在 14:16，正文第一句是「发布状态：**未发布**——按攒批规则留在树上」，
- * 而同一时刻 tag / Release / npm 三面齐平（link 见 CHANGELOG 3.5.3 段）。
- * 更糟的是快照会跟着过期：11-30 把该段「影响面」从「全部开发期」更正为「十条 3.5.2」，
- * 发布页仍是旧话——**发布页没有版本控制，更正它只能靠命令**（`--notes`）。
- */
-function releaseNotes(body) {
-  const settled =
-    '> 发布状态：**随本 Release 发布**——npm 由 `publish.yml` 触发（OIDC + provenance），四面核对 `npm run release:status`。'
-  return body
-    .split(/\r?\n/)
-    .map((l) => (/^>\s*发布状态[：:]/.test(l) && /未发布/.test(l) ? settled : l))
-    .join('\n')
-}
-
 const cmp = (a, b) => {
   const pa = String(a).split('.').map(Number)
   const pb = String(b).split('.').map(Number)

@@ -1,6 +1,6 @@
 # 架构与机制（ARCHITECTURE）
 
-> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-12-04
+> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-12-06
 >
 > 3.4 D1：从 README 迁出的机制正文（触发层/处罚/预算/卷宗/监察/审批/资格/委派/运行面/配置/工作原理/测试/双包/边界）。
 > README 只保留入口；这里回答「怎么运作」。法条原文仍以 RULES.md 为准。
@@ -433,6 +433,47 @@ fg case --drop 2               # 删除第 2 条；先整份备份到 archive/ca
 - **面板对账（2026-11-20 首次生效）**：`panel-runs.json` 有 3 条 10-22 的记录，修完 `--cost` 的选样后能匹配到 2 条（`002c143b`、`a38d308d`）。实测 **550,918 tok / 缓存读 478,336（命中 86.8%）**，`实测/est4` = **1.13x / 1.14x**——「字符/4」在中文场景下**低估约 13%**，所以上面 0.43% 的 est4 值真实量级约 0.49%（校准样本只有 n=2，别外推）。面板数字仍只能人工从宿主抄（`collect-panel.mjs --init` 生成模板）。命中率分母统一用**输入**（`cacheRead/(cacheRead+uncached)`），不含 output——与 `collect-panel.mjs` 同口径。
 - **取证**：`npm run prefix:drift --strict`——工具表与首条 user 段多版本即 exit 1；系统段默认只报（熔断告知与换会话交接会合法地变一次），要看严加 `--fail-on-system`。它是探针不是闸门：输入是本机会话落盘，CI 上无从复现。
 
+## 交付流程（2026-12-05 定）
+
+四段，顺序即语义：**开发 → 闸 + 校验 → 客户端检验 → 打包交付**。前一段绿了才进下一段。
+
+1. **开发**——写完。
+2. **闸**（`npm run gate:fast`，约 1s）——判「这段代码、这份文档本身成不成立」。
+   十六道静态闸并发 4（全是只读判据），第一道红即不再派新步。它便宜，所以排最前：
+   文件本身就不成立时，不该先花 20 秒跑完用例才知道。
+3. **校验**（`npm run test:all` 及其后的 eval / selftest / bridges）——判「行为变没变」。4. **客户端检验**（`npm run client:path`）——判「装出来的包在用户机器上成不成立」。
+   它自己 pack → 解包到系统临时目录 → 在包外 cwd 跑，验的是**包**，不是源码树。
+5. **打包交付**（`npm run client:pack`）——前三段全绿才产出 `dist/*.tgz`，
+   并把 `名字 + sha256 + 文件数` 写进 `AUDIT.log`（`client-pack` 事件）。
+
+三条不许，都是踩过的：
+
+- **不许跳过闸直接跑全量**：5 秒能判的，不值得等 40 秒。
+- **不许拿客户端检验替代校验**：`client:path` 验的是包能不能装、装了能不能跑，
+  它不看行为是否改变；拿它顶替全量，等于把「行为回归」这一层整个省掉。
+- **不许红着打包**：`client:pack` 脚本内先跑 `npm run check`，红即退出、不产出 tgz；
+  手敲 `npm pack` 不在此列——那属于绕过闸门，按法规须先批示。
+  这一趟的全量**文件级并发固定 1**：默认 4 在 Windows 上会因句柄争用偶发红，日常 18s /
+  交付 54s 是刻意的取舍（日常要快，交付要一次就对）。
+
+**同一棵树只验一次（2026-12-05）**：`client:pack` 内部本来就要跑 `npm run check`，
+人却在它前面又手跑一次——同一条链两遍，76s 变 152s，一次交付拖成五分钟。
+判据不能靠「记得别跑两遍」，改成工作树指纹：`check` 绿了就把 `git write-tree` 的结果
+写进 `.focus-guard/verify-stamp.json`；`client:pack` 先算同一个 hash，一致就跳过校验，
+不一致（改一个字也算）照跑。取不到 hash（无 git）时一律照跑——宁可慢，不可漏。
+于是「改完 → `npm run client:pack`」是**一条命令、约 40 秒**，不再有第二遍。
+
+**全链编排（2026-12-05 晚）**：`check:inner` 从一条 `&&` 串改成 `tools/check-chain.mjs`。
+串行里最大的两段互不相干却要排队（全量 21s、eval 7s），全链 36s 里有 7 秒纯在等 eval。
+现在只有两处顺序是语义要求——`gate:fast` 必须最先（文件本身不成立时不该先跑用例）、
+`gate:slow` 必须最后且独占（它装进真实 DSH profile，与别人并跑会互相踩）——中间六段并发。
+实测 **36s → 25s**。`FG_CHAIN_SERIAL=1` 退回串行（复现偶发红时用）。
+
+报错口径（2026-12-05 定）：**闸与校验报错必须一行给全「文件:行号 · 函数 · 原因」**，
+不得让人二次回查。静态闸走 `renderFinding`（函数名由 `site-locate.mjs` 从源码推断，
+不信栈——V8 会内联薄封装）；测试走 `audit-isolation` 的失败清单（函数名取栈里
+第一个非测试框架的用户帧）。取不到函数名就只给行号，**不编一个出来**。
+
 ## 测试与质量闸
 
 ```bash
@@ -446,7 +487,7 @@ npm run bench:decision                               # 判定基准：15 用例�
 npm run bench:tasks                                  # 任务测试：50 组真实任务串 → 组通过率/误伤/漏拦
 npm run bench:cost                                   # 成本基准：读台账【五】与 AUDIT.log → token/USD/拦截/误伤比
 npm run check                                        # 全链：测试 + eval + selftest + 静态闸 + 真装（pre-push 跑的就是它）
-npm run gate:fast                                    # 只跑静态闸（约 5s，pre-commit 跑的就是它）
+npm run gate:fast                                    # 只跑静态闸（约 1s，pre-commit 跑的就是它）
 npm run gate:slow                                    # 真装一遍（npm pack + dsh plugin add；发布前/check 才跑）
 npm run library                                      # 派生积木构建（默认 --src .ai/library --out .ai/output/library，幂等）
 npm run chain -- <AUDIT.log路径> [--mermaid]         # 执法档案因果树渲染
@@ -456,6 +497,38 @@ npm run focusguard -- approve <id>                   # 人类在终端批准该�
 npm run focusguard -- list                           # 已批准未消费的请求
 npm run test:bridges                                 # 扩展包桥测试（单独跑）
 ```
+
+### 端到端用例的并发（2026-12-05 定）
+
+`acceptance.test.mjs` 一个文件 102 个用例、480 次真进程调用，此前占全轮 90% 的时间。
+两次提速，判据都没动（仍是真进程、真 CLI、真 exit code）：
+
+- **`spawnSync` → `spawn`**：`spawnSync` 会把事件循环堵死，套件内的并发度被锁成 1。
+  换成异步 `spawn` 后单次成本不变（本机均 61ms），但才谈得上并发。
+- **`describe(..., { concurrency: CONC })`**：19 个套件逐个跑、套件内并发。
+  `CONC` 默认 8，`FG_ACCEPTANCE_CONCURRENCY=1` 退回串行（要复现偶发红时用）。
+
+实测（本机 20 核）：单文件 33.7s → **14.0s**；全量日常 34s → **18s**，交付趟 76s → **54s**。
+
+并发后必须补的两处隔离，否则是新的假红来源：
+
+- **审批目录按 runner 分**：`FG_APPROVAL_DIR` 原先全文件一个，两个用例同时触发
+  rm-rf 会互相顶掉待批单。现在「每轮一个根、每 runner 一个子目录」。
+- **`NODE_OPTIONS` 置空**：宿主注入的删除垫片每次多花 ~8ms 启动，还把真删除改成
+  「挪回收站」——与 CLI 真实行为不符。测试子进程不要垫片。
+
+**删除与回收站（2026-12-05 定）**：宿主垫片把 `rmSync` 改成「移入回收站」，而测试删的
+全是自己造的 `fg-t-*` 沙箱——账本记着「已删」、磁盘上还在，统一调度的账永远对不上
+（实测一轮全量能在 E: 回收站留 1800+ 条）。两条判据：
+
+- **产生侧**：测试子进程统一带 `CODEBUDDY_SAFE_DELETE_ENABLED=0`（垫片第 25 行的总开关），
+  删自己的沙箱就是真删。
+- **清理侧**：`delete.mjs::removeHard` 是唯一「关掉保护再删」的出口，只用于沙箱与临时产物，
+  不碰用户数据；`audit-isolation` 收尾用它，不再自己拼 `rmSync`。
+- **判据侧**：`check-chain` 收尾数一遍回收站，**本仓库路径的条目跑前跑后必须一样多**。
+  这条判据是必须的：`dispose()` 判「删没删掉」用 `existsSync(原路径)`，而垫片干的正是
+  「让原路径消失」——两者同构，所以 1015 条断言一条都不会红，1800 条垃圾在回收站里躺着
+  也没人报。观测对象换成本身，才能红。
 
 ### 测试夹具的公共集（2026-11-30 立，2026-12-04 合一）
 
@@ -585,7 +658,7 @@ node packages/core/tools/tmp-why.mjs --since 30m
 
 - **CI**：每次推送/PR 自动跑验收 + 对抗评测（[.github/workflows/ci.yml](../.github/workflows/ci.yml)）。Windows 必过；Linux/macOS 为观察项（验收里仍有数处 Windows shell 检测用例未平台化），Node 18.20 / 20 / 22 矩阵。**CI 不是发布闸**——它只跑这个快速子集，整条 `npm run check`（eval:dsh / selftest / privacy / manifest / docs:lint / lint / smells / schema:verify）只在 `publish.yml` 跑；两边不是同一条命令，别拿 CI 绿当发布依据（2026-11-08 定）；
 - **闸门挂在提交上，不挂在记性上（2026-11-26）**：闸门要人「记得跑」，等于大部分时候没跑。两个钩子分工，把「每次改动都跑一遍」变成不必记性的动作——
-  - **pre-commit（约 5s）**：先重生成 `docs/STATUS.md` / `docs/MODULES.md` 并 `git add`，再跑 `npm run gate:fast`（privacy / quality:audit / manifest / docs:lint / modules:audit / lint / legacy / smells / schema:verify / install:check / docs:drift / docs:refs 十二条静态闸），**不过即阻止提交**。挡的是「这段代码或这份文档本身就不成立」，改完当场就能改；
+  - **pre-commit（约 1s）**：先重生成 `docs/STATUS.md` / `docs/MODULES.md` 并 `git add`，再跑 `npm run gate:fast`（privacy / quality:audit / manifest / docs:lint / modules:audit / lint / legacy / smells / schema:verify / install:check / docs:drift / docs:refs 十二条静态闸），**不过即阻止提交**。挡的是「这段代码或这份文档本身就不成立」，改完当场就能改；
   - **pre-push**：跑 `npm run check`（上面那套 + 测试 + 对抗评测 + `gate:slow`），不过即阻止推送，结果留痕 AUDIT.log（`ci-pre-push` 事件）。挡的是「行为变了」，代价高，所以放推送。
   - **真装不进 fast 闸**（2026-11-26）：`install:gate` 会 `npm pack` 并在 `~/.dsh/profiles` 里建一个真实 profile 再拆掉，且依赖 dsh / pnpm / 网络。本机热缓存实测 1.1s——**不是因为它慢才拆**，是因为提交闸在不同机器上做的事不同（无 dsh 直接跳过）、会写 $HOME、冷环境成本不受控。拆成 `gate:slow`，静态的 `install:check` 留在 fast 闸里挡根因（install 系脚本 / engines.dsh / bundles 字段）。
   - 清单只有一份：`check:inner` = 测试类 + `gate:fast` + `gate:slow`，两个入口共用同一串静态闸，不各抄一份（抄两份必然分叉）。

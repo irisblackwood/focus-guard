@@ -42,11 +42,12 @@
  *   node tools/install-check.mjs --install    # 再加一次真装
  *   node tools/install-check.mjs --strict     # 有任何 finding 即 exit 1
  */
-import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, readFileSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { stateDir } from '../src/core/tempPath.mjs'
 import { tempDir } from '../src/core/temp.mjs'
+import { remove } from '../src/core/delete.mjs'
 import { auditDeliverySurface } from './lib/delivery-surface.mjs'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -105,7 +106,7 @@ function acquireLock() {
 
 function releaseLock() {
   try {
-    rmSync(LOCK, { force: true })
+    remove(LOCK, { force: true })
   } catch {
     /* 释放失败不影响判定 */
   }
@@ -229,7 +230,7 @@ function checkInstall(pkg) {
     }
     // 仓库与系统临时目录可能不在同一个盘，rename 会 EXDEV——复制后删原件。
     copyFileSync(join(ROOT, packed), join(tmp, packed))
-    rmSync(join(ROOT, packed), { force: true })
+    remove(join(ROOT, packed), { force: true })
     // 必须用**绝对路径**：`dsh plugin` 会把 pnpm 的 cwd 切到 profile 目录，
     // 相对路径的 tarball 在那里解析不到——pnpm 静默装了个空，bundles 自然没有。
     // Windows 上走 shell，路径要自己加引号（Node 在 shell 模式下不做转义）。
@@ -260,13 +261,13 @@ function checkInstall(pkg) {
     // 清理失败不改变判定，但也不能吞得无声无息：留一行 note，下次才知道地上有垃圾。
     if (profileDir) {
       try {
-        rmSync(profileDir, { recursive: true, force: true })
+        remove(profileDir, { recursive: true, force: true })
       } catch (e) {
         notes.push(`profile 现场未拆净（${profileDir}）：${e.code || e.message}`)
       }
     }
-    rmSync(tmp, { recursive: true, force: true })
-    if (packed && existsSync(join(ROOT, packed))) rmSync(join(ROOT, packed), { force: true })
+    remove(tmp, { recursive: true, force: true })
+    if (packed && existsSync(join(ROOT, packed))) remove(join(ROOT, packed), { force: true })
   }
 }
 

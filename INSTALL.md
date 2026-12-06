@@ -1,6 +1,6 @@
 # 司会 Keepward 安装指南（v3.5.4）
 
-> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-12-05
+> **状态**：权威 · 适用版本 3.5.4 · 最后核对 2026-12-06
 
 前置要求：Node.js ≥ 18.17（引擎零依赖，仅用内置模块；与 `package.json` 的 `engines` 一致）。逐行验证：
 
@@ -119,7 +119,7 @@ DSH 有**两条路，二选一、互斥**——两条都监听同一条 pre-exec
 ### 2A. 原生插件（推荐）
 
 ```text
-1) 装（三选一，<name> 换成你的 profile 名，如 web / desktop）
+1) 装（四选一，<name> 换成你的 profile 名，如 web / desktop）
 
    ① 普通用户：从 npm 装。最短，带 provenance 签名，版本 = 最近一次发版
       dsh plugin --profile <name> add focus-guard
@@ -130,13 +130,18 @@ DSH 有**两条路，二选一、互斥**——两条都监听同一条 pre-exec
    ③ 改这个仓库：本地目录
       dsh plugin --profile <name> add E:\focus-guard-main\packages\core
 
+   ④ 客户版 tarball（离线交付，不经 npm 源）
+      dsh plugin --profile <name> add file:E:\交付\focus-guard-3.5.5.tgz
+
 2) 重启 DSH 会话生效。
 ```
 
 要点：
 
-1. **三种写法装的是同一个包，差别只在版本来源**：npm = 最近一次发版（当前 3.5.4）；
-   `github:` = `main` 最新（可能领先已发布版本）；本地目录 = 你手上这份。
+1. **四种写法装的是同一个包，差别只在版本来源**：npm = 最近一次发版（当前 3.5.4）；
+   `github:` = `main` 最新（可能领先已发布版本）；本地目录 = 你手上这份；
+   本地 tarball = 某个具体构建的成品，**内容按 sha256 认，不按版本号认**——开发期
+   同一个 3.5.5 可以打出内容不同的包，版本号相同不代表同一份东西。
    `dsh plugin` 是 pnpm 的包装，`add` 后面就是 pnpm spec，所以裸包名天然合法。
 2. **② 为什么必须带 `#path:/packages/core`**：本仓是 monorepo，仓库根的 `package.json` 不是插件包，
    插件在 `packages/core`。不指子目录会装到空壳。① 和 ③ 不需要，因为它们的入口本来就是包。
@@ -237,6 +242,9 @@ marketplace 清单：.agents/plugins/ → .claude-plugin/ → .cursor-plugin/ �
 - 原因：宿主运行的是**插件安装副本**，改源码不会自动生效；DSH 原生插件则看 profile 的 `node_modules` 里装的是不是新版本。
 - 修复：ZCode → 插件市场 → 刷新 → 更新 FocusGuard（必要时移除市场再重新添加）；DSH → `dsh plugin --profile <name> add focus-guard@<版本>` 或在插件面板更新；确认副本目录出现新版本号后重开会话。
 - 自检：`node packages/core/tools/version.mjs` 打印 10 处版本面并校验一致（不一致 exit 1）；`node --test packages/core/tests/acceptance.test.mjs` 全绿即源码各清单（含 lock）与 CHANGELOG 最新条目一致。**不再有 SessionStart「部署版本核验」注入**——该注入已在 2026 年移除，以 `version.mjs` 与实际安装副本为准。
+- **同一版本号换了包体**（客户版重建，2026-12-05 实测）：`file:` 依赖按锁文件里的 `integrity` 复用缓存，
+  连 `pnpm install --force` 都未必重读——要删掉 profile 下的 `node_modules` 与 `pnpm-lock.yaml` 才会吃到新包。
+  认构建请对 `sha256sum focus-guard-X.Y.Z.tgz`，不要只看版本号。
 
 ## 四、卸载
 

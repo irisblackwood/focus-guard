@@ -32,7 +32,7 @@
  *   node packages/core/tools/brain.mjs --out <path>    # 换产物路径（试生成用）
  */
 
-import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -42,6 +42,7 @@ import {
 import { syncDocs } from "./lib/brain-docs.mjs";
 import { distill } from "./memory-distill.mjs";
 import { openInBrowser } from "./lib/open.mjs";
+import { remove } from '../src/core/delete.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /* 数据根跟着**工作区**走，不跟包安装位置（2026-11-11）。
@@ -235,7 +236,7 @@ function main() {
   const now = Date.now();
   const cfg = loadConfig(o.config);
 
-  if (o.rebuild && existsSync(o.index)) rmSync(o.index, { force: true });
+  if (o.rebuild && existsSync(o.index)) remove(o.index, { force: true });
   const idx = o.rebuild ? emptyIndex() : loadIndex(o.index);
 
   if (o.unknown) {

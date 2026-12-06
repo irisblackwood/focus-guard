@@ -45,9 +45,10 @@
  * 退出码：恒 0（清洁失败不该让任何事失败）
  */
 
-import { existsSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { remove } from '../src/core/delete.mjs'
 
 /** 运行期产物：安装副本里出现即误打包。目录名在 README 中已公开。 */
 const DIRS = ['.focus-guard', '.ai', 'self-improvement']
@@ -119,7 +120,7 @@ function main() {
   const hits = [...DIRS, ...FILES].map((n) => join(root, n)).filter((p) => guarded(root, p))
   if (!hits.length) return
   const names = hits.map((p) => relative(root, p).replace(/\\/g, '/'))
-  if (!DRY) for (const p of hits) rmSync(p, { recursive: true, force: true })
+  if (!DRY) for (const p of hits) remove(p, { recursive: true, force: true })
   process.stdout.write(
     `[sweep] ${DRY ? '会清理' : '已清理'} ${names.length} 项误打包的运行期产物：${names.join(' / ')}\n` +
       '[sweep] 原因：安装副本里不该有开发机的数据。脑会从 0 开始长，法条随文档重新读入。\n',

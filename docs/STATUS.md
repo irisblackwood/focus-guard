@@ -12,14 +12,14 @@
 
 | 文档 | 状态 | 适用版本 | 最后核对 | 距今天数 | 落后 |
 |---|---|---|---|---|---|
-| [`CHANGELOG.md`](../CHANGELOG.md) | 权威 | 3.5.4 | 2026-12-05 | 1 | 0 |
-| [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) | 权威 | 3.5.4 | 2026-12-04 | 2 | 0 |
+| [`CHANGELOG.md`](../CHANGELOG.md) | 权威 | 3.5.4 | 2026-12-06 | 0 | 0 |
+| [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) | 权威 | 3.5.4 | 2026-12-06 | 0 | 0 |
 | [`docs/BOUNDARY.md`](../docs/BOUNDARY.md) | 权威 | 3.5.4 | 2026-12-04 | 2 | 0 |
 | [`docs/DESIGN-CONSTRAINTS.md`](../docs/DESIGN-CONSTRAINTS.md) | 权威 | 3.5.3 | 2026-11-30 | 6 | 0 |
 | [`docs/INDEX.md`](../docs/INDEX.md) | 权威 | 3.5.4 | 2026-12-04 | 2 | 0 |
 | [`docs/MODULES.md`](../docs/MODULES.md) | 权威 | 3.5.5 | 2026-12-06 | 0 | 0 |
 | [`docs/README.md`](../docs/README.md) | 权威 | 3.5.4 | 2026-12-04 | 2 | 0 |
-| [`INSTALL.md`](../INSTALL.md) | 权威 | 3.5.4 | 2026-12-05 | 1 | 0 |
+| [`INSTALL.md`](../INSTALL.md) | 权威 | 3.5.4 | 2026-12-06 | 0 | 0 |
 | [`packages/core/docs/ARCH-MAP.md`](../packages/core/docs/ARCH-MAP.md) | 权威 | 3.5.4 | 2026-12-05 | 1 | 0 |
 | [`packages/core/docs/BENCH.md`](../packages/core/docs/BENCH.md) | 权威 | 3.5.3 | 2026-12-04 | 2 | 0 |
 | [`packages/core/docs/MEMORY-HYBRID.md`](../packages/core/docs/MEMORY-HYBRID.md) | 权威 | 3.5.3 | 2026-11-30 | 6 | 0 |
@@ -53,14 +53,14 @@
 | [`docs/vault-notes/README.md`](../docs/vault-notes/README.md) | 归档 | — | 2026-12-05 | 1 | — |
 
 <!-- status-key（判据用，勿改）
-CHANGELOG.md|权威|3.5.4|2026-12-05
-docs/ARCHITECTURE.md|权威|3.5.4|2026-12-04
+CHANGELOG.md|权威|3.5.4|2026-12-06
+docs/ARCHITECTURE.md|权威|3.5.4|2026-12-06
 docs/BOUNDARY.md|权威|3.5.4|2026-12-04
 docs/DESIGN-CONSTRAINTS.md|权威|3.5.3|2026-11-30
 docs/INDEX.md|权威|3.5.4|2026-12-04
 docs/MODULES.md|权威|3.5.5|2026-12-06
 docs/README.md|权威|3.5.4|2026-12-04
-INSTALL.md|权威|3.5.4|2026-12-05
+INSTALL.md|权威|3.5.4|2026-12-06
 packages/core/docs/ARCH-MAP.md|权威|3.5.4|2026-12-05
 packages/core/docs/BENCH.md|权威|3.5.3|2026-12-04
 packages/core/docs/MEMORY-HYBRID.md|权威|3.5.3|2026-11-30

@@ -19,17 +19,51 @@ export const LABEL = {
   foreign: '外来命名（不属本仓）',
 }
 
+import { moduleOf } from './site-locate.mjs'
+import { timeZone } from '../../src/core/env.mjs'
+
+/**
+ * 账本存的是 UTC ISO（可比较、可 `Date.parse`），显示时换成用户时区。
+ * 时区由 `env.mjs` 的 `timeZone()` 校验，取不到就退 UTC 并原样显示。
+ * 文件名里那段也是用户时区——两处必须一致，否则同一条记录会显示两个时间。
+ */
+function localTime(iso) {
+  try {
+    return new Date(iso).toLocaleString('sv-SE', { timeZone: timeZone().tz }).slice(0, 19)
+  } catch {
+    return String(iso || '').replace('T', ' ').slice(0, 19)
+  }
+}
+
+/** 一帧的显示后缀：`  sandbox()  [模块 tests]`。
+ *
+ * `TestContext.<anonymous>` / `<module>` / `Object.<anonymous>` 一律不显示——那不是
+ * 用户问的「哪个函数」，显示出来只会让人以为定位到了。真正的定位在 `定位` 那行（测试标题）。 */
+function frameSuffix(site, fn) {
+  const real = fn && fn !== '<module>' && !/anonymous/i.test(fn)
+  const f = real ? `  ${fn}()` : ''
+  const m = moduleOf(site)
+  return `${f}${m ? `  [模块 ${m}]` : ''}`
+}
+
 export function printOne(r) {
   console.log(r.name)
   console.log(`  代次   ${LABEL[r.kind] || r.kind}`)
   if (r.record) {
-    const at = String(r.record.at || '').replace('T', ' ').slice(0, 19)
+    const at = localTime(r.record.at)
     console.log(`  造于   ${at}`)
-    console.log(`  父文件 ${r.record.site || '(栈里没取到，可能是 REPL/eval)'}`)
-    if (r.chain && r.chain.length > 1) {
-      // 单帧在 helper 转发时只指向夹具，第二帧才是真正提出这个资源的地方
-      for (const c of r.chain.slice(1)) console.log(`        ← ${c}`)
-    }
+    const site = r.record.site || '(栈里没取到，可能是 REPL/eval)'
+    // 优先用源码推断的函数名：栈会被 V8 内联吃掉薄封装那一帧，源码不会。
+    console.log(`  父文件 ${site}${frameSuffix(site, r.owner || r.record.fn)}`)
+    // 栈给的是 `TestContext.<anonymous>` 时，这里给出人能读的定位（最近的 test 标题）。
+    if (r.context) console.log(`  定位   ${r.context}`)
+    // 单帧在 helper 转发时只指向夹具，第二帧才是真正提出这个资源的地方。
+    // `frames` 带函数名（12-05 起）；旧账本只有 `chain`，按字符串降级显示。
+    const rest =
+      r.frames && r.frames.length > 1
+        ? r.frames.slice(1)
+        : (r.chain || []).slice(1).map((s) => ({ site: s, fn: '' }))
+    for (const f of rest) console.log(`        ← ${f.site}${frameSuffix(f.site, f.fn)}`)
     console.log(`  进程   ${r.record.pid}${r.alive ? '（仍在运行）' : '（已退出）'}`)
     if (r.record.run) console.log(`  运行   ${r.record.run}${r.record.argv ? `  ${r.record.argv}` : ''}`)
     if (r.records > 1) console.log(`  同名   账本里共 ${r.records} 次（每次跑测试都会再造一个）`)
@@ -112,7 +146,7 @@ export function printRuns(runs, ledgerPath) {
       `${g.failed ? ` / 失败 ${g.failed}` : ''}` +
       `${g.leaked ? ` / 仍在 ${g.leaked}` : ''}`
     console.log(
-      `${mark} ${String(g.first).replace('T', ' ').slice(0, 19)}  pid=${g.pid}  ` +
+      `${mark} ${localTime(g.first)}  pid=${g.pid}  ` +
         `造 ${g.made} / 删 ${g.deleted}${extra}`,
     )
     if (g.argv) console.log(`    ${g.argv}`)
@@ -153,10 +187,12 @@ export function printQuery(rows, title) {
   if (reaped.length) parts.push(`${reaped.length} 次 TTL 回收`)
   if (kept) parts.push(`${kept} 次主动保留`)
   parts.push(`${bad.length} 次异常`)
-  console.log(`${title}：${parts.join(' / ')}`)
+  // 时间按哪个时区显示，必须写在结论这一行：不然「17:34」是本地还是 UTC 全靠猜，
+  // 而判断"是不是刚才那次跑的"正是靠这个数。
+  console.log(`${title}：${parts.join(' / ')}（时间按 ${timeZone().label}）`)
   for (const r of makes.slice(-30)) {
     console.log(
-      `  ${String(r.at).replace('T', ' ').slice(0, 19)}  ${r.name}  ${r.site || '?'}${r.tag ? `  tag=${r.tag}` : ''}`,
+      `  ${localTime(r.at)}  ${r.name}  ${r.site || '?'}${frameSuffix(r.site, r.fn)}${r.tag ? `  tag=${r.tag}` : ''}`,
     )
   }
   if (makes.length > 30) console.log(`  …另有 ${makes.length - 30} 条`)
@@ -175,7 +211,7 @@ export function printGone(gone) {
   console.log(`账本记过、磁盘上已不在：${gone.length} 项（这就是"历史旧文件"的可查形态）\n`)
   const width = Math.min(46, Math.max(...gone.map((r) => r.name.length)))
   for (const r of gone.slice(-40)) {
-    console.log(`  ${r.name.padEnd(width)}  ${String(r.at).replace('T', ' ').slice(0, 19)}  ${r.site || '?'}`)
+    console.log(`  ${r.name.padEnd(width)}  ${localTime(r.at)}  ${r.site || '?'}${frameSuffix(r.site, r.fn)}`)
   }
   if (gone.length > 40) console.log(`  …另有 ${gone.length - 40} 项`)
 }
