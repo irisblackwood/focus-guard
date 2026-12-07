@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { tempDir } from "../src/core/temp.mjs";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
 
 // 成本台账「暂停中」标记（2026-10-29）。
@@ -18,7 +18,7 @@ import { execFileSync } from "node:child_process";
 const TMP = tempDir("cost-status");
 const CASE = join(TMP, "CASE_FILE.md");
 const PROBE = join(TMP, "probe.mjs");
-const MODULE = pathToFileURL(join(import.meta.dirname, "..", "src", "dsh", "cost-ledger.mjs")).href;
+const MODULE = pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "dsh", "cost-ledger.mjs")).href;
 
 writeFileSync(
   PROBE,

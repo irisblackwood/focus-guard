@@ -703,6 +703,19 @@
     （该报的落后不报），`version.mjs` 用字符串全等把 `3.5.5` 与 `3.5.5-vega.1` 判成不一致。
     现在三处共用一份 semver 2.0.0 §11 的比较，`version.mjs` 只对 CHANGELOG 那一行按 base 比。
 
+### 兼容：Node 18 上崩在模块加载期（2026-12-07 发布后补）
+
+> 影响面：**Node 18 的装包用户**——`engines` 写的是 `>=18.17`，CI 也真跑 18.20。
+
+`tempName.mjs` 与 `temp.mjs` 用了 `import.meta.dirname`，那是 **Node 20.11** 才有的。
+本机是 22，`npm run check` 全绿；CI 的 18.20 一进来就是 `join(undefined, '..')`，
+崩在模块加载期，一条用例都没跑到。三次推送连续红，根因都是这一行。
+
+- 两处运行时模块改用 `dirname(fileURLToPath(import.meta.url))`，三处测试文件同改
+- 新增 `tests/node-floor.test.mjs`：静态扫「高于 engines 下限的 API」，本机绿不代表 CI 绿。
+  只在真炸过之后加规则，每条写明「哪一版才有 / 该用什么」——不预先收集「所有 20+ API」，
+  那份清单永远不全，维护它比它挡住的坑还贵
+
 ## 3.5.4 · 2026-11-27
 
 

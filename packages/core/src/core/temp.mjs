@@ -39,7 +39,8 @@
  * 反查命令：`node packages/core/tools/tmp-why.mjs <名字>`（`--all` 扫一遍分类）。
  */
 import { existsSync, mkdtempSync, mkdirSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { stateDir, scratchDir } from './tempPath.mjs'
 import { SCRATCH_TMP_PREFIX, appendLedger, explainTempName, readLedger } from './tempLedger.mjs'
 import { normTag, stemFor } from './tempName.mjs'
@@ -153,7 +154,7 @@ function arm() {
 }
 
 /** 仓内路径显示成相对 `packages/core` 的形态；安装态（`node_modules` 里）保持原样。 */
-const PKG_ROOT = join(import.meta.dirname, '..', '..')
+const PKG_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
 function relSite(file) {
   const f = file.replace(/\\/g, '/')

@@ -21,13 +21,14 @@
  */
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { timeZone } from './env.mjs'
 
 /** 产生端与清理端共用这一个前缀：改命名只改这里，`scratch.mjs` 的正则由它生成。 */
 export const SCRATCH_TMP_PREFIX = 'fg-t-'
 
-const PKG_ROOT = join(import.meta.dirname, '..', '..')
+const PKG_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
 /**
  * tag 只留字母数字下划线横线：它会进文件名，也进 `scratch` 的判据。

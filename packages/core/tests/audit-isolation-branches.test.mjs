@@ -56,7 +56,7 @@ function sandbox() {
   mkdirSync(tempSrc, { recursive: true });
   mkdirSync(join(dir, "packages", "core", "tests"), { recursive: true });
   copyFileSync(GUARD, join(dir, "packages", "core", "tests", "audit-isolation.mjs"));
-  copyClosure(join(import.meta.dirname, "..", "src", "core", "temp.mjs"), tempSrc);
+  copyClosure(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "core", "temp.mjs"), tempSrc);
   writeFileSync(
     join(dir, "writer.mjs"),
     `import { appendFileSync } from "node:fs"

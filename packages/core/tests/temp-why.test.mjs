@@ -19,8 +19,8 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join, isAbsolute } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { basename, dirname, join, isAbsolute } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { sandbox } from './lib/harness.mjs'
 
@@ -29,7 +29,7 @@ const { tempDir, tempFile, readLedger, explainTempName, classifyTempName, tagOf,
   await import('../src/core/temp.mjs')
 const { stateDir } = await import('../src/core/tempPath.mjs')
 
-const HERE = import.meta.dirname
+const HERE = dirname(fileURLToPath(import.meta.url))
 const BOX = () => join(stateDir(), 'tmp')
 /** 入口模块的地址：子进程要用它 import，不能依赖相对路径。 */
 const TEMP_ENTRY = join(HERE, '..', 'src', 'core', 'temp.mjs')
