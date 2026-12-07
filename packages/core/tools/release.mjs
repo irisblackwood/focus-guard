@@ -97,6 +97,26 @@ function changelogSection(version) {
   return { title: lines[start], body: lines.slice(start + 1, end).join('\n').trim() }
 }
 
+/**
+ * 发布页正文：把 CHANGELOG 该段原样搬过去，只换「发布状态」那一行。
+ *
+ * 为什么必须换：CHANGELOG 里发之前写的是「未发布」（发版前置检查就是靠这个字判断
+ * 「这一版还没出去」）。原样搬到发布页，等于在公开发布页上钉一句「未发布」——
+ * 3.5.3 的发布页就这么错了两周，没人发现。
+ *
+ * 2026-12-07 补回：3.5.5 拆 release.mjs（400→304 行）时这个函数被当成「只给 --notes 用」
+ * 一起删了，而 `--go` 与 `--notes` 两条路径都调它。`--go` 只在真发版时走，所以一路没人发现，
+ * 直到打 v3.5.5 时炸在 `ReferenceError`。教训：只读路径（dry-run）永远测不到写路径的符号。
+ */
+function releaseNotes(body) {
+  const settled =
+    '> 发布状态：**随本 Release 发布**——npm 由 `publish.yml` 触发（OIDC + provenance），四面核对 `npm run release:status`。'
+  return body
+    .split(/\r?\n/)
+    .map((l) => (/^>\s*发布状态[：:]/.test(l) && /未发布/.test(l) ? settled : l))
+    .join('\n')
+}
+
 const cmp = (a, b) => {
   const pa = String(a).split('.').map(Number)
   const pb = String(b).split('.').map(Number)
@@ -246,11 +266,21 @@ const note = NOTE || `v${version} · ${new Date().toISOString().slice(0, 10)}：
 // 预发布（`3.5.5-vega.1`）：GitHub 上必须标成 prerelease，否则 `release: released` 会把它
 // 当成正式版触发发布；且不钉 Latest——Latest 是给「用户该装的那一版」留的位子。
 const isPre = version.includes('-')
+
+// 正文**在 dry-run 里就渲染出来**（2026-12-07 补）：以前只在 --go 分支里调 `releaseNotes()`，
+// 于是「函数被删了」这件事 dry-run 看不见——v3.5.5 真发时炸在 `ReferenceError`，
+// 而那一刻 tag 已经推出去了。纯函数就该在预演阶段跑一遍：跑不动，就别打 tag。
+const notesBody = releaseNotes(section.body)
+if (/^>\s*发布状态[：:].*未发布/m.test(notesBody)) {
+  console.log('\n[release] 正文里「发布状态：未发布」没被改写——发布页会钉着一句假话，停止。')
+  process.exit(1)
+}
+
 console.log('\n[release] 将要执行（--go 才真做）：')
 console.log(`  git tag -a ${tag} -m "${note}"`)
 console.log(`  git push origin ${tag}`)
 console.log(`  gh release create ${tag} --title "${tag}" --notes-file <CHANGELOG 该段>${isPre ? ' --prerelease' : ''}`)
-console.log('  （正文里的「发布状态：未发布」会被换成「随本 Release 发布」——照抄等于把未发布钉在发布页上）')
+console.log(`  （正文 ${notesBody.length} 字符，发布状态行已改写为「随本 Release 发布」）`)
 console.log(isPre
   ? '  随后 GitHub Actions **不触发**：预发布只发 prereleased，publish.yml 挂的是 released。'
   : '  随后 GitHub Actions `publish.yml` 由 release:released 触发 → npm publish（OIDC + provenance）')
@@ -270,7 +300,7 @@ if (tagAtHead) {
 }
 
 const notesFile = tempFile("release", "md")
-writeFileSync(notesFile, `${releaseNotes(section.body)}\n`)
+writeFileSync(notesFile, `${notesBody}\n`)
 // Release 也可能已经存在（上次 `create` 失败、或补建历史版本）：那就只更新正文，不重建。
 const releaseExists = (() => {
   try {
