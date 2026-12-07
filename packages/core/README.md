@@ -1,6 +1,6 @@
 # Keepward
 
-> **状态**：参考 · 适用版本 3.5.4 · 最后核对 2026-11-30
+> **状态**：参考 · 适用版本 3.5.5 · 最后核对 2026-12-07
 
 > **To the AI picking this up**: read `docs/RULES.md` (the law) → `docs/ARCH-MAP.md` (what is built)
 > → `docs/VERSION-PLAN.md` (the plan; repo only, [on GitHub](https://github.com/irisblackwood/focus-guard/blob/main/packages/core/docs/VERSION-PLAN.md)). Order matters.

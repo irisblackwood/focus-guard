@@ -1,6 +1,6 @@
 # 司会 Keepward
 
-> **状态**：参考 · 适用版本 3.5.4 · 最后核对 2026-11-30
+> **状态**：参考 · 适用版本 3.5.5 · 最后核对 2026-12-07
 
 > **给接手的 AI**：先读 `docs/RULES.md`（法条）→ `docs/ARCH-MAP.md`（做到哪了）→
 > `docs/VERSION-PLAN.md`（计划，不在本包内，见 [GitHub](https://github.com/irisblackwood/focus-guard/blob/main/packages/core/docs/VERSION-PLAN.md)）。顺序不能反。
@@ -30,7 +30,7 @@ dsh plugin --profile <你的 profile> add focus-guard
 
 | 写法 | 拿到什么 |
 |---|---|
-| `add focus-guard` | 最近一次 npm 发版（当前 `3.5.4`），带 provenance 签名 |
+| `add focus-guard` | 最近一次 npm 发版（当前 `3.5.5`），带 provenance 签名 |
 | `add github:irisblackwood/focus-guard#path:/packages/core` | `main` 上此刻的代码，可能领先已发布版本 |
 | `add <路径>/packages/core` | 你本地这份（开发态） |
 
