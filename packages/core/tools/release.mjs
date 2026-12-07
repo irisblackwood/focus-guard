@@ -243,12 +243,17 @@ if (bad.length) {
 }
 
 const note = NOTE || `v${version} · ${new Date().toISOString().slice(0, 10)}：见 CHANGELOG 段`
+// 预发布（`3.5.5-vega.1`）：GitHub 上必须标成 prerelease，否则 `release: released` 会把它
+// 当成正式版触发发布；且不钉 Latest——Latest 是给「用户该装的那一版」留的位子。
+const isPre = version.includes('-')
 console.log('\n[release] 将要执行（--go 才真做）：')
 console.log(`  git tag -a ${tag} -m "${note}"`)
 console.log(`  git push origin ${tag}`)
-console.log(`  gh release create ${tag} --title "${tag}" --notes-file <CHANGELOG 该段>`)
+console.log(`  gh release create ${tag} --title "${tag}" --notes-file <CHANGELOG 该段>${isPre ? ' --prerelease' : ''}`)
 console.log('  （正文里的「发布状态：未发布」会被换成「随本 Release 发布」——照抄等于把未发布钉在发布页上）')
-console.log('  随后 GitHub Actions `publish.yml` 由 release:published 触发 → npm publish（OIDC + provenance）')
+console.log(isPre
+  ? '  随后 GitHub Actions **不触发**：预发布只发 prereleased，publish.yml 挂的是 released。'
+  : '  随后 GitHub Actions `publish.yml` 由 release:released 触发 → npm publish（OIDC + provenance）')
 
 if (!GO) {
   console.log('\n[release] 这是 dry-run。确认无误后：npm run release -- --go')
@@ -276,18 +281,23 @@ const releaseExists = (() => {
   }
 })()
 if (releaseExists) {
-  execFileSync('gh', ['release', 'edit', tag, '--notes-file', notesFile], { cwd: ROOT, stdio: 'inherit' })
+  execFileSync('gh', ['release', 'edit', tag, '--notes-file', notesFile, ...(isPre ? ['--prerelease'] : [])], { cwd: ROOT, stdio: 'inherit' })
   console.log(`[release] Release ${tag} 已存在，正文已刷新`)
 } else {
-  execFileSync('gh', ['release', 'create', tag, '--title', `${tag} · ${new Date().toISOString().slice(0, 10)}`, '--notes-file', notesFile], {
+  execFileSync('gh', ['release', 'create', tag, '--title', `${tag} · ${new Date().toISOString().slice(0, 10)}`, '--notes-file', notesFile, ...(isPre ? ['--prerelease'] : [])], {
     cwd: ROOT,
     stdio: 'inherit',
   })
-  console.log(`[release] 已建 Release ${tag}`)
+  console.log(`[release] 已建 Release ${tag}${isPre ? '（预发布）' : ''}`)
 }
 // 补建历史版本时，`gh release create` 会把最后创建的那个标成 Latest——所以每次显式钉一次。
-execFileSync('gh', ['release', 'edit', tag, '--latest'], { cwd: ROOT, stdio: 'inherit' })
-console.log(`[release] 已钉 Latest`)
+// 预发布不钉：Latest 是「用户该装的那一版」，让构建版占住它，等于把预发布摆到门面上。
+if (isPre) {
+  console.log('[release] 预发布不钉 Latest（Latest 留给正式版）')
+} else {
+  execFileSync('gh', ['release', 'edit', tag, '--latest'], { cwd: ROOT, stdio: 'inherit' })
+  console.log(`[release] 已钉 Latest`)
+}
 
 // 2026-11-26：**不在这里等发布跑完**。以前最后一句是「应已在跑：gh run list …」，等于把人
 // 晾在 Actions 页面上——而 3.5.2 那次整体 4m36s，其中 3m04s 只是确认步骤在等 CDN 缓存。

@@ -15,7 +15,14 @@ name: publish
 on:
   workflow_dispatch:
   release:
-    types: [published]
+    # **只认正式版**（2026-12-07）。`published` 对预发布同样成立——勾了「预发布」建 Release
+    # 也会走到这里，于是 `3.5.5-vega.1` 这种构建版会被当成正式版发出去。
+    # GitHub 的事件语义：正式版发布 → `published` + `created` + `released` 三个都发；
+    # 预发布 → 只有 `published` + `created` + `prereleased`，**不发 `released`**。
+    # 所以这里挂 `released`：预发布根本不进管道，不必靠作业内判断来兜。
+    # 另一条等价改法（`published` + `if: !prerelease`）也行，但那是「进来了再赶出去」，
+    # 会白起一个 runner、在 Actions 页留一条绿 run——绿 run 会被读成「发过了」。
+    types: [released]
 # 没有 push：**推送永不发布**。红了照推是本仓的显式政策（见 .githooks/pre-push），
 # 前提就是这一段里不许出现 push——加了它，一次 red main 的推送就会把红代码发到 npm。
 # 下面另有一道 ref 守卫兜底：真被谁加进来，管道会在 checkout 之后立刻停。
@@ -32,6 +39,11 @@ permissions:
 jobs:
   publish:
     name: npm publish (OIDC)
+    # 第二道闸（2026-12-07）：触发条件已经排除了预发布，这里再判一次——两道都成立的
+    # 才发。理由不是不信任 `types: [released]`，而是这个失败的代价太大：一次预发布
+    # 挂上 latest，所有 `npm i focus-guard` 的用户当场装到构建版，而 npm 版本不可撤回。
+    # 守卫写在这里而不是某个 step 上，是因为它要在**起 runner 之前**就决定跑不跑。
+    if: github.event_name == 'workflow_dispatch' || github.event.release.prerelease == false
     # 验收套件里有 4 条 Windows 专用断言（shell 检测的 win32 分支），仓库 CI 同样把 Linux 标为观察项。
     # 发布闸必须跑在必过平台上，否则会被这些用例挡住（2026-10-18 实测：ubuntu 上 Test suite 红）。
     runs-on: windows-latest
