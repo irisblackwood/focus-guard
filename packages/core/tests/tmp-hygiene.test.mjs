@@ -131,13 +131,53 @@ test('tag 必须是字面量：拼接出来的 tag 无法反查父文件', () =>
 
 test('入口造的路径必须被 scratch 的清理正则认得', async () => {
   const { tempDir, tempFile, dispose } = await import('../src/core/temp.mjs')
-  const { FG_SCRATCH_DIR_RE, FG_SCRATCH_FILE_RE } = await import('../src/core/scratch.mjs')
+  const { FG_SCRATCH_DIR_RE } = await import('../src/core/scratch.mjs')
+  const { contractLayer } = await import('./lib/harness.mjs')
   const d = tempDir('hygiene')
   const f = tempFile('hygiene', 'log')
+  // 两层命名（2026-12-07）：`test:all` 里本进程的落点自己就在 `fg-t-test-…` 沙箱里，
+  // 于是这里造的是**内层**。而「被 kill 后有没有人收尾」问的是**最外层**那一层——
+  // 内层随父被 TTL 收走，不必（也不该）自己再带一条契约。
+  const top = contractLayer(d)
+  assert.match(top, FG_SCRATCH_DIR_RE, `整条路径没有任何一层符合清理契约，被 kill 后没人收尾：${d}`)
+  // 文件要么自己带契约（顶层，与目录同级），要么在内层——那它靠父被收走。
+  const { FG_SCRATCH_FILE_RE } = await import('../src/core/scratch.mjs')
   const base = (p) => p.split(/[\\/]/).pop()
-  assert.match(base(d), FG_SCRATCH_DIR_RE, '目录名不符合清理契约，被 kill 后没人收尾')
-  assert.match(base(f), FG_SCRATCH_FILE_RE, '文件名不符合清理契约，被 kill 后没人收尾')
+  assert.ok(
+    FG_SCRATCH_FILE_RE.test(base(f)) || contractLayer(f) === top,
+    `文件既没有自己的契约、也不在任何被认领的树里：${f}`,
+  )
   dispose()
+})
+
+/**
+ * 两层命名（2026-12-07）。
+ *
+ * 现场是用户翻回收站翻出来的：`<项目>/.focus-guard/tmp/fg-t-outer-…/focus-guard/tmp/fg-t-inner-…`
+ * ——一层全前缀目录套一层全前缀文件。成因是 `FG_STATE_DIR` 被指到沙箱内部（61 个用例经
+ * `harness.sandbox()` 这么干），盒子就落进了上一层的临时树里，而命名没看这层关系。
+ *
+ * 外层要前缀，是因为清理端按前缀认领（上一条用例钉着）；内层不要，是因为「谁、什么时候」
+ * 外层那条路径已经写完了，再抄一遍只是噪音，还多占二十来个字符的路径预算。
+ */
+test('已经在临时树里造的资源用简式名：前缀与时间戳由外层负责', async () => {
+  const { tempDir, tempFile, dispose } = await import('../src/core/temp.mjs')
+  const prev = process.env.FG_STATE_DIR
+  const outer = tempDir('hygiene')
+  process.env.FG_STATE_DIR = join(outer, 'focus-guard')
+  try {
+    const inner = tempDir('hygiene')
+    const f = tempFile('hygiene', 'json')
+    const base = (p) => p.split(/[\\/]/).pop()
+    assert.ok(!base(inner).startsWith('fg-t-'), `内层目录还在重复完整契约：${base(inner)}`)
+    assert.ok(!base(f).startsWith('fg-t-'), `内层文件还在重复完整契约：${base(f)}`)
+    assert.ok(base(inner).includes('hygiene'), `内层名字要留 label（谁造的），实际：${base(inner)}`)
+    assert.ok(!/\d{8}T\d{6}/.test(base(inner)), `内层名字不该再带时间戳：${base(inner)}`)
+  } finally {
+    if (prev === undefined) delete process.env.FG_STATE_DIR
+    else process.env.FG_STATE_DIR = prev
+    dispose()
+  }
 })
 
 test('不许在 tests/lib 下另起一份临时入口', () => {

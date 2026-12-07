@@ -57,7 +57,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { explainTempName, readLedger } from '../src/core/tempLedger.mjs'
+import { explainTempName, readLedger, SCRATCH_TMP_PREFIX } from '../src/core/tempLedger.mjs'
 import { groupRuns, ledgerGone, queryLedger } from '../src/core/tempQuery.mjs'
 import { stateDir, scratchDir } from '../src/core/tempPath.mjs'
 import { printAll, printGone, printOne, printQuery, printRuns } from './lib/tmp-report.mjs'
@@ -285,8 +285,12 @@ function scanAllZones() {
     } catch {
       continue // 目录不存在 = 这一代没产物，不是错误
     }
+    // 粗筛：命名空间内的名字直接进。**内层**（两层命名，只留 label）靠**落点**进——
+    // 盒子自己就建在我们造的临时树里时，那层子项是现役产物；只按名字筛会把它们整批漏掉，
+    // 而「没扫到」在报告里与「不存在」长得一模一样。
+    const insideOurs = z.dir.split(/[\\/]/).some((s) => s.startsWith(SCRATCH_TMP_PREFIX))
     for (const n of names) {
-      if (!/^(fg-|focus-guard)/.test(n)) continue
+      if (!insideOurs && !/^(fg-|focus-guard)/.test(n)) continue
       const e = explainTempName(n, { dir: z.dir })
       // 下落一并在扫描阶段算好：`--all` 的第 3 列要回答"它为什么还在这"
       rows.push({ ...e, zone: z.label, dir: z.dir, alive: alive(e.record && e.record.pid), fate: fateOf(e) })

@@ -90,6 +90,10 @@
   - `mutate.mjs` 538 → 376 行：跑测试搬去 `lib/mutate-run.mjs`、排计划搬去 `mutate-plan.mjs`。
   - `temp.mjs` 的调用点读取并入 `tempName.mjs`：label 取自 `frames[0].fn`，读栈与起名分两地只能对着改。
   - 拆而不是抬上限：`RATCHET.json` 记 6 条，涨到 7 就是把豁免发给自己。
+- fix(temp): 〔开发期〕已在一棵临时树里造的资源不再重复完整命名
+  - 现象是翻回收站翻出来的：`…/fg-t-outer-…/focus-guard/tmp/fg-t-inner-…`——一层全前缀目录套一层全前缀文件。
+  - 成因：`FG_STATE_DIR` 被指进沙箱（61 个用例这么干），盒子落进上一层临时树，命名没看这层关系。
+  - 改法：判据看**路径里有没有 `fg-t-` 段**（跨进程也成立），内层只留 label；`tmp-why --all` 的粗筛跟着按落点放行。
 
 ## 3.5.5 · 2026-12-06
 

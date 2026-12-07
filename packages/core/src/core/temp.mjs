@@ -12,8 +12,12 @@
  *   · 落点只有一处（`scratchDir()` = `stateDir()/tmp` = `<项目>/.focus-guard/tmp`）——
  *     测试里 `FG_STATE_DIR` 由沙箱重定向，临时文件自动跟着进沙箱；工具里落真实工作区。
  *     `%TEMP%` 零写入：项目外没人负责的东西，清理端也就管不住它；
- *   · 命名只有一种（`fg-t-<tag>-…`），`scratch.mjs` 的清理正则由本模块的
- *     `SCRATCH_TMP_PREFIX` 生成——被 kill -9（`exit` 钩子不会跑）时仍有 TTL 兜底。
+ *   · 命名分两层，但只有一套规则：**没在树里**（`scratchDir()` 与 `%TEMP%` 根下）用完整
+ *     契约 `fg-t-<label>-<时间>-<随机>`，`scratch.mjs` 的清理正则由本模块的
+ *     `SCRATCH_TMP_PREFIX` 生成——被 kill -9（`exit` 钩子不会跑）时仍有 TTL 兜底；
+ *     **已经在那棵树里**的只留 `<label>-<随机>`：前缀与时间戳由外层那条路径负责
+ *     （判据是路径里有没有 `fg-t-` 段，见 `nestedIn()`）。否则 `FG_STATE_DIR` 一指进沙箱，
+ *     就会出现 `…/fg-t-outer-…/focus-guard/tmp/fg-t-inner-…` 这种一层套一层的全前缀。
  *
  * 为什么两侧本来就是同一侧：临时文件不是「测试的产物」也不是「工具的产物」，
  * 是**进程的产物**。进程活着它才有意义，进程一死它就是垃圾。所以判据只能是
@@ -43,7 +47,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { stateDir, scratchDir } from './tempPath.mjs'
 import { SCRATCH_TMP_PREFIX, appendLedger, explainTempName, readLedger } from './tempLedger.mjs'
-import { normTag, stemFor, callerChain } from './tempName.mjs'
+import { normTag, stemFor, callerChain, labelOf } from './tempName.mjs'
 import { removeEmptyDir, removeHardMany } from './delete.mjs'
 
 export { SCRATCH_TMP_PREFIX }
@@ -189,6 +193,26 @@ function recordMake(kind, name, tag, frames) {
 }
 
 /**
+ * 这一格是不是已经在我们自己造的临时树里（2026-12-07）。
+ *
+ * 判据用**路径段**而不是 `created` 列表：被 spawn 的子进程没有父进程的 `created`，
+ * 但路径里那层 `fg-t-` 是父子共享的事实。嵌套只有一个来源——`FG_STATE_DIR` 被指进
+ * 沙箱（61 个用例经 `harness.sandbox()` 这么干），盒子就落进了上一层临时树。
+ */
+function nestedIn(dir) {
+  return dir.split(/[\\/]/).some((s) => s.startsWith(SCRATCH_TMP_PREFIX))
+}
+
+/**
+ * 名字主干：顶层用完整契约（清理端按前缀认领），已经在树里就用**简式**——只留 label，
+ * 前缀与时间戳由外层那条路径负责。代价写在明处：内层名字不属于命名空间
+ * （`tagOf` / `classifyTempName` 认不出），反查靠账本，账本丢了只能靠「它在哪」判断。
+ */
+function stemOf(t, frames, dir) {
+  return nestedIn(dir) ? labelOf(t, frames) : stemFor(t, frames, dir)
+}
+
+/**
  * 在 box 里原子建目录；父目录被别的进程顺手收走时重建再试。
  *
  * box 跨进程共享，而 `rmdirEmptyBox()` 的判据就是「空盒就删」——「刚 mkdir、还没
@@ -211,7 +235,7 @@ export function tempDir(tag = 'x') {
   arm()
   const t = normTag(tag)
   const frames = callerChain()
-  const p = mkdtempInBox(`${stemFor(t, frames, box())}-`)
+  const p = mkdtempInBox(`${stemOf(t, frames, box())}-`)
   created.push(p)
   tagByName.set(basename(p), t)
   recordMake('dir', basename(p), t, frames)
@@ -239,7 +263,7 @@ export function systemTempDir(tag = 'x') {
   const t = normTag(tag)
   const frames = callerChain()
   const dir = tmpdir()
-  const p = mkdtempSync(join(dir, `${stemFor(t, frames, dir)}-`))
+  const p = mkdtempSync(join(dir, `${stemOf(t, frames, dir)}-`))
   created.push(p)
   tagByName.set(basename(p), t)
   recordMake('dir', basename(p), t, frames)
@@ -272,7 +296,9 @@ export function tempFile(tag = 'x', ext = 'tmp') {
   const t = normTag(tag)
   const frames = callerChain()
   const suffix = ext ? `.${ext}` : ''
-  const name = `${stemFor(t, frames, box())}-${process.pid}-${(seq++).toString(36)}${suffix}`
+  // 文件拿 `pid-seq` 保证同进程内不撞，目录靠 `mkdtemp` 的随机段——两处各自解决唯一性，
+  // 内层省掉的是**前缀与时间戳**（外层那条路径已经写过），不是唯一性。
+  const name = `${stemOf(t, frames, box())}-${process.pid}-${(seq++).toString(36)}${suffix}`
   const p = join(box(), name)
   created.push(p)
   tagByName.set(name, t)

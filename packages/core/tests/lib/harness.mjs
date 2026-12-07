@@ -22,7 +22,20 @@
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { tempDir } from "../../src/core/temp.mjs";
+import { tempDir, SCRATCH_TMP_PREFIX } from "../../src/core/temp.mjs";
+
+/**
+ * 一条临时路径里**最外层**那个能被清理端认领的段（2026-12-07，两层命名）。
+ *
+ * 顶层资源自己就是那一层；内层资源（`FG_STATE_DIR` 被指进沙箱时造的一切）只留 label，
+ * 靠父被 TTL 收走。所以「被 kill -9 后有人收尾吗」这个问题只有最外层能回答。
+ *
+ * 只认前缀，不认后缀正则：本文件不许 import `scratch.mjs`（见文件头那条顺序纪律）。
+ * 要断言完整形态的调用方自己拿 `FG_SCRATCH_DIR_RE` 再比一次。
+ */
+export function contractLayer(p) {
+  return String(p).split(/[\\/]/).find((s) => s.startsWith(SCRATCH_TMP_PREFIX)) || "";
+}
 
 /**
  * 2026-12-06：真删（不 import `delete.mjs`——本文件头部那条「只 import temp.mjs」的

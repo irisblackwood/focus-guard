@@ -23,8 +23,9 @@ import {
   FG_SCRATCH_DIR_RE,
   FG_SCRATCH_PATH_RE,
 } from '../src/core/scratch.mjs'
-import { tempDir, tempFile, readLedger } from '../src/core/temp.mjs'
+import { tempDir, tempFile, readLedger, SCRATCH_TMP_PREFIX } from '../src/core/temp.mjs'
 import { remove } from "../src/core/delete.mjs"
+import { contractLayer } from './lib/harness.mjs'
 
 /** 目录树里所有 .mjs 的绝对路径（不用 shell grep：跨平台引号与盘符路径都要额外处理）。 */
 function walkMjs(dirUrl) {
@@ -266,8 +267,15 @@ test('契约：统一入口造的名字必须被调度器认得', () => {
   const base = dir.split(/[\\/]/).pop()
   // 契约（2026-12-05）：`fg-t-<函数名/tag>-<时区时间>-<原子随机段>`。
   // 名字里不带父文件哈希——那一段与函数名是同一件事，账本里有，名字不必重复占位。
-  assert.match(base, /^fg-t-probe-\d{8}T\d{6}-[A-Za-z0-9]+$/, `临时目录命名不符：${base}`)
-  assert.match(base, FG_SCRATCH_DIR_RE, '产生端与清理端必须共用同一个前缀常量')
+  // 两层命名（2026-12-07）：`test:all` 里落点自己就在 `fg-t-test-…` 里，这里造的是内层，
+  // 只留 `<label>-<随机>`；「调度器认得吗」看最外层那一层。
+  if (base.startsWith(SCRATCH_TMP_PREFIX)) {
+    assert.match(base, /^fg-t-probe-\d{8}T\d{6}-[A-Za-z0-9]+$/, `临时目录命名不符：${base}`)
+    assert.match(base, FG_SCRATCH_DIR_RE, '产生端与清理端必须共用同一个前缀常量')
+  } else {
+    assert.match(base, /^probe-[A-Za-z0-9]+$/, `内层命名不符：${base}`)
+    assert.match(contractLayer(dir), FG_SCRATCH_DIR_RE, `整条路径没有任何一层被认领：${dir}`)
+  }
   // 文件命名规则同样要自洽，否则 tempFile 造的东西只能靠 exit 钩子
   assert.match(`fg-t-x-1-a.log`, FG_SCRATCH_FILE_RE)
   assert.ok(EVICT_FLOOR_MS >= 600e3, '年龄下界过小会让正在跑的测试被删')

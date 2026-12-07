@@ -209,7 +209,32 @@ export function classifyTempName(name, { dir = '' } = {}) {
       ...(inTmpRoot || !hasDir ? note || {} : {}),
     }
   }
+  // 两层命名里的**内层**（2026-12-07）：外层那条 `fg-t-` 已经写明「谁、什么时候」，
+  // 内层只留 label，所以它名字里没有前缀是设计，不是外来物。判据只能看**它在哪**——
+  // 路径上有没有 `fg-t-` 段。认领与清理都以父为准：`scratch.mjs` 不递归扫，
+  // 父被 TTL 收走时它一起走，没必要（也不该）单列一条规则。
+  if (underTempTree(dir) || underTempTree(ancestorOf(name))) {
+    return {
+      kind: 'tmp-current',
+      nested: true,
+      why: '内层资源（外层 `fg-t-` 已写明谁与何时）：清理与认领以父为准',
+    }
+  }
   return { kind: 'foreign', why: '不在本仓命名空间内（`fg-` / `focus-guard` / `fg-t-`）' }
+}
+
+/** 这段路径里有没有一层是我们自己的临时树（`fg-t-` 开头的段）。 */
+function underTempTree(p) {
+  return String(p || '')
+    .split(/[\\/]/)
+    .filter(Boolean)
+    .some((s) => s.startsWith(SCRATCH_TMP_PREFIX))
+}
+
+/** 去掉末段的路径部分。裸名字返回空串（裸名字没有祖先可查）。 */
+function ancestorOf(p) {
+  const parts = String(p || '').split(/[\\/]/).filter(Boolean)
+  return parts.length > 1 ? parts.slice(0, -1).join('/') : ''
 }
 
 /** 路径在不在。`statSync` 比 `existsSync` 多给一个信息：它是文件还是目录。 */

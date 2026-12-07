@@ -65,8 +65,10 @@ test('账本命中时，反查给的是父文件——比任何 grep 都准', ()
 test('账本还能盖过形态：现役代码可以造出"像旧代"的名字', () => {
   // `normTag` 会剥掉调用方自带的 `fg-` 前缀（`mutate.test.mjs` 曾传 `fg-mutate-e2e-`）。
   // 这条钉的是：即便名字形态可疑，有账本就以账本为准。
+  // 注意这里造的是**内层**资源（本文件把 `FG_STATE_DIR` 指进了沙箱），按两层命名只剩 label
+  // ——前缀有没有 `fg-t-` 与「剥没剥对」无关，见 `tmp-hygiene`「已经在临时树里造的资源用简式名」。
   const d = tempDir('fg-legacy-looking')
-  assert.ok(basename(d).startsWith('fg-t-legacy-looking-'), `前缀被剥错：${basename(d)}`)
+  assert.ok(basename(d).startsWith('legacy-looking-'), `前缀被剥错：${basename(d)}`)
   const e = explainTempName(basename(d), { dir: BOX() })
   assert.equal(e.kind, 'tmp-current')
 })

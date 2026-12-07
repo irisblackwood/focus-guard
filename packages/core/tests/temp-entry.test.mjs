@@ -21,6 +21,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { tempDir, tempFile, dispose, SCRATCH_TMP_PREFIX } from '../src/core/temp.mjs'
 import { FG_SCRATCH_DIR_RE, FG_SCRATCH_FILE_RE } from '../src/core/scratch.mjs'
 import { stateDir } from '../src/core/tempPath.mjs'
+import { contractLayer } from './lib/harness.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ENTRY = pathToFileURL(join(HERE, '..', 'src', 'core', 'temp.mjs')).href
@@ -49,11 +50,25 @@ test('落点是 stateDir/tmp —— %TEMP% 根只留 focus-guard 一个条目', 
 })
 
 test('名字被 scratch 的清理正则认得——被 kill -9 后才有人收尾', () => {
+  // 两层命名（2026-12-07）：`test:all` 与「本文件把 `FG_STATE_DIR` 指进 HOME」这两种情况下，
+  // 这里造的都是**内层**，只留 label（见 `tmp-hygiene`「已经在临时树里造的资源用简式名」）。
+  // 契约问的是「将来有没有人收尾」→ 看最外层；名字本身的形态按层分开验。
   const dir = tempDir('probe')
   const file = tempFile('probe', 'md')
-  assert.match(basename(dir), FG_SCRATCH_DIR_RE, `目录名不在契约内：${basename(dir)}`)
-  assert.match(basename(file), FG_SCRATCH_FILE_RE, `文件名不在契约内：${basename(file)}`)
-  assert.ok(basename(dir).startsWith(SCRATCH_TMP_PREFIX), '前缀必须由产生端常量给出')
+  const top = contractLayer(dir)
+  assert.match(top, FG_SCRATCH_DIR_RE, `整条路径没有任何一层符合清理契约：${dir}`)
+  // 文件要么自己带契约（顶层，与目录同级），要么在内层——那它靠父被收走。
+  assert.ok(
+    FG_SCRATCH_FILE_RE.test(basename(file)) || contractLayer(file) === top,
+    `文件既没有自己的契约、也不在任何被认领的树里：${file}`,
+  )
+  const b = basename(dir)
+  if (b.startsWith(SCRATCH_TMP_PREFIX)) {
+    assert.match(b, /^fg-t-probe-\d{8}T\d{6}-[A-Za-z0-9]+$/, `顶层名必须是完整契约：${b}`)
+  } else {
+    assert.ok(b.startsWith('probe-'), `内层名字要留 label（谁造的），实际：${b}`)
+    assert.ok(!/\d{8}T\d{6}/.test(b), `内层不该再带时间戳：${b}`)
+  }
   dispose()
 })
 
