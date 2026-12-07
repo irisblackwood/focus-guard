@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @layer 外围 · 宿主缝
 /**
  * focus-guard 原生插件 · 存活确认（2026-10-18）
  *

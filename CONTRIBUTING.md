@@ -63,6 +63,14 @@ npm run client:pack    # ④ 打包交付：全绿才产出 dist/*.tgz，指纹�
   只有 `delete.mjs` 里允许出现这三个 API。**新写的测试同样算数**：2026-12-06 之前测试不在
   判据范围内，40 个文件约 200 处裸 `rmSync` 在宿主垫片下全变成「挪进回收站」，E 盘积了 3756 条。
   确属「被测数据/子进程代码串」的行，行尾加 `delete-entry-ok: <理由>` 豁免（可 grep、评审可见）。
+- 新增一个运行时文件 → 文件头第一行写 `// @layer <角色> · <位置>`，并在
+  `packages/core/tools/lib/layers.mjs` 里登记。**不登记就红**（`layer-header`）——
+  新文件一进来就得回答「改了你，会不会有一次调用从拦变放」；答不出来说明还没想清它属于哪层。
+  四个名字：角色是**内核**（改它改变放行/拦截/待批或审计落点）/ **外围**（只记录、只支撑）；
+  位置是**母版**（`src/core`，不认宿主）/ **适配层**（`src/adapters/<host>`，翻宿主方言）/
+  **宿主缝**（`src/dsh`，挂宿主生命周期）。`src/core/temp.mjs` 与 `src/core/redlines.mjs`
+  并排放着，一个是外围一个是内核——标签就是用来分开这两者的。盖完跑
+  `node packages/core/tools/layer-stamp.mjs` 校正。
 - 改动能力 → 同步 `packages/core/docs/ARCH-MAP.md` 的状态表
 - 改动面向使用者 → 在 `CHANGELOG.md` 的「未发版」节追加一条（**不要**自行 bump 版本）
 - 提交信息用 `fix:` / `feat:` / `docs:` / `test:` / `chore:` 前缀，正文写"为什么"，不写"改了什么"

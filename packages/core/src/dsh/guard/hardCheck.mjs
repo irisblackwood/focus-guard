@@ -1,3 +1,4 @@
+// @layer 内核 · 宿主缝
 /**
  * 第 1.5 层：命令硬校验（规则来源 = .ai/env-fingerprint.json 的 map 表）。
  * 2026-10-27 从 pipeline.mjs 抽出，纯搬运。

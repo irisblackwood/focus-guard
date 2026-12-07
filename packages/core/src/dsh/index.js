@@ -1,3 +1,4 @@
+// @layer 外围 · 宿主缝
 /**
  * focus-guard 原生 Cordis 插件 · 薄装配层（3.0.5）
  *

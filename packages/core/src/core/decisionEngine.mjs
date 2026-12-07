@@ -1,3 +1,4 @@
+// @layer 内核 · 母版
 // FocusGuard 母版层 · 模型决策层（3.0.5）
 //
 // 职责：request + state + profile → 调 checkEligibility → 汇总 decision / layer / skipped。

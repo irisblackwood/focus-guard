@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @layer 扩展
 // FocusGuard Semantica 图谱导出桥 v3.0.6（bridges/ 衍生区 / 总纲 3.0.0 十五·二）
 //
 // 偷师 Semantica（图原生记忆层）：把执法档案因果链导出为 LPG 图谱 JSON（nodes/edges），

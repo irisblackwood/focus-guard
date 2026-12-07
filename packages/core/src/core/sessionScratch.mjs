@@ -1,3 +1,4 @@
+// @layer 外围 · 母版
 /**
  * 会话级内存态（session scratch）—— 按 sessionId 分表的临时数据，进程内有效、不落盘。
  *

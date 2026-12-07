@@ -1,3 +1,4 @@
+// @layer 内核 · 宿主缝
 /**
  * 改动面闸（Blast-Radius Gate，2026-10-25）
  *

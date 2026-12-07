@@ -1,3 +1,4 @@
+// @layer 内核 · 宿主缝
 /**
  * focus-guard 原生插件 · post-execute 进度与执法缝（3.0.8 · 孤儿机制移植批 3）
  *

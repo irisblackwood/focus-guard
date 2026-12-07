@@ -1,3 +1,4 @@
+// @layer 内核 · 母版
 // FocusGuard 母版层 · 审计与因果链（v3.0.5；《资料与代码分层总规范》二·1）
 // AUDIT.log 写入、seq/chain/ref 因果链上下文、假留痕防线（写失败一律上 stderr）。
 // 2026-10-27：删掉从 guard.mjs 拆分时复制过来的未使用 import（13 个符号）。ESLint no-unused-vars 全量扫描发现。

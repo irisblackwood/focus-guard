@@ -1,3 +1,4 @@
+// @layer 内核 · 母版
 // FocusGuard 母版层 · 高危审批状态机（v3.0.5；《资料与代码分层总规范》二·1）
 // 待批队列、批量出示、批示消费与目标绑定、阶梯提示。
 // 2026-10-27：删掉从 guard.mjs 拆分时复制过来的一批未使用 import（fs/path/os/crypto/child_process 共 19 个符号）。

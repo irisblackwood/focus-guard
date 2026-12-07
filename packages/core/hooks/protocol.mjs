@@ -1,3 +1,4 @@
+// @layer 封存
 // FocusGuard 适配层 · DSH hook 协议（v3.0.5；《资料与代码分层总规范》二·2）
 // stdin 载荷解析、会话 ID 提取、项目根定位。harness 专有环境变量只出现在本层。
 import {

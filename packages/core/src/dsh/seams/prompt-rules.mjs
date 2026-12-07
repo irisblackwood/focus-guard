@@ -1,3 +1,4 @@
+// @layer 外围 · 宿主缝
 /**
  * ② `system-prompt/assemble` → 常驻规则注入（与 pipeline 的成本提示行并列）。
  *

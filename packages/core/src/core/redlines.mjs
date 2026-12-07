@@ -1,3 +1,4 @@
+// @layer 内核 · 母版
 // FocusGuard 母版层 · 绝对红线（v3.0.5；《资料与代码分层总规范》二·1）
 // 高危命令特征库与判定：六类破坏性命令，完全访问下仍须人类实时审批。
 import { createHash } from "node:crypto";

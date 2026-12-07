@@ -90,6 +90,9 @@ export const SUPPORT_MODULES = [
       'packages/core/tools/gate-audit.mjs',
       'packages/core/tools/gate-inputs.mjs',
       'packages/core/tools/layering-audit.mjs',
+      // 层归属的唯一真源与盖章器：判据（tests/layer-header.test.mjs）只读，工具只写。
+      'packages/core/tools/lib/layers.mjs',
+      'packages/core/tools/layer-stamp.mjs',
       'packages/core/tools/audit-chain.mjs',
       'packages/core/tools/log-audit.mjs',
       'packages/core/tools/dead-export.mjs',

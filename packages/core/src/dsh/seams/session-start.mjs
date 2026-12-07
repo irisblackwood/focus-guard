@@ -1,3 +1,4 @@
+// @layer 外围 · 宿主缝
 /**
  * ① `agent/created` → SessionStart：建立/载入本会话状态 + 环境检测 + 卷宗载入 + 巡视。
  *

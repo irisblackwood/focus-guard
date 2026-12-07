@@ -1,3 +1,4 @@
+// @layer 外围 · 母版
 /**
  * DeepSeek 峰谷成本核算（3.0.5 阶段一：收编 dsh-peak-cost-mode 职能）
  *

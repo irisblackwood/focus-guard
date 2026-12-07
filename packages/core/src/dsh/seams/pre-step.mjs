@@ -1,3 +1,4 @@
+// @layer 外围 · 宿主缝
 /**
  * ③ `agent/pre-step` → UserPromptSubmit：回合重置（waterfall，必须 return next()）。
  *

@@ -1,3 +1,4 @@
+// @layer 内核 · 母版
 // FocusGuard 画像 · deepseek-flash
 //
 // 纪律：本文件**只放参数**，禁止任何函数、分支或 import 逻辑。
