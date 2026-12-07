@@ -221,10 +221,16 @@ export function renderWorkspaceSection(record, opts = {}) {
   // 约束（人类否决过的命令）保留实时：它是安全信息、只在真被否决时变，不是每回合的噪音。
   push('约束', record.constraints)
   push('下一步', record.next_action)
-  if (!parts.length) return null
+  // 2026-12-07 修：原先 `if (!parts.length) return null` 把 `snap` 一起吞了。
+  // `parts` 只装约束/下一步，**快照不在其中**——于是「只有快照、没有约束」的真实卷宗
+  // （decisions 下架后这是常态：workspace.json 里 constraints 全空、只有 snapshot）
+  // 渲染成 null，`fg_workspace` 工具兜底成「本工作区暂无卷宗」，**交接快照永远出不来**。
+  // 判空要把 `snap` 算进去：两者都没有才不注入。
+  if (!parts.length && !snap) return null
   const compose = () => {
     const body = parts.map((p) => `${p.label}：${p.shown.map((x) => `「${x}」`).join('、')}`).join('\n')
-    return snap ? `${head}\n${snap}\n${body}` : `${head}\n${body}`
+    // 空行不能留：`body` 为空时拼出 `head\nsnap\n` 的尾随换行，字节数白涨。
+    return [head, snap, body].filter(Boolean).join('\n')
   }
   let text = compose()
   // 超预算**不裁剪**（2026-10-30 人类批示）：半句比不写危害大得多。

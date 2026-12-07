@@ -42,16 +42,17 @@
  * 退出码：默认恒 0（只报不改）；`--strict` 时存活率超 `--max-survive`（默认 40%）才 exit 1。
  */
 
-import { spawnSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join, dirname, resolve, basename, relative, sep } from 'node:path'
+import { writeFileSync } from 'node:fs'
+import { join, dirname, resolve, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { tempDir } from '../src/core/temp.mjs'
+import { tempDir, systemTempDir } from '../src/core/temp.mjs'
 import { remove } from '../src/core/delete.mjs'
 import { buildImportGraph } from './lib/import-graph.mjs'
 import { generateMutants, applyMutant } from './lib/mutation-ops.mjs'
+import { runModule } from './lib/mutate-run.mjs'
+import { planTargets, listPlans } from './lib/mutate-plan.mjs'
 import { copyRepo } from './lib/repo-copy.mjs'
-import { surveyParallel, reportSurvey } from './lib/survey-report.mjs'
+import { surveyParallel, reportSurvey, journalPath, readJournal, appendJournal, isSettled } from './lib/survey-report.mjs'
 // 副本与抽样汇总搬去 lib/，仍从这里再导出：测试与外部只认 tools/mutate.mjs 这个入口。
 export { copyRepo }
 
@@ -71,6 +72,17 @@ const numArg = (flag, dflt) => {
   const i = argv.indexOf(flag)
   return i >= 0 && argv[i + 1] ? Number(argv[i + 1]) : dflt
 }
+/** 取原样字符串（`--max-tests all` 这种不是数字的值）。 */
+const argAfter = (flag) => {
+  const i = argv.indexOf(flag)
+  return i >= 0 ? argv[i + 1] : undefined
+}
+/**
+ * 带值的选项。位置参数（模块路径）解析时要把它们的**值**一起跳过，
+ * 否则 `--max-tests all` 里的 `all` 会被当成模块名——实测报「找不到模块：all」。
+ * 先前这里只有三个硬编码，每加一个带值选项就得记着补一处；现在集中一份。
+ */
+const VALUE_FLAGS = ['--max', '--max-survive', '--timeout', '--test-depth', '--max-tests', '--budget', '--jobs', '--shard']
 /**
  * 并行度与分片（2026-11-27）。
  *
@@ -82,6 +94,63 @@ const numArg = (flag, dflt) => {
  * 只写自己那一个文件，进程隔离后连「测试互相污染状态」都不用担心。
  */
 const JOBS = numArg('--jobs', 4)
+/**
+ * 单个变异体跑测试时，测试文件之间的并行度（2026-12-07）。
+ *
+ * 与 `--jobs` 是两层，必须相乘着看：总进程数 ≈ `JOBS × INNER`。默认 4×2=8，
+ * 16G 机器稳；20 核机器上想快可以 `--jobs 6 --test-concurrency 2`（12 个进程）。
+ * 给 1 就是纯串行，最省内存但最慢。
+ */
+const INNER = numArg('--test-concurrency', 2)
+/**
+ * 选测试的跳数（2026-12-07）。默认 2 跳，只用于 survey。
+ *
+ * 全传递会把 `tests/lib/harness.mjs` 引到的一大片 src 算成每个测试的触达，
+ * 于是 `tempQuery.mjs` 挂上 105 个测试文件、一轮抽样从 5 分钟涨到 27 分钟。
+ * 实测：全传递 3010 次触达 / 2 跳 1738 / 1 跳 396；1 跳会让 24 个模块变成「无测试」。
+ * 2 跳是既收得到「测试 → 中间模块 → 目标」、又不把整条 harness 链算进来的那一档。
+ */
+const DEPTH = numArg('--test-depth', SURVEY ? 2 : Infinity)
+/**
+ * 时间预算（秒，0 = 不限）。到点就**打完手里这个模块**再收工，把已出的分落进断点，
+ * 剩下的留给 `--resume`。加它的理由很直接：这台机器上全量要二十多分钟，
+ * 而「一条命令跑二十分钟」等于没人跑第二次——**跑不完的尺子等于没有**。
+ */
+const BUDGET = numArg('--budget', 0) * 1000
+/**
+ * 预算的绝对到期时刻（epoch ms，0 = 不限）。`runTests` 靠它把单次超时夹到剩余时间内，
+ * 否则一个卡在 180s 超时上的模块足以让「5 分钟」变成「不知道多久」。
+ */
+let DEADLINE = 0
+
+/**
+ * 预算到期的跳过说明。措辞要能**同时**做到两件事：人看得懂「这不是 0 分」，
+ * `isSettled` 也不会把它当完成（它只认「出分」与两条天生测不了的理由）。
+ */
+const BUDGET_SKIP = '预算用完，本模块未跑完（不是 0 分）'
+/**
+ * 每个模块最多跑几个测试文件（2026-12-07）。survey 默认 12，`all` 表示不封顶。
+ *
+ * 为什么必须封：本仓 105 个测试文件会「触达」`core/temp.mjs`（它们全都用 `tempDir`），
+ * 于是一个模块的一轮基线就要 40 秒以上，78 个模块 × 3 轮到不了五分钟。
+ * 等距取样而不是取前 N 个——取前 N 会永远只测文件名靠前的那批，覆盖全压在一角。
+ *
+ * **代价写在明处**：少跑测试 = 少机会杀死变异体 = 得分偏低。方向是保守的（不会假装绿），
+ * 但分数不能与全量选择直接比。要完整度量用 `--max-tests all`，或者 `quality:mutate`。
+ */
+const MAX_TESTS = (() => {
+  const v = argAfter('--max-tests')
+  if (v === 'all') return Infinity
+  const n = v === undefined ? (SURVEY ? 12 : Infinity) : Number(v)
+  return Number.isFinite(n) && n > 0 ? n : Infinity
+})()
+/**
+ * `--resume`：接着上一轮的断点跑（2026-12-07）。整轮抽样几十分钟，
+ * 被打断一次就全部作废太贵；断点文件默认在 `.focus-guard/tmp/survey-rows.jsonl`，
+ * 也可由 `FG_SURVEY_JOURNAL` 指定（分片子进程靠它共享同一份）。
+ */
+const RESUME = argv.includes('--resume')
+const JOURNAL = process.env.FG_SURVEY_JOURNAL || journalPath(REPO)
 const SHARD = (() => {
   const i = argv.indexOf('--shard')
   if (i < 0) return null
@@ -99,36 +168,25 @@ const PER_MUTANT_TIMEOUT = numArg('--timeout', SURVEY ? 180000 : 60000)
 // 仍从这里再导出——测试与外部只认 tools/mutate.mjs 这个入口。
 export { generateMutants, applyMutant }
 
-function runTests(cwd, testFiles) {
-  const env = {
-    ...process.env,
-    // 隔离：子进程不许继承宿主的工作区根，否则变异跑出来的审计会写脏真实 AUDIT.log
-    // （`npm run eval` 上踩过：单跑一次写脏 62 行）。**清空这三个就够了**——
-    // 剩下没清空的路径都由 `process.cwd()` 推出来，而 cwd 是临时副本，写脏也只在副本里。
-    ZCODE_PROJECT_DIR: '',
-    CLAUDE_PROJECT_DIR: '',
-    FG_PROJECT_DIR: '',
-    FG_SHELL: '',
-    // 2026-11-27（3.5.4）：**不要设 `FG_AUDIT_FILE`**。原先设成副本里的
-    // `.focus-guard/mutate-audit.log`，本意是「别写真实流水」，实际把 26 条用例弄红了——
-    // 那些用例断言的是默认审计路径上的内容，改了文件名就等于让它们断言一个空文件。
-    // 实测：只设这一个变量 → 435 过 / 26 红；只清空三个 PROJECT_DIR → 461 全过。
-  }
-  // **必须删掉 NODE_TEST_CONTEXT（2026-10-27 实测）。**
-  // 这个变量在 `node --test` 里会被设成 `child-v8`，子进程继承后 `node --test` 会**恒 exit 0**，
-  // 哪怕测试明确失败。后果：从任何测试里调本工具，所有变异体都被判"存活"，得分是假的。
-  // 这是端到端用例抓出来的——同一夹具在测试里跑出 2/2 存活、在终端里跑出 1 杀 1 活。
-  // 判据：**跑测试的子进程，环境必须和终端一致**，否则测的不是被测对象。
-  delete env.NODE_TEST_CONTEXT
+/**
+ * 交给 `lib/mutate-plan.mjs` 的三个上限。单模块模式与 survey 只差默认值
+ * （`MAX`/`MAX_TESTS`/`DEPTH` 各自的默认已经按 SURVEY 分好），调用点不必再判。
+ */
+const planOpts = () => ({ max: MAX, maxTests: MAX_TESTS, depth: DEPTH })
 
-  const r = spawnSync('node', ['--test', ...testFiles], {
-    cwd,
-    encoding: 'utf8',
-    timeout: PER_MUTANT_TIMEOUT,
-    env,
-  })
-  return { ok: r.status === 0, timedOut: r.error?.code === 'ETIMEDOUT', out: `${r.stdout || ''}${r.stderr || ''}` }
-}
+/**
+ * 交给 `lib/mutate-run.mjs` 的那六个数。除 `g` 以外都来自命令行或本文件的常量，
+ * 所以「同输入同分」只依赖这几个值，不依赖进程里残留了什么全局状态。
+ */
+const runOpts = (g) => ({
+  srcDir: g.srcDir,
+  repoRoot: REPO,
+  perMutant: PER_MUTANT_TIMEOUT,
+  inner: INNER,
+  deadline: DEADLINE,
+  budgetSkip: BUDGET_SKIP,
+})
+
 
 // ───────────────────────────── 主流程 ─────────────────────────────
 //
@@ -141,113 +199,6 @@ function runTests(cwd, testFiles) {
 // 直接撞上阈值 80，把结构维从 28 条推到 29 条。棘轮的规矩是只许降不许升，
 // 所以拆代码，不是调上限。
 
-/** 解析目标模块，算变异计划。`g` 可复用：survey 一次建图跑全模块，不重复建。 */
-function planTargets(targets, g = buildImportGraph(REPO)) {
-  const plans = targets.map((t) => {
-    const abs = resolve(g.srcDir, t)
-    try {
-      readFileSync(abs)
-    } catch {
-      console.error(`找不到模块：${t}（相对 packages/core/src）`)
-      process.exit(2)
-    }
-    const src = readFileSync(abs, 'utf8')
-    const all = generateMutants(src)
-    // 抽样必须**等距**，不能取前 N 个（2026-11-27 实测）。
-    // 取前 3 个拿到的是文件最开头那几个变异体——那里通常是 import 与常量表，
-    // 改了对行为没影响（等价变异体）或压根没断言。结果：一批模块齐刷刷 0 分，
-    // 与单模块全量跑出来的 50%~100% 完全对不上。等距至少覆盖文件首中尾。
-    const selected =
-      Number.isFinite(MAX) && all.length > MAX
-        ? Array.from({ length: MAX }, (_, k) => all[Math.floor((k * all.length) / MAX)])
-        : all
-    // `rel` 与 `name` 都要：单模块模式看 `name` 够，survey 里两个 `index.mjs` 只能靠路径分开。
-    return { abs, name: basename(abs), rel: t, src, all, mutants: selected, tests: g.reachingTests(abs) }
-  })
-  return { g, plans }
-}
-
-/** `--list`：只报计划，不复制、不跑测试。 */
-function listPlans(plans) {
-  for (const p of plans) {
-    const byOp = {}
-    for (const m of p.all) byOp[m.op] = (byOp[m.op] || 0) + 1
-    console.log(`${p.name}：${p.all.length} 个变异体 ${JSON.stringify(byOp)}；触达测试 ${p.tests.length} 个`)
-    for (const m of p.mutants.slice(0, 20)) {
-      const before = p.src.split('\n')[m.line - 1].trim()
-      console.log(`  L${m.line} [${m.op}] ${m.token} → ${m.replacement || '(删)'}    ${before.slice(0, 70)}`)
-    }
-    if (p.mutants.length > 20) console.log(`  …另有 ${p.mutants.length - 20} 个`)
-  }
-}
-
-/**
- * 跑一个模块：基线校验 → 逐个变异 → 事后复验。
- * 返回 { ...统计, survivors?, skipped?, unreliable? }。
- */
-function runModule(work, g, p) {
-  const targetInCopy = join(work, 'packages/core/src', p.abs.slice(g.srcDir.length + 1))
-  const testsInCopy = p.tests.map((t) => join(work, t.slice(REPO.length + 1)))
-  const base = { name: p.name, rel: p.rel, total: p.mutants.length, generated: p.all.length, tests: p.tests.length }
-
-  if (!p.mutants.length) return { ...base, skipped: '该模块没有可变异算子（纯常量表或纯声明）' }
-  if (!p.tests.length) {
-    return { ...base, skipped: '没有任何测试文件触达该模块，变异体全存活，测了也没意义' }
-  }
-
-  // 基线：不变异先跑一次。**基线本身是红的就不能变异**——否则"杀死"是假的。
-  //
-  // 重试一次是因为实测发现本仓有**状态相关的偶发失败**（`preGuard.test.mjs`
-  // 的"异常一律不阻塞"偶发红，连跑 6 次又全绿）。重试只用来**判定基线是否可信**，
-  // 不用来"重试到绿"——两次里只要有一次红就判基线不可信并跳过。
-  const b1 = runTests(work, testsInCopy)
-  const b2 = b1.ok ? b1 : runTests(work, testsInCopy)
-  if (!b1.ok || !b2.ok) {
-    const flaky = b1.ok !== b2.ok
-    // 超时与「测试真的红了」必须分开报（2026-11-27）。并行抽样时机器被占满，
-    // 一个平时 26 秒的测试集可能顶到 60 秒超时；报成「基线未通过」会让人去查断言，
-    // 而实际要调的是 `--timeout`。**报错指错方向，比不报还费时间。**
-    const why = b1.timedOut || b2.timedOut
-      ? '基线超时（单次测试跑不完，多半是并行负载下超时，调大 --timeout）'
-      : flaky
-        ? '基线不稳定（一次红一次绿）'
-        : '基线测试未通过'
-    return {
-      ...base,
-      skipped: `${why}，拒绝变异。偶发失败会被算成"杀死"，变异得分不可信：${b2.out.slice(-300)}`,
-    }
-  }
-
-  let killed = 0
-  let timedOut = 0
-  const survivors = []
-  for (const m of p.mutants) {
-    writeFileSync(targetInCopy, applyMutant(p.src, m))
-    const r = runTests(work, testsInCopy)
-    writeFileSync(targetInCopy, p.src) // 立刻还原，下一个变异体基于原码
-    if (r.timedOut) {
-      timedOut += 1
-      killed += 1 // 超时按杀死算（测试没能通过）
-    } else if (r.ok) {
-      survivors.push({ line: m.line, op: m.op, token: m.token, replacement: m.replacement })
-    } else {
-      killed += 1
-    }
-  }
-  const out = { ...base, killed, timedOut, survivors, score: Math.round((killed / p.mutants.length) * 1000) / 10 }
-
-  // 事后校验（2026-10-27 补）：循环跑完、源码已还原，再跑一次基线。
-  //
-  // 为什么必须有这一步：实测见过"杀死数虚高"——循环中某次测试因**残留状态**偶发失败，
-  // 被算成"这个变异体被杀了"，而实际上它压根没被杀。首次跑 toolName 得到 2/2 全杀，
-  // 复跑变成 0/2 全存活，就是这种情况。基线只在循环前检查**抓不住循环中的污染**。
-  writeFileSync(targetInCopy, p.src)
-  if (!runTests(work, testsInCopy).ok) {
-    out.unreliable = '变异循环结束后基线变红（测试有状态泄漏或偶发失败），杀死数可能虚高，本次结果不可信'
-  }
-  return out
-}
-
 /** 输出与退出码。 */
 function report(results) {
   const alive = results.reduce((s, r) => s + (r.survivors ? r.survivors.length : 0), 0)
@@ -257,7 +208,7 @@ function report(results) {
     console.log(JSON.stringify({ results, alive, ran }, null, 2))
   } else {
     for (const r of results) {
-      console.log(`\n${r.name}：生成 ${r.generated} 个变异体，本次跑 ${r.total} 个，触达测试 ${r.tests} 个`)
+      console.log(`\n${r.name}：生成 ${r.generated} 个变异体，本次跑 ${r.total} 个，触达测试 ${r.tests}${r.testsAll > r.tests ? `/${r.testsAll}（等距取样，得分偏保守）` : ''} 个`)
       if (r.skipped) {
         console.log(`  跳过：${r.skipped}`)
         continue
@@ -289,35 +240,77 @@ function report(results) {
  * 会让平均分变成「副本能不能跑」的函数，而不是「断言密不密」的函数。
  */
 function runSurvey() {
+  // 沙箱落在**系统临时目录**（2026-12-07 实测）。
+  //
+  // 工作区内的删除会被宿主的回收站中介接管：`NODE_OPTIONS` 清空、`CODEBUDDY_SAFE_DELETE_ENABLED=0`、
+  // `SANDBOX=0` 三种关法都试过，工作区里删 20 个目录照样进 21 条回收站记录；同一个脚本换成
+  // `%TEMP%` 下的路径就是 0 条。判据在**路径**，不在开关上，所以只能把沙箱搬出去。
+  // 分片由父进程传入同一个基准目录；单进程模式自己建一个。
+  const inherited = Boolean(process.env.FG_STATE_DIR)
+  const sandbox = process.env.FG_STATE_DIR || systemTempDir('survey')
+  process.env.FG_STATE_DIR = sandbox
   const g = buildImportGraph(REPO)
   let targets = g.srcFiles.map((f) => relative(g.srcDir, f).split(sep).join('/'))
   // 分片按取模切：源码顺序稳定，同输入同分片，结果可复现。
   if (SHARD) targets = targets.filter((_, k) => k % SHARD.of === SHARD.index)
-  const { plans } = planTargets(targets, g)
+  const { plans: allPlans } = planTargets(targets, planOpts(), g)
+
+  // 断点：一轮全新抽样先清空；`--resume` 则读回来跳过已出分的模块。
+  // 只在父进程清——分片清会把别的分片刚写进去的行抹掉。
+  let done = new Map()
+  if (RESUME) {
+    done = readJournal(JOURNAL)
+  } else if (!SHARD) {
+    writeFileSync(JOURNAL, '')
+  }
+  const plans = allPlans.filter((p) => !isSettled(done.get(p.rel)))
+  if (RESUME && allPlans.length !== plans.length) {
+    process.stderr.write(`[断点] 已有 ${allPlans.length - plans.length} 个模块出分，本轮跳过\n`)
+  }
+  // 轻的模块先跑（2026-12-07）。判据是「5 分钟里能跑完多少」，而重模块一个就能吃掉
+  // 整片分片的预算：`core/temp.mjs` 有 105 个直接触达它的测试文件，单次 `node --test`
+  // 就要 45 秒以上，5 次跑（基线 + 3 个变异体 + 事后复验）= 近 4 分钟。
+  // 按触达测试数升序排，一轮能覆盖绝大多数轻模块，重的那几个由 `--resume` 续跑——
+  // 同样的 5 分钟，结论多一倍（实测：不排序 24 个，排序后见 BENCH.md）。
+  // 排序键带 `rel` 兜底，同输入同顺序，断点续跑不会错位。
+  plans.sort((a, b) => a.testsAll - b.testsAll || a.rel.localeCompare(b.rel))
+
   const work = tempDir('mutate')
   copyRepo(REPO, work)
   const rows = []
+  const started = Date.now()
+  DEADLINE = BUDGET ? started + BUDGET : 0
   try {
     for (const [i, p] of plans.entries()) {
+      // 预算只在**模块之间**判：跑到一半掐断，这个模块的分就废了，等于白烧 CPU。
+      if (BUDGET && Date.now() - started > BUDGET) {
+        process.stderr.write(`\n[预算 ${Math.round(BUDGET / 1000)}s 到] 余下 ${plans.length - i} 个模块未跑，续跑：--survey --resume\n`)
+        break
+      }
       // 模块之间必须清运行时状态（2026-11-27 实测）。
       // 串行跑同一副本时，前一个模块的测试会把 `.focus-guard/` 写脏；后一个模块的基线
       // 读到脏状态就红，于是被标成「基线测试未通过」。实测 `core/risk.mjs` 单跑 100%，
       // 在 survey 里却报基线红——**同一份源码两种结论，只能是状态污染**。
       remove(join(work, '.focus-guard'), { recursive: true, force: true })
-      process.stderr.write(`[${i + 1}/${plans.length}] ${p.rel} … `)
-      const r = runModule(work, g, p)
+      const el = Math.round((Date.now() - started) / 1000)
+      process.stderr.write(`[${i + 1}/${plans.length}｜${el}s] ${p.rel} … `)
+      const r = runModule(work, p, runOpts(g))
       rows.push(r)
+      // 算完一个就落盘：进程随时可能被关掉，攒到最后写等于没写。
+      appendJournal(JOURNAL, r)
       process.stderr.write(r.skipped ? '跳过\n' : `${r.score}%\n`)
     }
   } finally {
     remove(work, { recursive: true, force: true })
+    // 自己建的沙箱自己收（继承来的由父进程收）。不收就每跑一次在 %TEMP% 留一份 100M 副本。
+    if (!inherited) remove(sandbox, { recursive: true, force: true })
   }
   if (SHARD) {
     // 子进程只交数据，排版交给父进程——两边各排一份必然分叉。
     console.log(`__ROWS__${JSON.stringify(rows)}`)
     return 0
   }
-  reportSurvey(rows)
+  reportSurvey([...readJournal(JOURNAL).values()])
   return 0
 }
 
@@ -327,20 +320,40 @@ function main() {
   if (SURVEY) {
     // 分片进程与单进程都走 runSurvey；只有「父进程 + jobs>1」才并行派发。
     if (SHARD || JOBS <= 1) process.exit(runSurvey())
-    surveyParallel({ jobs: JOBS, self: fileURLToPath(import.meta.url), repo: REPO }).then(() => process.exit(0))
+    // 断点由父进程清、子进程追加。全新一轮不清的话，上一轮的旧分会被当成本轮结论。
+    if (!RESUME) writeFileSync(JOURNAL, '')
+    // 子进程只带 `--survey --shard`/`--jobs`，其余参数必须显式转发——
+    // 不转发时父进程的 `--max 5`、`--timeout`、`--test-concurrency` 全部丢失，
+    // 子进程按默认值跑，报出来的表与参数不符。
+    const args = [
+      '--max', String(MAX),
+      '--timeout', String(PER_MUTANT_TIMEOUT),
+      '--test-concurrency', String(INNER),
+      '--test-depth', String(DEPTH),
+      '--max-tests', MAX_TESTS === Infinity ? 'all' : String(MAX_TESTS),
+      '--budget', String(BUDGET / 1000),
+    ]
+    if (RESUME) args.push('--resume')
+    // 沙箱根：系统临时目录下的自有目录（`systemTempDir` 是唯一被认可的造法，
+    // `tmp-hygiene` 用例不许 tools/ 自己 `mkdtemp`）。它跟 `FG_STATE_DIR` 无关，
+    // 分片各用 `s0`/`s1`… 子目录；跑完连同残骸一起真删——这些删除发生在 `%TEMP%` 里，
+    // 不会在回收站留记录（工作区内才会，见 `delete.mjs` 文件头）。
+    const sandbox = systemTempDir('survey')
+    surveyParallel({ jobs: JOBS, self: fileURLToPath(import.meta.url), repo: REPO, args, journal: JOURNAL, sandbox }).then(() => {
+      remove(sandbox)
+      process.exit(0)
+    })
     return
   }
-  const targets = argv.filter(
-    (a, i) => !a.startsWith('--') && !/^\d+$/.test(a) && !['--max', '--max-survive', '--timeout'].includes(argv[i - 1]),
-  )
+  const targets = argv.filter((a, i) => !a.startsWith('--') && !/^\d+$/.test(a) && !VALUE_FLAGS.includes(argv[i - 1]))
   if (!targets.length) {
     console.error('用法：node packages/core/tools/mutate.mjs <src 相对路径...> [--list] [--max n] [--json] [--strict]')
-    console.error('      node packages/core/tools/mutate.mjs --survey [--max n]    # 全模块抽样出分')
+    console.error('      node packages/core/tools/mutate.mjs --survey [--max n] [--jobs n] [--resume]    # 全模块抽样出分')
     console.error('  例：node packages/core/tools/mutate.mjs adapters/dsh/toolName.mjs')
     process.exit(2)
   }
 
-  const { g, plans } = planTargets(targets)
+  const { g, plans } = planTargets(targets, planOpts(), buildImportGraph(REPO))
   if (LIST_ONLY) {
     listPlans(plans)
     process.exit(0)
@@ -352,7 +365,7 @@ function main() {
 
   const results = []
   try {
-    for (const p of plans) results.push(runModule(work, g, p))
+    for (const p of plans) results.push(runModule(work, p, runOpts(g)))
   } finally {
     remove(work, { recursive: true, force: true })
   }

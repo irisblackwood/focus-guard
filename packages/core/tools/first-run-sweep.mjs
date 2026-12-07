@@ -127,9 +127,17 @@ function main() {
   )
 }
 
-try {
-  main()
-} catch (e) {
-  /* 由会话启动缝异步调起：清洁失败不该让用户装不上包，也不该让会话起不来。只报，不抛。 */
-  process.stdout.write(`[sweep] 跳过（${e.message}）\n`)
+/* 三道保险要能被单独验证：删数据的代码，判据本身也得有判据。
+   导出不是给生产用的——是给 `tests/first-run-sweep.test.mjs` 逐条钉「什么情况下不许动手」。 */
+export { findRoot, guarded, inWorkTree, isOurPackage }
+
+/* 只在被当脚本跑时执行。会话启动缝是 `spawn(process.execPath, [本文件])`，
+   所以这里的相等判断对它恒成立；被 `import` 时则不执行，测试才拿得到上面那几个判定。 */
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    main()
+  } catch (e) {
+    /* 由会话启动缝异步调起：清洁失败不该让用户装不上包，也不该让会话起不来。只报，不抛。 */
+    process.stdout.write(`[sweep] 跳过（${e.message}）\n`)
+  }
 }

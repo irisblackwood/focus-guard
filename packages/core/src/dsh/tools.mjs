@@ -206,8 +206,16 @@ export function buildWorkspaceTool() {
       const cwd = (header && header.cwd) || process.env.FG_PROJECT_DIR || process.cwd()
       try {
         // 传 sid：保留"仅换会话时出现交接快照"的原语义（同会话不重复自己的快照）。
-        const text = renderWorkspaceSection(readWorkspace(cwd), { sid: header ? header.id : undefined })
-        return { text: text || `[FG-WORKSPACE] 本工作区暂无卷宗（${cwd}）。` }
+        const record = readWorkspace(cwd)
+        const text = renderWorkspaceSection(record, { sid: header ? header.id : undefined })
+        if (text) return { text }
+        // 2026-12-07：兜底文案要分清两种「没东西」——原来的「暂无卷宗」把**有文件但无内容**
+        // 也说成"没有卷宗"，同会话时尤其误导：卷宗在，只是按设计不重复自己的快照。
+        return {
+          text: record
+            ? '[FG-WORKSPACE] 本工作区卷宗无本会话需要的交接信息（快照来自本会话，或约束为空）。'
+            : `[FG-WORKSPACE] 本工作区暂无卷宗（${cwd}）。`,
+        }
       } catch (error) {
         return { text: `[FG-WORKSPACE] 读取失败（不阻塞）：${(error && error.message) || error}` }
       }

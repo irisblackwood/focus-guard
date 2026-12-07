@@ -18,10 +18,14 @@
  *
  * 为什么单独一个文件：`temp.mjs` 已贴 400 行阈值，而命名是**产生端与反查端的共同契约**，
  * 谁都不该独占。放这里，两边都 import，依赖单向（本文件不 import 它们）。
+ *
+ * 2026-12 再搬进来一件：**调用点怎么读**（`callerChain` / `frameOf` / `relSite`）。
+ * label 的取值本来就是 `frames[0].fn`，读栈与起名之间没有可切的缝——分在两处时，
+ * 改过滤规则（比如把 `temp.mjs` 这一帧剔掉）要同时改两边才说得通。
  */
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { timeZone } from './env.mjs'
 
@@ -29,6 +33,8 @@ import { timeZone } from './env.mjs'
 export const SCRATCH_TMP_PREFIX = 'fg-t-'
 
 const PKG_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
+/** 本文件名。`callerChain` 要把自己这一帧剔掉，否则链首永远是它。 */
+const SELF = basename(fileURLToPath(import.meta.url))
 
 /**
  * tag 只留字母数字下划线横线：它会进文件名，也进 `scratch` 的判据。
@@ -42,6 +48,65 @@ export function normTag(tag) {
     .replace(/^fg-(?:t-)?/, '')
     .replace(/^[-_]+|[-_]+$/g, '')
   return t.slice(0, 24).replace(/[-_]+$/, '') || 'x'
+}
+
+/**
+ * 调用点在仓内的相对形态；安装态（`node_modules` 里）保持原样。
+ * 与 `PKG_ROOT` 同界：账本里的 `site` 一律是「相对 `packages/core` 的路径:行」。
+ */
+function relSite(file) {
+  const f = file.replace(/\\/g, '/')
+  const p = PKG_ROOT.replace(/\\/g, '/')
+  return f.startsWith(p + '/') ? f.slice(p.length + 1) : f
+}
+
+/** 从一行栈里抽出 `路径:行` 与**函数名**；不是栈行返回 null。
+ *
+ * 函数名是 2026-12-05 补的：只给 `文件:行` 时，`harness.mjs:42` 这种转发点看不出
+ * 是 `sandbox()` 还是 `tempDir()` 被调的——同一个文件里两个入口，整改方向不同。
+ * 栈里本来就有，丢掉等于自己把证据扔了。 */
+function frameOf(ln) {
+  if (!/^\s*at /.test(ln)) return null
+  // 三处必须跳过：node 内部、本文件（`callerChain` 自己）、及其调用者 `temp.mjs`。
+  // 后两个是「统一入口」的包装层，谁都不代表「谁要的这个资源」——留着的话
+  // `labelOf` 会拿到 `tempDir` 或 `callerChain` 当函数名，所有临时文件同一个 label。
+  if (ln.includes('node:') || ln.includes(SELF) || ln.includes('temp.mjs')) return null
+  const m = ln.match(/:(\d+):(\d+)\)?\s*$/)
+  if (!m) return null
+  const head = ln.slice(0, ln.length - m[0].length).replace(/^\s*at\s+/, '')
+  let fn = ''
+  let file = head
+  const paren = head.lastIndexOf('(')
+  if (paren >= 0) {
+    fn = head.slice(0, paren).replace(/^async\s+/, '').trim()
+    file = head.slice(paren + 1)
+  }
+  return { site: `${relSite(file.replace(/^file:\/\/\/?/, ''))}:${m[1]}`, fn: fn || '<module>' }
+}
+
+/**
+ * 调用链（最多三帧），不只是第一帧。
+ *
+ * 为什么不用「拿 tag 反 grep 源码」：tag 经常经 helper 转发
+ * （`harness.sandbox(tag)` → `tempDir(tag)`），grep 追不到源头。
+ * 为什么不用「只取第一帧」：转发时第一帧是**夹具**（`tests/lib/harness.mjs:42`），
+ * 而用户问的是「谁要的这个沙箱」——那在第二帧。只留一帧等于把"谁盖章"当成"谁要的"。
+ *
+ * 2026-12 从 `temp.mjs` 搬来：`labelOf` 读的就是 `frames[0].fn`，读栈与起名是同一件事。
+ */
+export function callerChain() {
+  const stack = new Error().stack
+  if (!stack) return []
+  const out = []
+  const seen = new Set()
+  for (const ln of stack.split('\n').slice(1)) {
+    const f = frameOf(ln)
+    if (!f || seen.has(f.site)) continue // 同一文件的包装层不重复记
+    seen.add(f.site)
+    out.push(f)
+    if (out.length >= 3) break
+  }
+  return out
 }
 
 /**

@@ -28,15 +28,15 @@
  *   node packages/core/tools/docs-book.mjs --label 我的书
  */
 import { readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join, relative, resolve } from 'node:path'
 import { listMarkdownFiles } from './lib/docs-core.mjs'
 import { collectDocStatus, parseStatusHeader } from './lib/docs-status.mjs'
 import { mdToHtml } from './lib/markdown.mjs'
 import { BOOK_CSS } from './lib/book-style.mjs'
+import { repoRoot } from './lib/cli.mjs'
 
-const HERE = dirname(fileURLToPath(import.meta.url))
-const ROOT = resolve(HERE, '..', '..', '..')
+// 仓库根走 `repoRoot()`：支持 `FG_REPO_ROOT`，用例才能用两篇 md 的临时仓验「收没收进书」。
+const ROOT = repoRoot(import.meta.url)
 const argv = process.argv.slice(2)
 const arg = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d)
 const OUT = resolve(ROOT, arg('--out', 'docs/book.html'))

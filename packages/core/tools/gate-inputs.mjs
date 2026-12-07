@@ -35,9 +35,10 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { repoRoot } from './lib/cli.mjs'
 
-const REPO = fileURLToPath(new URL('../../../', import.meta.url))
+// 仓库根走 `repoRoot()`：支持 `FG_REPO_ROOT`，用例才能把被测对象指到别处。
+const REPO = repoRoot(import.meta.url)
 const BASE = join(REPO, 'packages/core/docs/GATE-INPUTS.json')
 
 /** 三条闸门：各自都支持 `--json`，且都报了 `files`（本次实际看了多少个样本）。 */
@@ -72,6 +73,15 @@ for (const g of GATES) {
     continue
   }
   now[g.key] = n
+}
+
+// 三条闸门一条样本都没取到时，**不许报 PASS**。
+// 原先这里是静默跳过的：`now` 为空 → `lost` 为空 → 打印「PASS：样本量未缩水」。
+// 那不是「没缩水」，是「什么都没测到」——比缩水更假，因为缩水至少还有个数在。
+if (Object.keys(now).length === 0) {
+  console.error('[gate-inputs] ❌ 三条闸门全部取不到样本数——不是「没缩水」，是「什么都没测到」。')
+  console.error('  查：闸门脚本是否还在、`--json` 是否还输出 `files`、仓库根是否指错了。')
+  process.exit(1)
 }
 
 if (process.argv.includes('--update')) {

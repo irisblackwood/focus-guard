@@ -17,11 +17,13 @@
  */
 
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { dirname, join, relative } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join, relative } from 'node:path'
+import { repoRoot } from './lib/cli.mjs'
 
-const HERE = dirname(fileURLToPath(import.meta.url))
-const CORE = join(HERE, '..')
+// 仓库根走 `repoRoot()`：它支持 `FG_REPO_ROOT`，用例才能把扫描面指到临时仓库。
+// 本文件原来自算 `join(HERE,'..')`，是第四份「仓库根」实现——统一到一处后，
+// 测试造「母版里写一处 dsh-native」才不必改真仓库。
+const CORE = join(repoRoot(import.meta.url), 'packages/core')
 const ROOT = join(CORE, 'src')
 const argv = process.argv.slice(2)
 

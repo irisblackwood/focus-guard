@@ -133,7 +133,10 @@ const machine = {
 // 「变了没有」只看平台与执行体集合——工具装了新版本不该把 TTL 重置。
 const shellKey = shells.map((s) => s.id).join(",");
 const changed = Boolean(prev) && (prev?.platform?.os !== process.platform || prev?.shells?.map?.((s) => s.id).join(",") !== shellKey);
-const streak = changed ? 0 : Math.min((prev?.probe?.streak || 0) + 1, 12);
+// 2026-12-07 修：首次生成时 `streak` 落在 1，于是首份档案的 TTL 是 **12 小时**，
+// 而文件头与 `TTL_FIRST` 写的是 6 小时——「连续未变几次」把还没比过的那一次也算进去了。
+// 首见没有「未变」可比，streak 就是 0；第二次起才 +1。
+const streak = !prev || changed ? 0 : Math.min((prev?.probe?.streak || 0) + 1, 12);
 const ttlMs = Math.min(TTL_FIRST * 2 ** streak, TTL_CEIL);
 
 const sessionShell = String(argOf("--shell") || "").trim();

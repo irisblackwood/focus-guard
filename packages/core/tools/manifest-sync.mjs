@@ -27,11 +27,11 @@
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { repoRoot } from "./lib/cli.mjs";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT = resolve(HERE, "..", "..", "..");
+// 仓库根走 `repoRoot()`：支持 `FG_REPO_ROOT`，用例才能造一份「副本漂移」的临时清单。
+const ROOT = repoRoot(import.meta.url);
 const TRUTH = "packages/core/package.json";
 
 /** 副本清单：`at` 指明文案落在顶层还是 `plugins[0]`（市场清单的形状）。 */

@@ -13,6 +13,7 @@
 import { basename, dirname } from 'node:path'
 import { decodeSession, walkSessionFiles } from './lib/sessionDump.mjs'
 import { sessionsDirOrExit } from './lib/local-paths.mjs'
+import { segmentReport } from './lib/prefix-segments.mjs'
 
 const SESSIONS = sessionsDirOrExit()
 const argv = process.argv.slice(2)
@@ -68,42 +69,28 @@ const sysChars = sysMsgs.reduce((a, l) => a + textOf(l), 0)
 const devChars = devMsgs.reduce((a, l) => a + textOf(l), 0)
 const firstUserText = firstUser ? JSON.stringify(firstUser.data.content || '') : ''
 
-// 技能目录（<available_skills> 块）在首个 user/message 的 system-reminder 里
-function blockLen(src, start, end) {
-  const i = src.indexOf(start)
-  if (i < 0) return 0
-  const j = src.indexOf(end, i)
-  return j > i ? j - i + end.length : 0
-}
-const skillsChars = blockLen(firstUserText, '<available_skills>', '</available_skills>')
-// 锚点用两版注入块的公共前缀 `<focus-guard `：2026-10-24 前的完整版开头是
-// `focus-guard AI履职执法模型v3.0`，之后的精简版是 `focus-guard v3.0`。旧锚点只认前者，
-// 精简版上线后 indexOf 恒 -1 → 本行恒报 0（读起来像"没成本"）。历史会话仍要能测，故取公共前缀。
+// 技能目录（<available_skills> 块）在首个 user/message 的 system-reminder 里。
 //
-// 2026-11-20 修第二层：FG 注入已从**首个 user 消息**搬到 **system/message**。
-// 实测 6/6 会话 `[FG-WORKSPACE]` 与 `<focus-guard ` 全部命中 system、user 命中 0 条，
-// 而旧口径只查 firstUserText → 两行双双恒报 0。现两处都查：
-// 历史会话（注入在 user）仍能测，当前会话（注入在 system）不再漏。
-// 注意：FG 注入是 system 段的**子集**，只作展示，不参与 totalFixed 合计（避免重复计数）。
+// 分段全部交给 `lib/prefix-segments.mjs`：本文件原先自带一份 `blockLen` 与四条锚点，
+// 每次注入块换词，锚点就静默失效，那一行打印 `0 tok · 0%`——把「没量到」写成了「不花钱」。
+// 现在量不到的段给 `—` 并单列原因（缺段 / 结束锚点失效 / 重复出现），不再与真零同形。
 const sysCorpus = sysMsgs.map((l) => JSON.stringify((l.data && l.data.content) || l.data || '')).join('\n')
-const fgCorpus = `${firstUserText}\n${sysCorpus}`
-const fgRulesChars = blockLen(fgCorpus, '<focus-guard ', 'docs/RULES.md')
-const fgWsChars = blockLen(fgCorpus, '[FG-WORKSPACE]', '决策：') || 0
-const costChars = blockLen(firstUserText, '【成本】', '【成本】') || 20
+const seg = segmentReport({ firstUserText, sysCorpus })
+const charsOf = (key) => seg.rows.find((r) => r.key === key)?.chars ?? null
 
 const steps = lines.filter((l) => l.type === 'step/start').length
-const totalFixed = toolsChars + sysChars + devChars + skillsChars
+// FG 注入是 system 段的**子集**，只作展示，不参与 totalFixed 合计（避免重复计数）——
+// 技能目录属于首个 user 消息，不在 system 里，所以它计入。
+const totalFixed = toolsChars + sysChars + devChars + (charsOf('skills') ?? 0)
 
 const rows = [
   { item: '工具 schema（' + tools.length + ' 个）', chars: toolsChars },
   { item: '系统提示 system/message（' + sysMsgs.length + ' 条）', chars: sysChars },
   { item: '开发者消息 developer/message（' + devMsgs.length + ' 条）', chars: devChars },
-  { item: '技能目录 <available_skills>', chars: skillsChars },
-  { item: 'FG 执法规则注入', chars: fgRulesChars },
-  { item: 'FG 卷宗注入', chars: fgWsChars },
-  { item: '成本行', chars: costChars },
+  ...seg.rows.map((r) => ({ item: r.item, chars: r.chars, approx: r.approx })),
 ]
-rows.sort((a, b) => b.chars - a.chars)
+const nowrap = (v) => (v === null || v === undefined ? '—' : String(v))
+rows.sort((a, b) => (b.chars ?? -1) - (a.chars ?? -1))
 
 const report = {
   session: basename(dirname(pick.f)).replace('session-', '').slice(0, 8),
@@ -111,7 +98,13 @@ const report = {
   tools: tools.length,
   totalFixedChars: totalFixed,
   totalFixedTok: Math.round(totalFixed / 4),
-  rows: rows.map((r) => ({ ...r, tok: Math.round(r.chars / 4), share: +(r.chars / totalFixed * 100).toFixed(1) })),
+  rows: rows.map((r) => ({
+    ...r,
+    tok: r.chars === null ? null : Math.round(r.chars / 4),
+    share: r.chars === null ? null : +((r.chars / totalFixed) * 100).toFixed(1),
+  })),
+  // 量不到的段落单列：输出里它们是 `—` 而不是 0，这里说清为什么不给数。
+  unmeasured: { missing: seg.missing, broken: seg.broken, duplicated: seg.duplicated },
   topTools: perTool.slice(0, 10).map((t) => ({ ...t, tok: Math.round(t.chars / 4) })),
 }
 
@@ -124,8 +117,32 @@ console.log(`会话 ${report.session} · ${report.steps} 步 · 工具 ${report.
 console.log(`固定前缀合计 ${report.totalFixedChars} 字符 ≈ ${report.totalFixedTok} tok（est4）\n`)
 console.log('项目'.padEnd(34) + '字符'.padStart(10) + 'tok'.padStart(9) + '占比'.padStart(8))
 for (const r of report.rows) {
-  console.log(`${r.item.padEnd(30)}${String(r.chars).padStart(10)}${String(r.tok).padStart(9)}${(r.share + '%').padStart(8)}`)
+  const tag = r.approx ? ' ≈' : ''
+  console.log(
+    `${(r.item + tag).padEnd(30)}${nowrap(r.chars).padStart(10)}${nowrap(r.tok).padStart(9)}${nowrap(r.share === null ? null : r.share + '%').padStart(8)}`,
+  )
 }
 console.log('\n最大的 10 个工具：')
 for (const t of report.topTools) console.log(`  ${String(t.tok).padStart(6)} tok  ${t.name}`)
 console.log(`\n每步成本下限 ≈ 前缀 ${report.totalFixedTok} tok × 缓存价 $0.003/1M = $${(report.totalFixedTok * 0.003 / 1e6).toFixed(8)}`)
+
+// ── 量不到的段：必须报（2026-12-07）────────────────────────────────────
+// 走 stderr：表格走 stdout 给人读，问题走 stderr 给闸门读，两者不在一个流里抢版面。
+// **不改退出码**——本工具是诊断器，不是闸门；会话可能本来就没有这段（如观察模式无成本行）。
+// 但绝不能沉默：沉默的零已经被读成「不花钱」三次了。
+const warn = (label, list, why) => {
+  if (!list.length) return
+  console.error(`\n⚠ ${label} ${list.length} 项：${list.map((r) => r.item).join(' / ')}`)
+  for (const w of why) if (w) console.error(`  ${w}`)
+}
+warn('段缺失（锚点一处都没找到）', seg.missing, [
+  '  读成「这段不花钱」是最常见的误读：0 与「没量到」在这里不是一回事。',
+  '  先确认注入块还在不在——锚点随文案换过三次（10-24 精简 / 11-20 搬到 system / 11-26 决策下架）。',
+])
+warn('结束锚点失效（起得来、收不住）', seg.broken, [
+  '  开始锚点还在、结束锚点没了：量出来的长度会截到语料末尾或干脆为 0。',
+  '  改锚点，别改判据——判据是「量到才给数」。',
+])
+warn('段重复出现（只量了第一处）', seg.duplicated, [
+  '  同一段被注入两遍：总量会少算后几处，前缀也因此多付了一份钱。',
+])

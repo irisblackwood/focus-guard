@@ -67,6 +67,8 @@ export const SUPPORT_MODULES = [
       'packages/core/tools/client-pack.mjs',
       'packages/core/tools/mutate.mjs',
       'packages/core/tools/lib/mutation-ops.mjs',
+      'packages/core/tools/lib/mutate-plan.mjs',
+      'packages/core/tools/lib/mutate-run.mjs',
       'packages/core/tools/lib/repo-copy.mjs',
       'packages/core/tools/lib/survey-report.mjs',
       'packages/core/tools/health.mjs',
@@ -109,6 +111,9 @@ export const SUPPORT_MODULES = [
       // 本机路径的唯一解析点（2026-12-05）：会话目录 / 仓根，替代 9 处各写一份的硬编码盘符。
       'packages/core/tools/lib/local-paths.mjs',
       'packages/core/tools/collect-panel.mjs',
+      // 面板算术（2026-12-07）：峰谷价、汇率、中位数、命中率。抽出去才能用夹具问「算得对不对」，
+      // 否则一 import 就在模块加载期读会话目录。
+      'packages/core/tools/lib/panel-core.mjs',
       'packages/core/tools/handoff.mjs',
     ],
   },
@@ -169,6 +174,9 @@ export const SUPPORT_MODULES = [
       'packages/core/tools/lib/delivery-surface.mjs',
       'packages/core/tools/manifest-sync.mjs',
       'packages/core/tools/version.mjs',
+      // CHANGELOG「已发布段」解析：version.mjs 判号真值的唯一入口。
+      // 抽成纯函数是为了能测「攒批段不逼升号」，与版本一致是同一件事。
+      'packages/core/tools/lib/changelog-head.mjs',
       // 版本比较（含预发布语义）：version.mjs / docs-core / 验收套件共用一份，
       // 与「版本一致」是同一件事，放一起才会一起变。
       'packages/core/tools/lib/semver.mjs',

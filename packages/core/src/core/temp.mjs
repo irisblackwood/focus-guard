@@ -39,11 +39,11 @@
  * 反查命令：`node packages/core/tools/tmp-why.mjs <名字>`（`--all` 扫一遍分类）。
  */
 import { existsSync, mkdtempSync, mkdirSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { tmpdir } from 'node:os'
+import { basename, join } from 'node:path'
 import { stateDir, scratchDir } from './tempPath.mjs'
 import { SCRATCH_TMP_PREFIX, appendLedger, explainTempName, readLedger } from './tempLedger.mjs'
-import { normTag, stemFor } from './tempName.mjs'
+import { normTag, stemFor, callerChain } from './tempName.mjs'
 import { removeEmptyDir, removeHardMany } from './delete.mjs'
 
 export { SCRATCH_TMP_PREFIX }
@@ -153,58 +153,9 @@ function arm() {
   }
 }
 
-/** 仓内路径显示成相对 `packages/core` 的形态；安装态（`node_modules` 里）保持原样。 */
-const PKG_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
-
-function relSite(file) {
-  const f = file.replace(/\\/g, '/')
-  const p = PKG_ROOT.replace(/\\/g, '/')
-  return f.startsWith(p + '/') ? f.slice(p.length + 1) : f
-}
-
-/** 从一行栈里抽出 `路径:行` 与**函数名**；不是栈行返回 null。
- *
- * 函数名是 2026-12-05 补的：只给 `文件:行` 时，`harness.mjs:42` 这种转发点看不出
- * 是 `sandbox()` 还是 `tempDir()` 被调的——同一个文件里两个入口，整改方向不同。
- * 栈里本来就有，丢掉等于自己把证据扔了。 */
-function frameOf(ln) {
-  if (!/^\s*at /.test(ln)) return null
-  if (ln.includes('temp.mjs') || ln.includes('node:')) return null
-  const m = ln.match(/:(\d+):(\d+)\)?\s*$/)
-  if (!m) return null
-  const head = ln.slice(0, ln.length - m[0].length).replace(/^\s*at\s+/, '')
-  let fn = ''
-  let file = head
-  const paren = head.lastIndexOf('(')
-  if (paren >= 0) {
-    fn = head.slice(0, paren).replace(/^async\s+/, '').trim()
-    file = head.slice(paren + 1)
-  }
-  return { site: `${relSite(file.replace(/^file:\/\/\/?/, ''))}:${m[1]}`, fn: fn || '<module>' }
-}
-
-/**
- * 调用链（最多三帧），不只是第一帧。
- *
- * 为什么不用「拿 tag 反 grep 源码」：tag 经常经 helper 转发
- * （`harness.sandbox(tag)` → `tempDir(tag)`），grep 追不到源头。
- * 为什么不用「只取第一帧」：转发时第一帧是**夹具**（`tests/lib/harness.mjs:42`），
- * 而用户问的是「谁要的这个沙箱」——那在第二帧。只留一帧等于把"谁盖章"当成"谁要的"。
- */
-function callerChain() {
-  const stack = new Error().stack
-  if (!stack) return []
-  const out = []
-  const seen = new Set()
-  for (const ln of stack.split('\n').slice(1)) {
-    const f = frameOf(ln)
-    if (!f || seen.has(f.site)) continue // 同一文件的包装层不重复记
-    seen.add(f.site)
-    out.push(f)
-    if (out.length >= 3) break
-  }
-  return out
-}
+// 调用点读取（`callerChain`）搬去 `tempName.mjs`：名字的 label 段本来就取自
+// `frames[0].fn`，栈怎么解析与名字怎么起是同一件事，拆开就要在两个文件里对着看。
+// 那边也不再需要本模块的任何东西，依赖仍是单向的。
 
 /** 记一次事件。写失败不抛——账本是排查辅助，不能成为新的故障点，但不能静默。 */
 let ledgerBroken = 0
@@ -265,6 +216,46 @@ export function tempDir(tag = 'x') {
   tagByName.set(basename(p), t)
   recordMake('dir', basename(p), t, frames)
   return p
+}
+
+/**
+ * 系统临时目录下的临时目录（2026-12-07）。**工作区外**唯一被认可的造法。
+ *
+ * 为什么单开一个入口：变异抽样必须跑在工作区外——工作区里的删除会被宿主的回收站中介
+ * 接管，一轮抽样往回收站塞过五万条 `fg-t-runSurvey-*`；同一个动作换到 `%TEMP%` 下是 0 条
+ * （对照实验见 `delete.mjs` 文件头）。可「造临时目录只有 `tempDir()` 一个入口」这条规矩
+ * 不能破（`tmp-hygiene` 用例盯着），否则下次谁都能在 `tools/` 里自己 `mkdtemp`——那条
+ * 规矩本来就是为了防「进程退出没人删」。所以把系统 temp 也收进来：**落点不同，规矩相同**，
+ * `dispose()` 一视同仁地删。
+ *
+ * 与 `tempDir()` 的差别只有两点：① 不进 `box()`（因此不跨进程共享，不需要并发自愈，
+ * 也不进卷宗的沙箱账）；② 名字仍按 `stemFor` 起，账本反查照旧认得出来。
+ *
+ * **不保证一定在工作区外**：`TMP`/`TEMP` 被指到仓库里时它就在仓库里。要这条保证的
+ * 调用方（变异抽样）自己比一次仓库根。
+ */
+export function systemTempDir(tag = 'x') {
+  arm()
+  const t = normTag(tag)
+  const frames = callerChain()
+  const dir = tmpdir()
+  const p = mkdtempSync(join(dir, `${stemFor(t, frames, dir)}-`))
+  created.push(p)
+  tagByName.set(basename(p), t)
+  recordMake('dir', basename(p), t, frames)
+  return p
+}
+
+/**
+ * 系统临时根。只给「按前缀认出本仓临时产物」的清理端用（`recycle-audit --purge`）。
+ *
+ * 为什么不直接让清理端 `join(tmpdir(), …)`：`tmp-hygiene` 有一条判据，`tests/ tools/ src/`
+ * 里出现 `join(tmpdir()` 一律算「自己造临时路径」——它防的是「进程退出没人删」，而清理端
+ * 只是**比字符串**、不造目录。判据不区分这两者，于是把它放在唯一有资格碰 tmpdir 的
+ * 本文件里，清理端拿根去拼前缀。判据不用放宽，清理端也不用自己开洞。
+ */
+export function systemTempRoot() {
+  return tmpdir()
 }
 
 /**

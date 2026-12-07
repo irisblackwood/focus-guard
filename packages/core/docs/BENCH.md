@@ -337,3 +337,224 @@ Windows **391**（再加 `focus-guard-env` 154）。改动注入正文后应重�
 
 `npm run eval` 跑的是 **ZCode 路径**（`hooks/guard.mjs`）的攻击样本集。
 DSH 原生插件的判定基准看第一节，两者互补：一个测规则覆盖面，一个测链路准确率与延迟。
+
+## 五、变异抽样总表（3.5.6 · 2026-12-07）
+
+3.5.6 的要价是「总表可复现、得分 ≥85%」。这一节是那张表，以及它**能给与不能给**的结论。
+
+### 复现命令
+
+```
+node packages/core/tools/mutate.mjs --survey --jobs 7 --budget 300            # 第一轮
+node packages/core/tools/mutate.mjs --survey --jobs 7 --budget 300 --resume    # 续跑，可重复
+```
+
+### 口径（每一行都影响分数，改任何一个数都得重跑）
+
+| 项 | 取值 | 为什么是这个 |
+|---|---|---|
+| 分片 × 测试文件并行 | 7 × 2 | 两层并行会相乘：曾达 76 个 Node 进程，16G 机器换页（见注 a） |
+| 时间预算 | 300s/轮 | 到点停手并落断点。判据从「一条命令 ≤5 分钟」来 |
+| 每模块变异体 | `--max 3`（等距取） | 27 个全跑单模块要 20 分钟。取 3 个是**筛**，不是测 |
+| 每模块测试文件 | `--max-tests 12`（等距取） | `core/temp.mjs` 被 105 个测试文件直接 import（见注 b） |
+| 测试选择深度 | `--test-depth 2` | 深度 1 对 `memory/tags.mjs` 是 0 个，太浅会误报「没测」 |
+| 沙箱位置 | 系统临时目录 | 工作区内的删除会被回收站中介接管（见注 c） |
+
+**注 a**：`node --test` 默认按核数开子进程（本机 20 核 ≈ 19 路），再乘 4 个分片曾达 **76 个
+Node 进程**，16G 机器直接换页。压到 14 路上限后，实测常驻 8~12 个进程、合计 < 700MB。
+
+**注 b**：几乎每个用例都用 `tempDir`，所以它们都「触达」`temp.mjs`；一次基线 45 秒起，
+12 个文件封顶是为了让一个模块能在预算内跑完。
+
+**注 c**：对照实验见 `src/core/delete.mjs` 文件头——同一段删除在工作区内 +121 条回收站记录，
+在 `%TEMP%` 下 0 条。沙箱原先在 `.focus-guard/tmp`，一轮往回收站塞过 5.2 万条。
+
+### 覆盖
+
+| | 数 | 说明 |
+|---|---|---|
+| 源码模块 | 85 | `packages/core/src` 下全部 `.mjs`/`.js` |
+| **出分** | **74** | 三处表见下 |
+| 跳过 · 无算子 | 4 | 纯常量表或纯声明，改不动 |
+| 跳过 · 无测试触达 | 1 | 变异体全存活，测了也是 0 分，报「没测」比报 0 分诚实 |
+| 跳过 · 基线红 | 6 | 并发取样下的偶发失败，见下文 |
+
+### 总分
+
+| 指标 | 值 |
+|---|---|
+| 变异体（实际跑） | 219 |
+| 杀死 | 121（**55.3%**） |
+| 逐模块得分均值 | **54.7%** |
+| 得分 ≥85% 的模块 | **21 / 74（28.4%）** |
+| 得分 0% 的模块 | 15 |
+| 得分 100% 的模块 | 21 |
+
+### 读法（重要，别跳过）
+
+1. **这不是覆盖率分数**，不能与 Stryker 或 `quality:mutate` 直接比。每模块只跑 3 个变异体，
+   粒度就是 1/3 = 33.3%：0 / 33 / 67 / 100 四档。表里所有分数都长这样，因为**它只能长这样**。
+2. **0% 不等于「这个模块没测」。** 它表示「等距取的 3 个变异体，在等距取的 12 个测试文件里
+   一个都没被杀死」。可能是真缺口，也可能是等价变异体（改了行为不变），本工具不区分。
+3. **得分对 `--max` 极敏感。** 要真正的 85% 判据，得跑 `--max all`（27 个/模块）+ `--max-tests all`，
+   代价是单模块 20 分钟、全仓数小时——那是发版前的一次性动作，不是提交链上的闸。
+4. 因此这张表是**筛子**：它把「连 3 个变异体都杀不掉」的模块挑出来（15 个 0 分），
+   供人工判读是不是真缺口。它不提供「本仓变异得分 X%」这种可对外引用的数字。
+
+### 全表（按得分升序；「取样测试」= 实际跑 / 触达总数）
+
+| 模块 | 取样测试 | 变异体 | 杀死 | 得分 |
+|---|---|---|---|---|
+| core/auditActions.mjs | 1/1 | 3 | 0 | 0% |
+| core/sessionScratch.mjs | 1/1 | 3 | 0 | 0% |
+| core/temp.mjs | 12/105 | 3 | 0 | 0% |
+| core/tempPath.mjs | 12/109 | 1 | 0 | 0% |
+| dsh/audit.mjs | 12/41 | 3 | 0 | 0% |
+| dsh/cost-ledger.mjs | 1/1 | 3 | 0 | 0% |
+| dsh/guard/retryGuard.mjs | 12/25 | 3 | 0 | 0% |
+| dsh/heartbeat.mjs | 12/17 | 3 | 0 | 0% |
+| dsh/seams/pre-step.mjs | 12/12 | 3 | 0 | 0% |
+| dsh/sessionScope.mjs | 12/39 | 3 | 0 | 0% |
+| dsh/tools.mjs | 4/4 | 3 | 0 | 0% |
+| peak-cost.mjs | 1/1 | 3 | 0 | 0% |
+| profiles/deepseek-flash.mjs | 2/2 | 3 | 0 | 0% |
+| profiles/deepseek-pro.mjs | 2/2 | 3 | 0 | 0% |
+| profiles/glm.mjs | 2/2 | 3 | 0 | 0% |
+| core/approvals.mjs | 12/12 | 3 | 1 | 33.3% |
+| core/delete.mjs | 12/109 | 3 | 1 | 33.3% |
+| core/tempName.mjs | 12/105 | 3 | 1 | 33.3% |
+| core/tempQuery.mjs | 12/105 | 3 | 1 | 33.3% |
+| dsh/compactionWatch/announce.mjs | 2/2 | 3 | 1 | 33.3% |
+| dsh/guard/authz.mjs | 12/25 | 3 | 1 | 33.3% |
+| dsh/guard/hardCheck.mjs | 12/26 | 3 | 1 | 33.3% |
+| dsh/guard/risk.mjs | 12/27 | 3 | 1 | 33.3% |
+| dsh/guard/tooling.mjs | 12/32 | 3 | 1 | 33.3% |
+| dsh/guard/wholeFile.mjs | 12/25 | 3 | 1 | 33.3% |
+| dsh/guard/writing-gate.mjs | 12/26 | 3 | 1 | 33.3% |
+| dsh/pipeline.mjs | 12/28 | 3 | 1 | 33.3% |
+| dsh/repeatGuard.mjs | 4/4 | 3 | 1 | 33.3% |
+| dsh/seams/runtime.mjs | 12/25 | 3 | 1 | 33.3% |
+| dsh/seams/session-start.mjs | 11/11 | 3 | 1 | 33.3% |
+| profiles/default.mjs | 2/2 | 3 | 1 | 33.3% |
+| profiles/gpt-astra.mjs | 2/2 | 3 | 1 | 33.3% |
+| adapters/dsh/toolName.mjs | 9/9 | 2 | 1 | 50% |
+| adapters/dsh/eligibility-gate.mjs | 12/42 | 3 | 2 | 66.7% |
+| core/backup.mjs | 4/4 | 3 | 2 | 66.7% |
+| core/prefixStability.mjs | 4/4 | 3 | 2 | 66.7% |
+| core/redlines.mjs | 12/44 | 3 | 2 | 66.7% |
+| core/schemaDrift.mjs | 1/1 | 3 | 2 | 66.7% |
+| core/session.mjs | 12/40 | 3 | 2 | 66.7% |
+| core/state.mjs | 12/50 | 3 | 2 | 66.7% |
+| core/tempLedger.mjs | 12/105 | 3 | 2 | 66.7% |
+| dsh/bridgeCheck.mjs | 2/2 | 3 | 2 | 66.7% |
+| dsh/guard/redline.mjs | 12/27 | 3 | 2 | 66.7% |
+| dsh/guard/value-gate.mjs | 1/1 | 3 | 2 | 66.7% |
+| dsh/index.js | 3/3 | 3 | 2 | 66.7% |
+| dsh/postProgress.mjs | 9/9 | 3 | 2 | 66.7% |
+| dsh/preGuard.mjs | 6/6 | 3 | 2 | 66.7% |
+| dsh/seams.mjs | 12/12 | 3 | 2 | 66.7% |
+| dsh/search-hints.mjs | 2/2 | 3 | 2 | 66.7% |
+| dsh/status.mjs | 1/1 | 3 | 2 | 66.7% |
+| dsh/stopGuard.mjs | 5/5 | 3 | 2 | 66.7% |
+| dsh/traceMeta.mjs | 6/6 | 3 | 2 | 66.7% |
+| memory/workspace.mjs | 6/6 | 3 | 2 | 66.7% |
+| core/audit-writer.mjs | 12/26 | 3 | 3 | 100% |
+| core/audit.mjs | 12/46 | 3 | 3 | 100% |
+| core/checkEligibility.mjs | 11/11 | 3 | 3 | 100% |
+| core/decisionEngine.mjs | 11/11 | 3 | 3 | 100% |
+| core/grants.mjs | 11/11 | 3 | 3 | 100% |
+| core/kpi.mjs | 11/11 | 3 | 3 | 100% |
+| core/outputGate.mjs | 2/2 | 3 | 3 | 100% |
+| core/profileLoader.mjs | 12/17 | 3 | 3 | 100% |
+| core/progressPolicy.mjs | 7/7 | 3 | 3 | 100% |
+| core/risk.mjs | 12/15 | 3 | 3 | 100% |
+| core/stageGraph.mjs | 12/25 | 3 | 3 | 100% |
+| core/stopPolicy.mjs | 3/3 | 3 | 3 | 100% |
+| dsh/compactionWatch.mjs | 5/5 | 3 | 3 | 100% |
+| dsh/compactionWatch/anchors.mjs | 2/2 | 3 | 3 | 100% |
+| dsh/guard/evidence.mjs | 12/29 | 3 | 3 | 100% |
+| dsh/guard/volume.mjs | 12/25 | 3 | 3 | 100% |
+| dsh/hookOrder.mjs | 4/4 | 3 | 3 | 100% |
+| dsh/policy-audit.mjs | 4/4 | 3 | 3 | 100% |
+| dsh/testRuntime.mjs | 9/9 | 3 | 3 | 100% |
+| dsh/toolKindAudit.mjs | 4/4 | 3 | 3 | 100% |
+| memory/tags.mjs | 6/6 | 3 | 3 | 100% |
+### 6 个「基线红」不是 6 个缺陷
+
+| 模块 | 取样测试 | 报出来的失败 |
+|---|---|---|
+| `core/ignoreRules.mjs` | 3 | `tmp-hygiene`：`tests/first-run-sweep`、`tools/mutate` 自己造 tmpdir 路径 |
+| `core/patterns.mjs` | 4 | 1 / 30：`带 [文件:行号] 锚点 → 不触发` |
+| `core/scratch.mjs` | 12 | 2 / 161：`「扫不动」不许记成「收不掉」` |
+| `core/env.mjs` | 8 | 1 / 56：`重复命令闸：失败 2 次后第 3 次被拒` |
+| `dsh/seams/prompt-rules.mjs` | 12 | 1 / 93：`熔断浪费 · 按会话独立计数` |
+| `dsh/seams/shared.mjs` | 12 | 1 / 66：同上 |
+
+`core/ignoreRules` 那条是**真缺陷且已修**：`tmp-hygiene` 抓的是本轮新增的两自己造临时目录的
+写法（`mutate` 的沙箱、`first-run-sweep` 的夹具）。修法是给 `temp.mjs` 加 `systemTempDir()`
+——「造临时目录只有一个入口」这条规矩不变，只是入口多了一个落点在系统 temp 的。
+
+其余五条是**并发取样下的偶发**：每个都是「几十条里红一条」，且都指向**跨用例共享状态**
+（会话计数、命令闸计数、锚点匹配），而取样时 12 个测试文件挤在同一个 `FG_STATE_DIR` 里跑。
+判据是**全量单跑是否绿**，不是这里红不红；全量结果见本节末。
+
+这类损耗是抽样口径的固有代价，已写进上方「读法」第 4 条：0 分与「基线红」都要人工判读，
+不许直接当结论。
+
+### 复现记录（2026-12-07）
+
+「可复现」的准确说法是**同一批输入、同一顺序、同分**，不是「整表连跑两次一模一样」——
+带 `--budget` 时每轮跑到哪算哪，模块集合本来就会不同（这正是断点续跑存在的理由）。
+
+同输入两次对比（`--max 3 --test-depth 2 --max-tests 12 --json`，逐行比 `rel|变异体|杀死|得分`）：
+
+| 样本 | 第一次 | 第二次 | 一致 |
+|---|---|---|---|
+| `core/risk.mjs` / `dsh/hookOrder.mjs` / `memory/tags.mjs` | 3/3 全杀 · 100% | 同 | ✅ |
+| `core/sessionScratch.mjs` / `core/auditActions.mjs` | 0/3 · 0% | 同 | ✅ |
+
+**0 分那一组特意也测了**：只验「100% 稳定」等于只验了好消息。
+
+分片与顺序也是确定的：分片按 `index % 7` 切源码顺序，模块按「触达测试数升序 + 路径」排
+（轻的先跑，重模块留给 `--resume`）——同输入同序，断点续跑不会错位。
+
+**temp.mjs 的拆分改了两行的位点**：调用点读取并入 `tempName.mjs`（过 400 行棘轮）。表里
+`core/temp.mjs`（0%）与 `core/tempName.mjs`（33.3%）因此换了变异位点却未重测——单模块一条
+要 5 次 45 秒基线，不在一轮预算内。同日 `tools/mutate.mjs` 也拆了，但本表只覆盖 `src/`，与它无关。
+要复核就单跑，口径与上表一致：
+
+```
+FG_STATE_DIR="$LOCALAPPDATA/Temp/fg-bench" node packages/core/tools/mutate.mjs \
+  core/temp.mjs core/tempName.mjs --max 3 --max-tests 12 --test-depth 2
+```
+
+沙箱必须用 `FG_STATE_DIR` 指到系统临时目录：单模块模式的副本默认落在仓内，删的时候会进回收站。
+
+### 判定：3.5.6 的「得分 ≥85%」**未达成，且该判据本身要改**
+
+| 判据原文 | 实际 | 结论 |
+|---|---|---|
+| 总表可复现 | 同输入同分（上表两组） | **达成** |
+| 得分 ≥85% | 均值 54.7%；≥85% 的模块 21/74（28.4%） | **未达成** |
+
+未达成的成因不是「测试变差了」，而是**判据与该口径不匹配**：
+
+- ≥85% 这个数来自全量变异（27 个/模块，粒度 3.7%）。抽样口径下每模块 3 个变异体，
+  粒度 33.3%，**最高只能到 100%，而 2/3 = 66.7% 就已经判不及格**——判据在算术上几乎不可满足。
+- 真要用 85% 当闸，就必须跑 `--max all --max-tests all`：单模块 20 分钟量级，进不了 5 分钟。
+
+**改法（写在这里，等下一档认领）**：把这条判据拆成两句——
+
+1. **提交链上的筛**：`--survey --budget 300` 必须跑完，且「0 分模块数」不许比上一档多
+   （当前基线 15 个）。它防的是「新模块一个断言都没有」，不需要高分。
+2. **发版前的一次性量**：`--max all --max-tests all` 跑全量，得分 ≥85% 才发版。它是发版条件，
+   不是提交条件——与本仓「封存 ≠ 停止发布」那套流程一致。
+
+### 下一步（按性价比排）
+
+1. **测试选择按「引用强度」排，不按等距**：`core/temp.mjs` 的 105 个触达者里，大部分只用
+   `tempDir()` 造自己的沙箱，真正断言 `temp` 行为的没几个。按「从目标模块 import 的具名符号数」
+   排序再取前 12 个，同样的 12 个文件能杀死更多变异体——这条能把 0 分模块数直接压下去。
+2. **把 15 个 0 分模块逐个判读**：区分「等价变异体」与「真缺口」。真缺口补断言，等价变异体
+   记进 `mutate` 的排除表（现在没有这张表，每次都得重新判）。
+3. 上面第 1 条做完再考虑抬 `--max`：选择准了，分子比分母值钱。

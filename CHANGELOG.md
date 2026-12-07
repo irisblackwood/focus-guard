@@ -8,6 +8,89 @@
 > - 段首标 `影响面：开发期` 的版本段，表示该段全部条目都没有已发布用户。
 > - 内部台账 `docs/HANDOFF-*.md` 不受此限，「修复」照写（那是开发过程记录，抹掉就等于丢失教训）。
 
+## 3.5.6 · 2026-12-07
+
+> 发布状态：**未发布**——留在树上，与 `VERSION-PLAN` 排定的测试债务 19 条一并发。
+> 影响面：**3.5.5 装包用户**——卷宗明明有内容，`fg_workspace` 却报「暂无卷宗」，跨会话交接快照取不到。
+
+- fix(workspace): 〔影响面：3.5.5〕`fg_workspace` 只报「暂无卷宗」，跨会话交接快照取不到
+  - **现象**：`workspace.json` 存在、`snapshot` 有值，工具返回「本工作区暂无卷宗」。
+  - **根因**：`renderWorkspaceSection` 的判空是 `if (!parts.length) return null`，而 `parts`
+    只装 `constraints` / `next_action`——**快照不在其中**。`decisions` 下架（11-26）后
+    `constraints` 常为空，只剩快照的卷宗就被判成「没有内容」。
+  - **为什么测试没抓到**：`handoff-quick.test.mjs` 的夹具带 `constraints: ['npm publish']`，
+    `parts` 非空，快照才有机会输出。夹具多带一件配料，就能让一个死掉的功能看起来活着。
+  - **改法**：判空改为 `if (!parts.length && !snap) return null`；拼接改为 `filter(Boolean).join('\n')`，
+    空 `body` 不再留尾随换行。判据见 `tests/workspace-pull.test.mjs`「只有快照没有约束时…」。
+- fix(tools): 〔影响面：3.5.5〕兜底文案把「有文件但无内容」说成「暂无卷宗」
+  - **现象**：同会话调 `fg_workspace` 得到「本工作区暂无卷宗」，而卷宗文件就在那儿。
+  - **根因**：`text || '暂无卷宗'` 把两种「没东西」并成一句——文件不存在、文件存在但本会话不需要。
+  - **改法**：先 `readWorkspace` 再判，有记录时回「卷宗无本会话需要的交接信息（快照来自本会话，或约束为空）」，
+    无记录时才说「暂无卷宗」。
+- refactor(prefix): `memo` / `churn` 合并为一条会话记录
+  - 原先两个 Map 各自做 LRU：会话被 `memo` 挤掉时，`churn` 里的翻转计数还留着。
+    会话再回来会带着旧账直接越过阈值，**理论上会误报一次 churn**——需 >64 并发会话
+    且被挤掉的会话又回来继续翻转，实际撞面极窄。
+  - 合并后计数跟着会话一起淘汰，回来从 0 开始。判据见
+    `tests/prefix-stability.test.mjs`「会话被淘汰后回来，churn 计数必须从 0 开始」。
+  - 净少一个 Map 与三行独立 LRU；`get()` 对外仍返回指纹本身，调用方不用动。
+- feat(prefix): `createPrefixTracker` 加 `stats()`——命中率指标
+  - 分母是**可比较次数**（注入次数 − 首见），不是装配步数：一个 2501 步的真实会话里
+    只有 18 次 FG 注入，按步数算会得到 99.6% 的假绿。
+  - 一次都没比过时 `stableRate` 返回 `null` 而不是 0——0 读起来像「每次都抖」，那是假红。
+  - 判据见 `tests/prefix-stability.test.mjs`「stats：分母是可比较次数…」两条。
+- test(tools): 3.5.6 A 组四条清存量——`gate-inputs` / `layering-audit` / `manifest-sync` / `modules-audit`
+  - 四个工具原先各自算仓库根（第四、五份实现），统一走 `lib/cli.mjs` 的 `repoRoot()`；
+    用例才能用 `FG_REPO_ROOT` 把被测对象指到临时仓库，而不是在真仓库里写一处再删掉。
+  - `gate-inputs` 顺手补一条真缺陷：三条闸门**一条样本都没取到**时，原先仍打印
+    「PASS：样本量未缩水」——那不是没缩水，是什么都没测到。现在非零退出并说明查什么。
+  - 每个工具成对写：该报的必须报、干净输入必须静默。只写前半句会养出「见谁都报」的工具，
+    那种工具最后会被 `|| true` 掉。
+- fix(prefix): 〔开发期〕`prefix-audit` 曾把「没量到」打印成 `0 tok · 0%`
+  - 三次同一形状：10-24 注入块精简换锚点、11-20 注入从 user 消息搬到 `system/message`、
+    11-26「决策：」随 `decisions` 下架（卷宗段的**结束锚点**成了死链）。每次 `blockLen` 找不到锚点
+    就返回 0，而表格把 0 读成「这段不花钱」。
+  - 量法收进 `tools/lib/prefix-segments.mjs`：量不到给 `null`，分三类报到 stderr——
+    `missing`（锚点一处都没找到）/ `broken`（起得来、收不住）/ `duplicated`（注入两遍只量了第一处）；
+    量到语料末尾的近似值标 `≈`。**0 只留给「量到了，确实是零」。**
+  - 判据见 `tests/prefix-audit.test.mjs`。
+- fix(tools): 〔开发期〕六份「仓库根」实现统一走 `lib/cli.mjs` 的 `repoRoot()`
+  - `module-audit` / `dead-export` / `docs-book` / `memory-audit` /
+    `legacy-audit` / `memory-recall-eval` 各自 `resolve(HERE, '..', '..', '..')`，
+    `FG_REPO_ROOT` 对它们无效，用例只能「在真仓库写一处再删掉」。
+  - 顺带把 `memory-recall-eval` 的会话目录从自算 `ROOT/../.dsh/sessions` 换成
+    `lib/local-paths.mjs` 的 `sessionsDir()`——那是同一件事的第 N 份实现，且把开发机的布局当成了所有人的。
+- fix(env): 〔开发期〕首份环境指纹的 TTL 是 12 小时，而文档与 `TTL_FIRST` 写的是 6 小时
+  - 根因：`streak` 首次生成时落在 1——`(prev?.probe?.streak || 0) + 1` 把「还没比过的那一次」
+    也数成「连续未变」。现首见 `streak = 0`，第二次起才 +1。
+  - 判据见 `tests/env-fingerprint.test.mjs`。
+- test(tools): A 组余下六条补齐用例
+  - `log-audit` / `module-audit` / `prefix-audit` / `first-run-sweep` /
+    `env-fingerprint` / `collect-panel` 六件。
+  - `collect-panel` 的算术抽到 `tools/lib/panel-core.mjs`：原先它在模块加载期就
+    `sessionsDirOrExit()` 并用顶层 await 读会话，「命中率算得对不对」没有任何办法用夹具问一遍。
+  - `first-run-sweep` 的夹具要建在系统临时目录：`tempDir()` 落在仓内，祖先有 `.git`，
+    会被判成开发副本，而这道闸的正确行为恰好是「不动」——于是永远测不到清理那一路。
+  - 三处新导出的判定（`guarded` / `inWorkTree` / `isOurPackage`）只给测试用：删数据的代码，
+    判据本身也得有判据。
+- test(tools): 3.5.6 B 组七条——`legacy-audit` / `bench-ab` / `bench-cost` / `dead-export` / `docs-book` / `memory-*` / 皮层两件
+  - `bench-ab` 自己压一份 zstd 假会话：拿本机会话当夹具等于断言「仓库今天的样子」，
+    红的时候分不清是代码坏了还是今天话多。
+  - `make-cortex-asset` 加 `--out=`：用例要验二进制布局，而默认产物是随包分发的
+    `assets/cortex.bin`——测试覆盖真资产是另一回事，不能顺手写坏。
+- docs(plan): 测试债务三档关档
+  - 三档「实际」列回填；全量变异总表归档到 `BENCH.md` 第五节——85 个模块出 74 个分、
+    杀死率 55.3%。**「得分 ≥85%」这条没达成，且判据本身要改**：每模块只跑 3 个变异体时
+    粒度是 33.3%，2/3 就已经不及格。改法与理由写在 `BENCH.md`。
+  - 4 个巨型文件的裁决为**不拆**——前提已变（`hooks/guard.mjs` 早已拆成派发壳 105 行），
+    实测只剩两个 >500 行，且它们没有入口级不变量用例，拆完无法证明行为没变。
+  - 裸奔 14 → 9。余下 9 个与「3.5.5 C 组欠的两条」一并写在 `VERSION-PLAN` 关档判定里，
+    免得下次被当成新债。
+- refactor(tools): 变异与临时资源各拆一处，结构异味回到记账的 6 条
+  - `mutate.mjs` 538 → 376 行：跑测试搬去 `lib/mutate-run.mjs`、排计划搬去 `mutate-plan.mjs`。
+  - `temp.mjs` 的调用点读取并入 `tempName.mjs`：label 取自 `frames[0].fn`，读栈与起名分两地只能对着改。
+  - 拆而不是抬上限：`RATCHET.json` 记 6 条，涨到 7 就是把豁免发给自己。
+
 ## 3.5.5 · 2026-12-06
 
 > 版本号依据：3.5.5 收发布闸「连红四次」的防复发（只动判据与输入面），

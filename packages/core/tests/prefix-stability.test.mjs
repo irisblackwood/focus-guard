@@ -171,6 +171,33 @@ test("跟踪器：有界——会话数超过上限时丢最老的，不无限�
   assert.ok(t.get("d"), "最新的应在");
 });
 
+// 2026-12-07：memo 与 churn 合并成一条记录后，计数必须跟着会话一起被淘汰。
+// 合并前是两个独立 Map，会话被 memo 挤掉时 churn 里的旧账还在，回来会直接越阈值误报。
+test("跟踪器：会话被淘汰后回来，churn 计数必须从 0 开始", () => {
+  const events = [];
+  const t = createPrefixTracker({
+    max: 2,
+    expectedSections: new Set(["focus-guard-fuse"]),
+    churnLimit: 3,
+    audit: (e) => events.push(e),
+  });
+  const fuse = (v) => [sec("focus-guard-fuse", v)];
+  // 会话 a 正常拨动 3 次，一次都不该报
+  t.note("a", fuse("关"));
+  t.note("a", fuse("开"));
+  t.note("a", fuse("关"));
+  t.note("a", fuse("开"));
+  assert.equal(events.length, 0, "3 次属正常拨动，不该报");
+  // 用 b、c 把 a 挤出记忆（max=2）
+  t.note("b", fuse("关"));
+  t.note("c", fuse("关"));
+  assert.equal(t.get("a"), null, "a 应被淘汰");
+  // a 回来：旧实现带着残留计数 3，第 4 次直接误报 churn
+  t.note("a", fuse("关"));
+  t.note("a", fuse("开"));
+  assert.equal(events.length, 0, "淘汰后回来应重新计数，不该带着旧账误报");
+});
+
 test("跟踪器：audit 抛错不影响跟踪（观测不能拖垮装配）", () => {
   const t = createPrefixTracker({
     audit: () => {
@@ -181,6 +208,33 @@ test("跟踪器：audit 抛错不影响跟踪（观测不能拖垮装配）", ()
   assert.throws(() => t.note("s1", [sec("focus-guard-rules", "乙")]), /boom/);
   // 抛错后基线仍应更新，否则每步都会重报
   assert.equal(t.get("s1").hash, fingerprintSections([sec("focus-guard-rules", "乙")]).hash);
+});
+
+// 2026-12-07：命中率指标的**分母口径**。
+// 一个 2501 步的真实会话里只有 18 次 FG 注入——FG 段不是每步注入。
+// 按步数算会得到 99.6% 的假绿；分母必须是「可比较的注入次数」，且首见要剔掉。
+test("stats：分母是可比较次数，首见不算，没比过时返回 null 而不是 0", () => {
+  const t = createPrefixTracker({});
+  assert.equal(t.stats().stableRate, null, "一次都没比过，不能报 0 稳定率（假红和假绿一样有害）");
+  t.note("s1", [sec("focus-guard-rules", "甲")]); // 首见
+  t.note("s1", [sec("focus-guard-rules", "甲")]); // 稳定
+  t.note("s1", [sec("focus-guard-rules", "乙")]); // 变了
+  const s = t.stats();
+  assert.equal(s.injected, 3, "三次装配都有 FG 段");
+  assert.equal(s.firstSeen, 1, "首见单独记，不进分母");
+  assert.equal(s.comparable, 2, "只有两次可比");
+  assert.equal(s.stable, 1);
+  assert.equal(s.real, 1);
+  assert.equal(s.stableRate, 0.5, "1/2，不是 1/3");
+});
+
+test("stats：没有 FG 段的装配不算注入（宿主的段不进我们的分母）", () => {
+  const t = createPrefixTracker({});
+  t.note("s1", [sec("host-tools", "1")]);
+  t.note("s1", [sec("host-tools", "2")]);
+  const s = t.stats();
+  assert.equal(s.injected, 0, "两次装配里一个 FG 段都没有");
+  assert.equal(s.stableRate, null);
 });
 
 // ── 接线：审计行真的会被写出来吗（2026-10-29）──────────────────────────────

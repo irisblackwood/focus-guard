@@ -27,24 +27,13 @@ import { sessionsDirOrExit } from './lib/local-paths.mjs'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+// 算术全部在 `lib/panel-core.mjs`：本文件只负责取数（会话结构、面板行）与排版。
+// 原先这些函数与顶层 await 缠在一起，命中率算错了也没有办法单独问一遍。
+import { fmt, summarize } from './lib/panel-core.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const SESSIONS = sessionsDirOrExit()
 const TEMPLATE = join(process.cwd(), 'panel-runs.json')
-
-// 官方价目（USD / 1M tokens）：缓存命中 / 未缓存 / 输出；高峰 = 空闲 ×2
-const PRICE_OFFPEAK = { cacheRead: 0.003, uncached: 0.15, output: 0.6 }
-const PRICE_PEAK = { cacheRead: 0.006, uncached: 0.3, output: 1.2 }
-
-function isPeak(at) {
-  const d = at ? new Date(at) : new Date()
-  // 转北京时间
-  const bj = new Date(d.getTime() + (d.getTimezoneOffset() + 480) * 60000)
-  const dow = bj.getDay()
-  const minutes = bj.getHours() * 60 + bj.getMinutes()
-  if (dow === 0 || dow === 6) return false
-  return (minutes >= 540 && minutes < 720) || (minutes >= 840 && minutes < 1080)
-}
 
 // 面板成本单位（2026-10-22 人类确认）：宿主用量面板显示的是**人民币 ¥**。
 // 官方价目是 USD/1M，故按汇率换算后与面板核对；汇率可被 FG_USD_CNY 覆盖（默认 7.1）。
@@ -80,72 +69,6 @@ function structureOf(sidPrefix) {
   }
 }
 
-function summarize(runs) {
-  const rows = runs.map((r) => {
-    const peak = isPeak(r.at)
-    const price = peak ? PRICE_PEAK : PRICE_OFFPEAK
-    const total = Number(r.total) || 0
-    const uncached = Number(r.uncached) || 0
-    const cacheRead = Number(r.cacheRead) || 0
-    const output = Number(r.output) || 0
-    const sum = uncached + cacheRead + output
-    const cost =
-      (cacheRead * price.cacheRead + uncached * price.uncached + output * price.output) / 1e6
-    const hit = cacheRead + uncached > 0 ? (cacheRead / (cacheRead + uncached)) * 100 : null
-    const st = structureOf(r.sid)
-    return {
-      run: r.run ?? null,
-      sid: r.sid || null,
-      at: r.at || null,
-      peak,
-      total,
-      uncached,
-      cacheRead,
-      output,
-      sum,
-      sumMatches: total ? sum === total : null,
-      hitRate: hit,
-      cost,
-      costCNY: Number((cost * USD_CNY).toFixed(6)),
-      panelCost: r.panelCost == null ? null : Number(r.panelCost),
-      // 面板成本是 ¥，故与 costCNY 比；差额 >0.002 视为口径不一致
-      costDelta: r.panelCost == null ? null : Number((cost * USD_CNY - Number(r.panelCost)).toFixed(6)),
-      steps: st && st.found ? st.steps : null,
-      denies: st && st.found ? st.denies : null,
-      elapsedSec: r.elapsedSec ?? (st && st.found ? st.elapsedSec : null),
-      structureFound: Boolean(st && st.found),
-    }
-  })
-
-  const med = (k) => {
-    const v = rows.map((x) => x[k]).filter((x) => typeof x === 'number' && Number.isFinite(x)).sort((a, b) => a - b)
-    if (!v.length) return null
-    const m = Math.floor(v.length / 2)
-    return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2
-  }
-
-  return {
-    runs: rows,
-    median: {
-      total: med('total'),
-      uncached: med('uncached'),
-      cacheRead: med('cacheRead'),
-      hitRate: med('hitRate'),
-      cost: med('cost'),
-      steps: med('steps'),
-      denies: med('denies'),
-      elapsedSec: med('elapsedSec'),
-    },
-    n: rows.length,
-    note: rows.length < 5 ? '样本不足 5 轮：仅方向参考，不得作为结论（BENCH.md A/B 协议）' : '达到 ≥5 轮，可作为 3.0.8 基线',
-  }
-}
-
-function fmt(v, digits = 0) {
-  if (v == null || Number.isNaN(v)) return '—'
-  return digits ? Number(v).toFixed(digits) : String(Math.round(v))
-}
-
 const args = process.argv.slice(2)
 if (args.includes('--init')) {
   if (existsSync(TEMPLATE)) {
@@ -175,7 +98,7 @@ if (!input || !existsSync(input)) {
 }
 
 const runs = JSON.parse(readFileSync(input, 'utf8'))
-const result = summarize(Array.isArray(runs) ? runs : [runs])
+const result = summarize(Array.isArray(runs) ? runs : [runs], { usdCny: USD_CNY, structureFor: structureOf })
 
 if (args.includes('--json')) {
   console.log(JSON.stringify(result, null, 2))

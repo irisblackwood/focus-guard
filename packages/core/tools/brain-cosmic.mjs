@@ -28,7 +28,9 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const CORTEX = join(resolve(HERE, ".."), "assets", "cortex.bin");
+// 资产路径可注入（`FG_CORTEX`）：用例要验「没资产时严格模式必须明说并退出」，
+// 而真仓库里资产是在的——不改这一处就只能去删真资产再放回去，那种测法迟早删坏。
+const CORTEX = process.env.FG_CORTEX || join(resolve(HERE, ".."), "assets", "cortex.bin");
 
 const strict = process.argv.includes("--strict");
 const indexOnly = process.argv.includes("--index-only");

@@ -10,12 +10,13 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, writeFileSync, existsSync, appendFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
 import { generateMutants, applyMutant, copyRepo } from "../tools/mutate.mjs";
+import { appendJournal, readJournal, isSettled } from "../tools/lib/survey-report.mjs";
 import { buildImportGraph, resolveSpec } from "../tools/lib/import-graph.mjs";
 import { tempDir } from '../src/core/temp.mjs';
 import { remove } from "../src/core/delete.mjs"
@@ -215,4 +216,37 @@ test("copyRepo：新增顶层目录自动进副本，本机状态目录不进（
     remove(src, { recursive: true, force: true });
     remove(dest, { recursive: true, force: true });
   }
+});
+
+// 2026-12-07：抽样断点。整轮几十分钟，被打断就全废太贵——但断点本身出错更贵：
+// 一条坏行会让整轮「已完成」，而没人会去核对那张表是怎么来的。
+test("断点：跑完一条就落盘，读回来按模块去重，写了一半的行跳过", () => {
+  const dir = tempDir("journal");
+  const file = join(dir, "rows.jsonl");
+  try {
+    appendJournal(file, { rel: "core/a.mjs", score: 66.7 });
+    appendJournal(file, { rel: "core/b.mjs", skipped: "基线测试未通过" });
+    appendJournal(file, { rel: "core/a.mjs", score: 100 });
+    appendFileSync(file, '{"rel":"core/c.mjs","sco'); // 进程被强杀时的半行
+
+    const m = readJournal(file);
+    assert.equal(m.size, 2, "半行不许被当成一条，也不许把整份读坏");
+    assert.equal(m.get("core/a.mjs").score, 100, "同一模块重跑过，以后写的为准");
+    assert.equal(m.get("core/b.mjs").skipped, "基线测试未通过");
+  } finally {
+    remove(dir, { recursive: true, force: true });
+  }
+});
+
+test("断点：出分的与「天生测不了」的算完成，超时与基线红不算——那是要重跑的", () => {
+  assert.equal(isSettled({ rel: "a", score: 0 }), true, "0 分也是结论");
+  assert.equal(isSettled({ rel: "a", skipped: "该模块没有可变异算子（纯常量表或纯声明）" }), true);
+  assert.equal(isSettled({ rel: "a", skipped: "没有任何测试文件触达该模块，变异体全存活，测了也没意义" }), true);
+  assert.equal(
+    isSettled({ rel: "a", skipped: "基线超时（单次测试跑不完，多半是并行负载下超时，调大 --timeout），拒绝变异" }),
+    false,
+    "超时当成完成，等于把「没测成」永久固化成结论",
+  );
+  assert.equal(isSettled({ rel: "a", skipped: "基线测试未通过，拒绝变异" }), false);
+  assert.equal(isSettled(undefined), false);
 });

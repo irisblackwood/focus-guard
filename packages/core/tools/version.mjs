@@ -27,6 +27,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { baseVersion, isPrerelease } from './lib/semver.mjs'
+import { changelogHeadVersion } from './lib/changelog-head.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '..', '..', '..')
@@ -62,10 +63,15 @@ function readEngineVersion() {
   return m[1]
 }
 
+/**
+ * CHANGELOG 里**已推送**那一段的版本号。
+ *
+ * 判据本体在 `lib/changelog-head.mjs`（纯函数，可测）。为什么不在本文件里判：
+ * 这里是 CLI，顶层无条件 `main()`，import 一次就跑一遍，测试没法喂构造文本。
+ * 详细来由（为什么不能取「第一个带号的 `##`」、与 `docs-lint` 的口径关系）见那个文件。
+ */
 function readChangelogHead() {
-  const text = readFileSync(join(ROOT, CHANGELOG), 'utf8')
-  const m = text.match(/^## (\d+\.\d+\.\d+)/m)
-  return m ? m[1] : null
+  return changelogHeadVersion(readFileSync(join(ROOT, CHANGELOG), 'utf8'))
 }
 
 /** 十处现状。每处带 `authority` 标记：真源那处为 true，其余是副本。 */

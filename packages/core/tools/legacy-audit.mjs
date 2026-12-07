@@ -21,11 +21,11 @@
  * 错误出现三次（标识符漏改 4 处 / description 副本漏 1 份 / dsh-native 只改 2 个文件）。
  * 根因不是不小心——是没有任何地方记着「旧名是什么」。台账补的就是这一块。
  */
-import { resolve, dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { walkScope, loadLedger, scanRetired, scanAnchors } from './lib/legacy-core.mjs'
+import { repoRoot } from './lib/cli.mjs'
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
+// 仓库根走 `repoRoot()`：支持 `FG_REPO_ROOT`，用例才能造一份「台账里有旧名残留」的临时仓。
+const ROOT = repoRoot(import.meta.url)
 const argv = process.argv.slice(2)
 const AS_JSON = argv.includes('--json')
 const BRIEF = argv.includes('--brief')

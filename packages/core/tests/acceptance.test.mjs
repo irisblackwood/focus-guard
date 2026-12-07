@@ -66,6 +66,25 @@ function freshDir() {
   mkdirSync(dir, { recursive: true });
   return dir;
 }
+/**
+ * 合并子进程环境：**同名的不同大小写只留一个**（2026-12-07）。
+ *
+ * Windows 的环境块里可以同时存在 `PSMODULEPATH` 与 `PSModulePath`，`process.env` 会把
+ * 它们都列出来（实测本机宿主给的是全大写那个，用户环境里根本没有小写版）。展开之后
+ * 我们写的小写名与它并存，Windows 只认前一个——**覆盖静默失效**，子进程读到的还是宿主的
+ * 系统值。表现是 `env-pwsh7` 那条用例恒红，而 `quickShellId` 单测是过的：红的不是被测
+ * 对象，是夹具没把变量送进去。凡是「传进子进程的环境」都得走这里，别直接展开。
+ */
+function mergeEnv(base, overrides) {
+  const out = { ...base };
+  for (const k of Object.keys(overrides || {})) {
+    for (const exist of Object.keys(out)) {
+      if (exist !== k && exist.toLowerCase() === k.toLowerCase()) delete out[exist];
+    }
+  }
+  return { ...out, ...overrides };
+}
+
 function makeRunner(sid) {
   // 无 ZCODE_PROJECT_DIR → 审计日志退回系统临时目录，测试间相互隔离。
   // 2.5.2：同时捕获 stdout + stderr。此前用 execFileSync，rc=0 时只拿得到 stdout，
@@ -88,7 +107,8 @@ function makeRunner(sid) {
         // 2026-12-05 再补两个：NODE_OPTIONS 里宿主注入了 --require 删除垫片，
         // 每次多花 ~8ms 启动、还把真删除改成"挪回收站"，与 CLI 真实行为不符；
         // FG_APPROVAL_DIR 下沉到每 runner 一个子目录（见 AP_ROOT）。
-        env: {
+        env: mergeEnv(
+          {
           ...process.env,
           ZCODE_PROJECT_DIR: "",
           CLAUDE_PROJECT_DIR: "",
@@ -105,8 +125,9 @@ function makeRunner(sid) {
           // `ZCODE_PROJECT_DIR`），有 4 条用例正是断言审计落在 `<dir>/.focus-guard/AUDIT.log`。
           // 状态按 RUN 唯一、审计按工作区分流，两者本来就不是同一个落点。
           FG_STATE_DIR: stateDir(),
-          ...env,
-        },
+          },
+          env,
+        ),
       });
       p.stdout.setEncoding("utf8");
       p.stderr.setEncoding("utf8");

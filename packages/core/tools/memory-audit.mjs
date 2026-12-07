@@ -14,12 +14,12 @@
  * 退出码：0 = 全 OK；1 = 有载体缺失；2 = 文件都在但有存量待清理（不是坏了，是脏）。
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { parseTag } from '../src/memory/tags.mjs'
+import { repoRoot } from './lib/cli.mjs'
 
-const HERE = dirname(fileURLToPath(import.meta.url))
-const REPO = resolve(HERE, '..', '..', '..')
+// 仓库根走 `repoRoot()`：支持 `FG_REPO_ROOT`，用例才能造一份「只剩存量指令原文」的卷宗。
+const REPO = repoRoot(import.meta.url)
 
 const carriers = [
   {

@@ -4,12 +4,12 @@
  * 只读。排除：tests/ 内的引用不算使用者；同名不同文件的第二个实现会单独列出。
  */
 import { readFileSync } from 'node:fs'
-import { dirname, join, relative } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join, relative } from 'node:path'
 import { walk } from './lib/import-graph.mjs'
+import { repoRoot } from './lib/cli.mjs'
 
-const HERE = dirname(fileURLToPath(import.meta.url))
-const CORE = join(HERE, '..')
+// 仓库根走 `repoRoot()`：支持 `FG_REPO_ROOT`，用例才能造「导出了但没人用」的夹具。
+const CORE = join(repoRoot(import.meta.url), 'packages/core')
 const ROOTS = ['src', 'hooks', 'tools']
 
 const files = ROOTS.flatMap((r) => walk(join(CORE, r)))

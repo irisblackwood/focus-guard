@@ -5,12 +5,13 @@
  * 只读，不改代码。
  */
 import { readFileSync } from 'node:fs'
-import { dirname, join, relative } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join, relative } from 'node:path'
 import { walk } from './lib/import-graph.mjs'
+import { repoRoot } from './lib/cli.mjs'
 
-const HERE = dirname(fileURLToPath(import.meta.url))
-const CORE = join(HERE, '..')
+// 仓库根走 `repoRoot()`：支持 `FG_REPO_ROOT`，用例才能把扫描面指到临时目录。
+// 本文件原来自算 `join(HERE,'..')`——那是第六份「仓库根」实现，扫错地方时报的是一份空表。
+const CORE = join(repoRoot(import.meta.url), 'packages/core')
 const ROOTS = ['src/core', 'src/adapters/dsh', 'src/dsh', 'hooks', 'tools', 'tests']
 
 const files = ROOTS.flatMap((r) => walk(join(CORE, r)))

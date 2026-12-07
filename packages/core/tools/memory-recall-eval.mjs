@@ -33,14 +33,17 @@
  *   node packages/core/tools/memory-recall-eval.mjs --k 5 --jaccard 0.1 --json
  */
 import { readFileSync, existsSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { decodeSession, walkSessionFiles } from './lib/sessionDump.mjs'
 import { parseTag, stripTag } from '../src/memory/tags.mjs'
 import { cosine, jaccard, terms as splitTerms } from './lib/text-sim.mjs'
+import { sessionsDir } from './lib/local-paths.mjs'
+import { repoRoot } from './lib/cli.mjs'
 
-const HERE = dirname(fileURLToPath(import.meta.url))
-const ROOT = resolve(HERE, '..', '..', '..')
+const ROOT = repoRoot(import.meta.url)
+// 会话目录不再自算 `ROOT/../.dsh/sessions`——那是这条路径的第 N 份实现，且把开发机的
+// 布局当成了所有人的布局。取不到就返回空串，下面的「标注 0 条 → 结论无效」负责说清。
+const SESSIONS = sessionsDir()
 const args = process.argv.slice(2)
 const pick = (f) => {
   const i = args.indexOf(f)
@@ -90,7 +93,7 @@ if (existsSync(caseFile)) {
 // ── 2) queries ──
 const queries = []
 const seen = new Set()
-for (const { f } of walkSessionFiles(join(ROOT, '..', '.dsh', 'sessions'))) {
+for (const { f } of walkSessionFiles(SESSIONS)) {
   let lines
   try {
     lines = decodeSession(f)
@@ -246,7 +249,7 @@ const report = {
 // ── 6) 可选：会话级语料（更大、更像真实跨会话召回）──
 if (args.includes('--sessions')) {
   const chunks = []
-  for (const { f } of walkSessionFiles(join(ROOT, '..', '.dsh', 'sessions'))) {
+  for (const { f } of walkSessionFiles(SESSIONS)) {
     let lines
     try {
       lines = decodeSession(f)

@@ -152,13 +152,24 @@ export const ENGINE_MODULES = [
       'packages/core/src/core/tempName.mjs',
       // 调用点清单的产出侧（`npm run tmp:sites`）：把父文件的可校验参数预先入库，反查直接读
       'packages/core/tools/tmp-sites.mjs',
+      // 回收站反查（2026-12-07）：读出「谁进了回收站、原路径是什么」。清理端不造临时目录，
+      // 只按 `fg-t-` 前缀认本仓产物——所以它属于这一组，而不是另立一个「清理」模块。
+      'packages/core/tools/recycle-audit.mjs',
+      'packages/core/tools/lib/recycle-info.mjs',
     ],
   },
   {
     id: 'prefix',
     name: '前缀稳定',
     note: '系统提示前缀分歧点检测与审计；单文件，只在宿主改提示结构时才需要动',
-    paths: ['packages/core/src/core/prefixStability.mjs', 'packages/core/tools/prefix-audit.mjs', 'packages/core/tools/prefix-drift.mjs'],
+    paths: [
+      'packages/core/src/core/prefixStability.mjs',
+      'packages/core/tools/prefix-audit.mjs',
+      'packages/core/tools/prefix-drift.mjs',
+      // 量法本体（2026-12-07）：段锚点、三类「量不到」的判据、`≈` 近似值。抽出去是因为
+      // 工具本体只剩排版，判据得能被用例单独问一遍。
+      'packages/core/tools/lib/prefix-segments.mjs',
+    ],
   },
   {
     id: 'cost',

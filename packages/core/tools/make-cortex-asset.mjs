@@ -39,9 +39,13 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const OUT = join(HERE, "..", "assets", "cortex.bin");
 
 const argv = process.argv.slice(2);
+// 产物路径可注入（`--out=`）：用例要用两块几十个顶点的假 PLY 验二进制布局，
+// 而默认产物是随包分发的 `assets/cortex.bin`——测试覆盖真资产是另一回事，绝不能顺手写坏。
+const outArg = (argv.find((a) => a.startsWith("--out=")) || "").split("=")[1];
+const OUT = outArg ? resolve(outArg) : join(HERE, "..", "assets", "cortex.bin");
+
 const srcDir = resolve(argv.find((a) => !a.startsWith("--")) || "");
 const target = Number((argv.find((a) => a.startsWith("--target=")) || "--target=29000").split("=")[1]);
 

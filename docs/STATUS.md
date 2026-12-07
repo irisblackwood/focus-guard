@@ -8,7 +8,7 @@
 > 法条（`RULES.md`）的适用版本记的是**最后一次修法**时的产品版本，长期落后是常态、不是欠债。
 > 加粗 = 值得先看：落后 > 0，或最后核对已超 45 天。
 
-合计 39 份：权威 21 / 参考 14 / 台账 3 / 归档 1 / 未标 0。
+合计 40 份：权威 21 / 参考 15 / 台账 3 / 归档 1 / 未标 0。
 
 | 文档 | 状态 | 适用版本 | 最后核对 | 距今天数 | 落后 |
 |---|---|---|---|---|---|
@@ -27,7 +27,7 @@
 | [`packages/core/docs/RELEASE-POLICY.md`](../packages/core/docs/RELEASE-POLICY.md) | 权威 | 3.5.5 | 2026-12-07 | 0 | 0 |
 | [`packages/core/docs/RULES.md`](../packages/core/docs/RULES.md) | 权威 | 3.5.3 | 2026-12-05 | 2 | 0 |
 | [`packages/core/docs/THREAT-MODEL.md`](../packages/core/docs/THREAT-MODEL.md) | 权威 | 3.5.3 | 2026-11-30 | 7 | 0 |
-| [`packages/core/docs/VERSION-PLAN.md`](../packages/core/docs/VERSION-PLAN.md) | 权威 | 3.5.4 | 2026-12-06 | 1 | 0 |
+| [`packages/core/docs/VERSION-PLAN.md`](../packages/core/docs/VERSION-PLAN.md) | 权威 | 3.5.6 | 2026-12-07 | 0 | 0 |
 | [`packages/core/docs/WRITING-STYLE.md`](../packages/core/docs/WRITING-STYLE.md) | 权威 | 3.5.3 | 2026-11-30 | 7 | 0 |
 | [`packages/core/skills/focus-plan/SKILL.md`](../packages/core/skills/focus-plan/SKILL.md) | 权威 | 3.5.3 | 2026-11-26 | 11 | 0 |
 | [`packages/core/skills/focus-rules/SKILL.md`](../packages/core/skills/focus-rules/SKILL.md) | 权威 | 3.5.3 | 2026-12-04 | 3 | 0 |
@@ -39,6 +39,7 @@
 | [`packages/core/tests/fixtures/real-calls/README.md`](../packages/core/tests/fixtures/real-calls/README.md) | 参考 | 3.3.0 | 2026-10-28 | 40 | — |
 | [`packages/extended/bridges/README.md`](../packages/extended/bridges/README.md) | 参考 | 3.3.0 | 2026-10-28 | 40 | — |
 | [`docs/THEORY-BASIS.md`](../docs/THEORY-BASIS.md) | 参考 | 3.4.0 | 2026-11-29 | 8 | — |
+| [`docs/PREFIX-CACHE.md`](../docs/PREFIX-CACHE.md) | 参考 | 3.5.5 | 2026-12-07 | 0 | — |
 | [`packages/core/assets/NOTICE.md`](../packages/core/assets/NOTICE.md) | 参考 | 3.5.5 | 2026-12-05 | 2 | — |
 | [`packages/core/docs/BRAIN-VIZ.md`](../packages/core/docs/BRAIN-VIZ.md) | 参考 | 3.5.3 | 2026-11-19 | 18 | — |
 | [`packages/core/docs/MEMORY-4.5-PLAN.md`](../packages/core/docs/MEMORY-4.5-PLAN.md) | 参考 | 3.5.3 | 2026-11-26 | 11 | — |
@@ -68,7 +69,7 @@ packages/core/docs/PROFILE-TUNING.md|权威|3.5.4|2026-11-30
 packages/core/docs/RELEASE-POLICY.md|权威|3.5.5|2026-12-07
 packages/core/docs/RULES.md|权威|3.5.3|2026-12-05
 packages/core/docs/THREAT-MODEL.md|权威|3.5.3|2026-11-30
-packages/core/docs/VERSION-PLAN.md|权威|3.5.4|2026-12-06
+packages/core/docs/VERSION-PLAN.md|权威|3.5.6|2026-12-07
 packages/core/docs/WRITING-STYLE.md|权威|3.5.3|2026-11-30
 packages/core/skills/focus-plan/SKILL.md|权威|3.5.3|2026-11-26
 packages/core/skills/focus-rules/SKILL.md|权威|3.5.3|2026-12-04
@@ -80,6 +81,7 @@ packages/core/docs/LEGISLATION-LAW.md|参考|3.3.0|2026-10-28
 packages/core/tests/fixtures/real-calls/README.md|参考|3.3.0|2026-10-28
 packages/extended/bridges/README.md|参考|3.3.0|2026-10-28
 docs/THEORY-BASIS.md|参考|3.4.0|2026-11-29
+docs/PREFIX-CACHE.md|参考|3.5.5|2026-12-07
 packages/core/assets/NOTICE.md|参考|3.5.5|2026-12-05
 packages/core/docs/BRAIN-VIZ.md|参考|3.5.3|2026-11-19
 packages/core/docs/MEMORY-4.5-PLAN.md|参考|3.5.3|2026-11-26

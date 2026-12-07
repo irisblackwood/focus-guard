@@ -106,16 +106,38 @@ export function buildImportGraph(repoRoot) {
   const reachFrom = (seeds) => reachClosure(srcSet, seeds, depsOf)
 
   // 反向索引：src 模块 ← 触达它的测试文件。变异测试靠这个选测试，不必跑全量。
-  let reverse = null
-  const reachingTests = (srcFile) => {
+  //
+  // `maxHop`（2026-12-07）：只沿 import 走 N 跳。全传递在本仓会把 105 个测试文件
+  // 算成「触达 `tempQuery.mjs`」——因为每个测试都 import `tests/lib/harness.mjs`，
+  // 而 harness 又 import 一大片 src。实测全传递 3010 次触达、2 跳 1738 次、1 跳 396 次；
+  // 1 跳会让 24 个模块变成「无测试」（它们只被 harness 间接用），所以抽样取 2 跳：
+  // 既收进「测试 → 中间模块 → 目标」，又不把整条 harness 链算进来。
+  // 按深度分开缓存：两张表混用会串味。
+  const reverseByDepth = new Map()
+  const reachWithin = (seed, maxHop) => {
+    if (!Number.isFinite(maxHop)) return reachFrom([seed])
+    const seen = new Set([seed])
+    let frontier = [seed]
+    for (let hop = 0; hop < maxHop; hop++) {
+      const next = []
+      for (const f of frontier) for (const d of depsOf(f)) if (!seen.has(d)) { seen.add(d); next.push(d) }
+      frontier = next
+    }
+    seen.delete(seed)
+    return seen
+  }
+  const reachingTests = (srcFile, maxHop = Infinity) => {
+    const key = Number.isFinite(maxHop) ? maxHop : -1
+    let reverse = reverseByDepth.get(key)
     if (!reverse) {
       reverse = new Map()
       for (const t of testFiles) {
-        for (const s of reachFrom([t])) {
+        for (const s of reachWithin(t, maxHop)) {
           if (!reverse.has(s)) reverse.set(s, [])
           reverse.get(s).push(t)
         }
       }
+      reverseByDepth.set(key, reverse)
     }
     return reverse.get(srcFile) || []
   }

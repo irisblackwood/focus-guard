@@ -1,13 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { tempDir } from '../src/core/temp.mjs';
 import { remove } from "../src/core/delete.mjs"
 
 // 3.5.3：legacy:audit 是「旧写法」的唯一判据，它自己必须先被证明会红。
 // 活仓库零残留不等于检查有效——这是本仓反复吃亏的那一条（docs-lint.test.mjs 同款理由）。
 const { scanRetired, scanAnchors, matchesAllow, walkScope } = await import('../tools/lib/legacy-core.mjs')
+const TOOL = join(dirname(fileURLToPath(import.meta.url)), '../tools/legacy-audit.mjs')
 
 function fixture(files) {
   const root = tempDir('legacy')
@@ -61,6 +64,32 @@ test('行号锚点：越界必报，未越界不报，missing-file 单列', () =
   }
 })
 
+// 2026-12-07（3.5.6 · B 组第 1 条）：补两条——台账自豁免与「台账坏了宁可崩」。
+// 前者是台账的定义（它必须写下旧名，否则记不住任何东西）；
+// 后者是这道闸最容易退化的方式：读不动就当成空台账，于是永远报「0 处」。
+test('台账自豁免：RETIRED.json 自己写下旧名不算残留', () => {
+  const { root, cleanup } = fixture({
+    'packages/core/docs/RETIRED.json': JSON.stringify({ entries: [] }),
+    'src/a.mjs': 'const x = oldThing()\n',
+  })
+  try {
+    const found = scanRetired(root, ['packages/core/docs/RETIRED.json', 'src/a.mjs'], [ENTRY])
+    assert.deepEqual(found.map((f) => f.file), ['src/a.mjs'], '台账本身必须能写旧名')
+  } finally {
+    cleanup()
+  }
+})
+
+test('台账损坏 → 大声失败，不许当成「空台账」报 0 处', async () => {
+  const { loadLedger } = await import('../tools/lib/legacy-core.mjs')
+  const { root, cleanup } = fixture({ 'packages/core/docs/RETIRED.json': '{"entries": [ 少一个括号' })
+  try {
+    assert.throws(() => loadLedger(root), '坏台账必须抛：静默空表 = 永远零残留')
+  } finally {
+    cleanup()
+  }
+})
+
 test('allow 模式：精确、目录前缀、通配后缀', () => {
   assert.ok(matchesAllow('docs/archive/a.md', 'docs/archive/*'))
   assert.ok(matchesAllow('CHANGELOG.md', 'CHANGELOG.md'))
@@ -83,4 +112,33 @@ test('扫描面：md 与 json 必须在内，否则等于没扫', () => {
   } finally {
     cleanup()
   }
+})
+
+// 2026-12-07（3.5.6 · A 组第 1 条的延伸）：入口层也要有断言。
+// 上面几条测的都是 `legacy-core` 的判据；入口把仓库根指错时，那些判据全绿而闸门照样假绿
+// ——「扫了别处 → 0 处 → 绿」是本仓反复吃亏的形态，所以入口要单独钉一次。
+test('入口：按 FG_REPO_ROOT 扫指定仓库，有残留 → exit 1，干净 → exit 0', () => {
+  const dirty = fixture({
+    'packages/core/docs/RETIRED.json': JSON.stringify({ entries: [ENTRY] }),
+    'src/a.mjs': 'const x = oldThing()\n',
+  })
+  const r1 = spawnSync('node', [TOOL, '--brief', '--strict'], {
+    encoding: 'utf8',
+    env: { ...process.env, FG_REPO_ROOT: dirty.root },
+  })
+  dirty.cleanup()
+  assert.equal(r1.status, 1, `有残留必须红：${r1.stdout}${r1.stderr}`)
+  assert.match(r1.stdout, /旧写法 1 处/)
+
+  const clean = fixture({
+    'packages/core/docs/RETIRED.json': JSON.stringify({ entries: [ENTRY] }),
+    'src/a.mjs': 'const x = newThing()\n',
+  })
+  const r2 = spawnSync('node', [TOOL, '--brief', '--strict'], {
+    encoding: 'utf8',
+    env: { ...process.env, FG_REPO_ROOT: clean.root },
+  })
+  clean.cleanup()
+  assert.equal(r2.status, 0, r2.stdout)
+  assert.match(r2.stdout, /旧写法 0 处/)
 })
