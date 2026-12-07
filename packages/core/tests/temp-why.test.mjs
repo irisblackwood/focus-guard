@@ -27,6 +27,7 @@ import { sandbox } from './lib/harness.mjs'
 const sb = sandbox('tmpwhy')
 const { tempDir, tempFile, readLedger, explainTempName, classifyTempName, tagOf, queryLedger, groupRuns, ledgerGone } =
   await import('../src/core/temp.mjs')
+const { locateTemp } = await import('../src/core/tempLocate.mjs')
 const { stateDir } = await import('../src/core/tempPath.mjs')
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -185,10 +186,10 @@ test('v2 行带 run / argv / cwd / ppid / chain —— 单帧无法说明"谁要
  * 里），账本跟着消失，就永远验不到「释放记账」。子进程只删自己造的，
  * 账本留在 `home` 根上可读。
  */
-function runIn(home, code) {
+function runIn(home, code, extraEnv = {}) {
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import * as T from ${JSON.stringify(pathToFileURL(TEMP_ENTRY).href)}\n${code}`], {
     encoding: 'utf8',
-    env: { ...process.env, FG_STATE_DIR: home },
+    env: { ...process.env, FG_STATE_DIR: home, ...extraEnv },
   })
   assert.equal(r.status, 0, `子进程失败：${r.stderr}`)
   return JSON.parse(r.stdout || '{}')
@@ -277,8 +278,123 @@ test('没扫到 ≠ 没删掉：readdir 失败不能判成「TTL 回收失败」
 })
 
 // ───────────────────────────────────────────────────────────────────────────
-// 强度对齐：造的时候记了几列，查就必须能按几列查
+// 两层命名（2026-12-07）：外层 / 内层 / 内文件，三种目标都必须查得到
+//
+// 内层资源只叫 `<label>-<随机>`：名字里没有前缀、没有时间戳、没有项目名。
+// 光看名字它与用户随手建的目录没有区别——所以「查得到」不能靠名字，只能靠
+// 落点（账本记的 dir）与现场（盒子内部的嵌套落点）。
 // ───────────────────────────────────────────────────────────────────────────
+
+/**
+ * 造一棵真实的两层树：外层盒子在 `home/tmp`，`FG_STATE_DIR` 指进它内部，
+ * 于是内层资源落在 `home/tmp/fg-t-outer-…/focus-guard/tmp/` 里。
+ *
+ * 必须用子进程：本进程的 `FG_STATE_DIR` 已经是沙箱内层，造出来的东西全在同一层，
+ * 测不到「账本分散在两个地方」这件事——而它正是内层查不到的原因。
+ */
+function nestTree(home) {
+  return runIn(
+    home,
+    `const { join } = await import('node:path')
+const outer = T.tempDir('outer')
+process.env.FG_STATE_DIR = join(outer, 'focus-guard')
+const inner = T.tempDir('inner')
+const f = T.tempFile('state', 'json')
+process.stdout.write(JSON.stringify({ outer, inner, f }))`,
+    { FG_KEEP_TMP: '1' },
+  )
+}
+
+/** 跑 CLI 查一个目标，返回 JSON 里的第一条报告。 */
+function ask(home, target) {
+  const tool = join(HERE, '..', 'tools', 'tmp-why.mjs')
+  const r = spawnSync(process.execPath, [tool, target, '--json'], {
+    encoding: 'utf8',
+    env: { ...process.env, FG_STATE_DIR: home },
+  })
+  assert.equal(r.status, 0, r.stderr)
+  const [out] = JSON.parse(r.stdout)
+  return out
+}
+
+test('查外层：裸名也能落到路径，账本给出产生点', () => {
+  const home = tempDir('nest-outer-home')
+  const t = nestTree(home)
+  const r = ask(home, basename(t.outer))
+  assert.equal(r.kind, 'tmp-current')
+  assert.equal(r.path, t.outer, '裸名没落到真实路径')
+  assert.match(r.record.site, /\[eval/i, '外层账本里应有产生点')
+})
+
+test('查内层：裸名也查得到，并指出外层那节是谁造的', () => {
+  const home = tempDir('nest-inner-home')
+  const t = nestTree(home)
+  const r = ask(home, basename(t.inner))
+  assert.equal(r.kind, 'tmp-current')
+  assert.equal(r.path, t.inner, '内层裸名没落到真实路径')
+  assert.equal(r.nested, true, '内层没被认出来')
+  // 父 = 最外层那节 `fg-t-`：内层自己说不出「谁造的」，那条记录在外层账本里
+  assert.equal(r.parent.path, t.outer, '没指到外层那条')
+  assert.match(r.parent.site, /\[eval/i, '外层账本的产生点没带出来')
+  // 内层自己的记录在**盒子自己的账本**里（`FG_STATE_DIR` 指进沙箱就是这个效果）
+  assert.ok(r.record, '内层没读到盒子账本里那一条')
+  assert.equal(r.record.dir, BOX_OF(t.outer), '内层记录缺落点')
+})
+
+test('查内文件：磁盘上还没有它（tempFile 不创建），账本仍能回答它在哪', () => {
+  const home = tempDir('nest-file-home')
+  const t = nestTree(home)
+  const r = ask(home, basename(t.f))
+  assert.equal(r.kind, 'tmp-current')
+  assert.equal(r.path, t.f, '内文件没落到路径')
+  assert.equal(r.onDisk, false, 'tempFile 不该真的创建文件')
+  assert.equal(r.nested, true)
+  assert.equal(r.parent.path, t.outer)
+  assert.equal(r.tag, 'state', '内文件的 tag 应从盒子账本里读到')
+})
+
+test('no ledger 时靠现场：内层目录还在，扫盘也要能找到', () => {
+  const home = tempDir('nest-noledger-home')
+  const t = nestTree(home)
+  // 只把主账本藏掉：证明「账本没了」不等于「查不到」——磁盘上的嵌套落点是第二条路
+  const empty = tempDir('nest-empty-ledger')
+  const loc = locateTemp(basename(t.inner), {
+    rows: readLedger({ dir: empty }),
+    roots: [join(home, 'tmp'), home, tmpdir()],
+  })
+  assert.equal(loc.via, 'disk', `没走现场扫描：${loc.via}`)
+  assert.equal(loc.dir, BOX_OF(t.outer), '扫到的落点不对')
+})
+
+test('ledgerGone 不把内层误报成「已不在」——它好好躺在盒子里', () => {
+  const home = tempDir('nest-gone-home')
+  const t = nestTree(home)
+  const names = ledgerGone({ dir: home }).map((r) => r.name)
+  assert.ok(!names.includes(basename(t.inner)), '内层还存在，却被报成已消失')
+  assert.ok(!names.includes(basename(t.outer)), '外层还存在，却被报成已消失')
+})
+
+test('CLI --all 能看见盒子里的内层，而不只是盒子', () => {
+  const home = tempDir('nest-all-home')
+  const t = nestTree(home)
+  const tool = join(HERE, '..', 'tools', 'tmp-why.mjs')
+  const r = spawnSync(process.execPath, [tool, '--all', '--json'], {
+    encoding: 'utf8',
+    env: { ...process.env, FG_STATE_DIR: home },
+  })
+  assert.equal(r.status, 0, r.stderr)
+  const rows = JSON.parse(r.stdout).rows
+  assert.ok(rows.some((x) => x.name === basename(t.outer)), '--all 没扫到外层')
+  const inner = rows.find((x) => x.name === basename(t.inner))
+  assert.ok(inner, '--all 没扫进盒子里，内层等于不存在')
+  assert.equal(inner.nested, true)
+})
+
+/** 盒子里那条临时落点：`<外层>/focus-guard/tmp`。 */
+function BOX_OF(outer) {
+  return join(outer, 'focus-guard', 'tmp')
+}
+
 test('多轴查询：tag / kind / run / pid / site / argv / cwd / 时间，每一列都能过滤', () => {
   const d = tempDir('axis')
   const f = tempFile('axis-file', 'log')

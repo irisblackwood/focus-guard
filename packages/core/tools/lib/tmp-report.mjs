@@ -49,6 +49,17 @@ function frameSuffix(site, fn) {
 export function printOne(r) {
   console.log(r.name)
   console.log(`  代次   ${LABEL[r.kind] || r.kind}`)
+  // 裸名查得到的前提是「能落到一条路径」——落到了就把路径摆出来，别再让用户自己拼。
+  // 落不到时说清为什么，因为「查不到」与「不存在」是两件事。
+  if (r.path) console.log(`  路径   ${r.path}${r.nested ? '（内层：外层那条才是被认领的）' : ''}`)
+  else if (r.locateNote) console.log(`  路径   ${r.locateNote}`)
+  // 内层资源自己说不出「谁造的」：那写在外层那节 `fg-t-` 的账本行里。
+  if (r.parent) {
+    const bits = []
+    if (r.parent.at) bits.push(`${localTime(r.parent.at)} 造`)
+    if (r.parent.site) bits.push(r.parent.site)
+    console.log(`  外层   ${r.parent.path}${bits.length ? `（${bits.join('，')}）` : ''}`)
+  }
   if (r.record) {
     const at = localTime(r.record.at)
     console.log(`  造于   ${at}`)
@@ -115,13 +126,17 @@ export function printAll(rows) {
   const current = rows.filter((r) => r.kind === 'tmp-current')
   if (current.length) {
     console.log('\n现役产物（活着的进程正常；否则是被 kill 后等 TTL 收的）：')
+    const mark = (r) => (r.nested ? '↳ ' : '  ')
     const width = Math.min(46, Math.max(...current.map((r) => r.name.length)))
     for (const r of current.slice(0, 20)) {
       // 下落比"谁造的"更常被问：留着不走的到底是活进程、还是删失败
       const note = r.fate ? `  ← ${r.fate}` : r.record ? `  ← ${r.record.site || '?'}` : ''
-      console.log(`  ${r.name.padEnd(width)}  ${r.zone.padEnd(16)}${note}`)
+      console.log(`${mark(r)}${r.name.padEnd(width)}  ${r.zone.padEnd(16)}${note}`)
     }
     if (current.length > 20) console.log(`  …另有 ${current.length - 20} 项`)
+    if (current.some((r) => r.nested)) {
+      console.log('  ↳ = 内层资源（简式名，靠外层那节 `fg-t-` 被认领）')
+    }
   }
 
   const foreign = rows.filter((r) => !/^(tmp|state)/.test(r.kind))

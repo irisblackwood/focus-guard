@@ -128,7 +128,11 @@ export function ledgerGone({ dir = null, box = null } = {}) {
   }
   const out = []
   for (const [name, r] of seen) {
-    if (!existsAt(join(tmpBox, name))) out.push(r)
+    // 用**记账时那个落点**判断，不用「现役落点 + 名字」：内层资源（两层命名）落在
+    // 盒子自己的 `focus-guard/tmp` 里，按现役落点拼出来的路径永远不存在——
+    // 于是所有内层资源都会被报成「已不在」，而它们好好躺在磁盘上。
+    // 旧账本没有 `dir` 这一列，才轮到 `tmpBox` 兜底。
+    if (!existsAt(join(r.dir || tmpBox, name))) out.push(r)
   }
   return out
 }

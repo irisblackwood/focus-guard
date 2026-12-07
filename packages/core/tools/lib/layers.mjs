@@ -44,7 +44,7 @@ const KERNEL_CORE = new Set([
 const PERIPH_CORE = new Set([
   'backup', 'delete', 'ignoreRules', 'outputGate', 'prefixStability', 'progressPolicy',
   'schemaDrift', 'scratch', 'sessionScratch',
-  'temp', 'tempLedger', 'tempName', 'tempPath', 'tempQuery',
+  'temp', 'tempLedger', 'tempLocate', 'tempName', 'tempPath', 'tempQuery',
 ])
 
 /** 宿主缝里承担判定的（BOUNDARY 三·K1 的 `src/dsh/` 九件）。 */

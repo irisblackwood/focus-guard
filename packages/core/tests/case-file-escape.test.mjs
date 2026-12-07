@@ -15,6 +15,12 @@ import { loadCaseRecords, saveCaseRecords, casePath, fingerprint } from "../src/
 import { tempDir } from '../src/core/temp.mjs';
 import { remove } from "../src/core/delete.mjs"
 
+// `casePath(projDir)` 优先读 `FG_CASE_FILE`，而全量测试的隔离脚本正好把它指到一个共享文件——
+// 本文件传进来的 `dir` 被它压过，于是几个测试文件同时在写同一份卷宗：
+// 两次 `statSync` 之间别的进程插了一行，体积断言就抖（1012 → 1014 实测）。
+// 单跑绿、全量红就是这么来的，不是往返逻辑变了。这里只对本文件生效。
+delete process.env.FG_CASE_FILE
+
 test("卷宗往返：连存三次体积不变、路径还原", () => {
   const dir = tempDir('case-esc');
   try {

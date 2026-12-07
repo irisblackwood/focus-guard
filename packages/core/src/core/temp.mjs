@@ -178,13 +178,17 @@ function record(event) {
  *
  * `chain` 保留为字符串数组（旧账本与旧消费者都按它读）；`frames` 是带函数名的新形态。
  * 两处各写一遍时重复块会顶到结构异味闸，而它们本来就该永远一致。
+ *
+ * `dir` 是 2026-12-07 补的落点：内层资源只叫 `<label>-<随机>`，给一个裸名，
+ * 「它当时在哪」是唯一线索——这一列让单独一个名字也能被查回来。
  */
-function recordMake(kind, name, tag, frames) {
+function recordMake(kind, name, tag, frames, dir) {
   record({
     op: 'make',
     kind,
     name,
     tag,
+    dir,
     site: frames[0] ? frames[0].site : '',
     fn: frames[0] ? frames[0].fn : '',
     chain: frames.map((f) => f.site),
@@ -238,7 +242,7 @@ export function tempDir(tag = 'x') {
   const p = mkdtempInBox(`${stemOf(t, frames, box())}-`)
   created.push(p)
   tagByName.set(basename(p), t)
-  recordMake('dir', basename(p), t, frames)
+  recordMake('dir', basename(p), t, frames, box())
   return p
 }
 
@@ -266,7 +270,7 @@ export function systemTempDir(tag = 'x') {
   const p = mkdtempSync(join(dir, `${stemOf(t, frames, dir)}-`))
   created.push(p)
   tagByName.set(basename(p), t)
-  recordMake('dir', basename(p), t, frames)
+  recordMake('dir', basename(p), t, frames, dir)
   return p
 }
 
@@ -302,7 +306,7 @@ export function tempFile(tag = 'x', ext = 'tmp') {
   const p = join(box(), name)
   created.push(p)
   tagByName.set(name, t)
-  recordMake(ext ? 'file' : 'path', name, t, frames)
+  recordMake(ext ? 'file' : 'path', name, t, frames, box())
   return p
 }
 

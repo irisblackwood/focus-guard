@@ -150,6 +150,13 @@ export const ENGINE_MODULES = [
       // 命名契约的唯一出处（`fg-t-<函数名>-<时区时间>-<后缀>` 与路径预算退让）：
       // `temp.mjs` 只管造，名字怎么拼是独立判据，塞回去又顶阈值。
       'packages/core/src/core/tempName.mjs',
+      // 定位端（2026-12-07）：一条路径在不在临时树里、属于哪个盒子、裸名落到哪。
+      // 两层命名之后「名字不再是身份证」，能不能反查全看这一层——与读账本分开。
+      'packages/core/src/core/tempLocate.mjs',
+      // 反查的源码侧（候选调用点、git 追溯）与「为什么还在」的结论：都是纯计算，
+      // 留在 CLI 里只能靠注释分隔，搬出来才不顶 400 行阈值。
+      'packages/core/tools/lib/tmp-source.mjs',
+      'packages/core/tools/lib/tmp-fate.mjs',
       // 调用点清单的产出侧（`npm run tmp:sites`）：把父文件的可校验参数预先入库，反查直接读
       'packages/core/tools/tmp-sites.mjs',
       // 回收站反查（2026-12-07）：读出「谁进了回收站、原路径是什么」。清理端不造临时目录，

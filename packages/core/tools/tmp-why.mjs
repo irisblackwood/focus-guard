@@ -51,17 +51,19 @@
  * 函数名**以源码为准**，不以栈为准：V8 会把薄封装内联掉，栈里直接少一帧。
  * 实现在 `lib/site-locate.mjs`（拆出去是因为本文件曾到 421 行，越过阈值）。
  */
-import { lstatSync, readdirSync, readFileSync } from 'node:fs'
-import { spawnSync } from 'node:child_process'
+import { readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join, relative, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { explainTempName, readLedger, SCRATCH_TMP_PREFIX } from '../src/core/tempLedger.mjs'
+import { locateTemp, nestedScratchOf, samePath } from '../src/core/tempLocate.mjs'
 import { groupRuns, ledgerGone, queryLedger } from '../src/core/tempQuery.mjs'
 import { stateDir, scratchDir } from '../src/core/tempPath.mjs'
 import { printAll, printGone, printOne, printQuery, printRuns } from './lib/tmp-report.mjs'
 import { contextOf, enclosingFunction } from './lib/site-locate.mjs'
+import { callSites, gitHistory } from './lib/tmp-source.mjs'
+import { alive, fateOf } from './lib/tmp-fate.mjs'
 
 const PKG = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const argv = process.argv.slice(2)
@@ -106,97 +108,56 @@ function parseSince(raw) {
   return Date.now() - n * { m: 60e3, h: 3600e3, d: 86400e3 }[m[2]]
 }
 
-/** 只扫源码树，跳过依赖与构建产物。 */
-const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'coverage'])
+/** Windows 下路径比较忽略大小写；POSIX 保持敏感。两个账本目录不能重复读。 */
 
-function walk(dir, out = []) {
-  let names
-  try {
-    names = readdirSync(dir)
-  } catch {
-    return out
+/**
+ * 外层那节的简版结论。内层资源（`<label>-<随机>`）光看自己什么也说不出来，
+ * 「谁造的、什么时候」全在最外层那节 `fg-t-` 的账本行里。
+ *
+ * 只回填必要字段：完整结论在父自己那一条，这里重复一遍只会让两条输出打架。
+ */
+function parentOf(tree) {
+  if (!tree) return null
+  const e = explainTempName(basename(tree), { dir: dirname(tree) })
+  return {
+    name: e.name,
+    path: tree,
+    kind: e.kind,
+    why: e.why,
+    at: (e.record && e.record.at) || '',
+    site: (e.record && e.record.site) || '',
+    tag: e.tag || '',
   }
-  for (const n of names) {
-    if (SKIP_DIRS.has(n)) continue
-    const p = join(dir, n)
-    let st
-    try {
-      st = lstatSync(p)
-    } catch {
-      continue
+}
+
+/**
+ * 反查一条目标。`target` 可以是全路径，也可以**只有名字**。
+ *
+ * 裸名这条路以前是断的：`classifyTempName` 没有落点时只能按名字形态判，而内层资源
+ * （两层命名，只留 `<label>-<随机>`）名字里没有任何可判的东西，于是被归成「外来命名」。
+ * 现在先用 `locateTemp` 落到一条真实路径——账本记了落点就用账本，没记就扫现场，
+ * 两条都不中时才承认查不到，并且把「为什么查不到」写出来。
+ */
+function reportOne(target, rows) {
+  let loc = locateTemp(target, { rows })
+  // 磁盘上找不到时，盒子账本可能是唯一证据：`tempFile` 只给路径，文件未必被创建。
+  // 读账本这一步留在这一侧（`tempLocate` 不能再读它，会成环）。
+  if (loc.via === 'none' && loc.boxLedgers) {
+    for (const d of loc.boxLedgers) {
+      const hit = readLedger({ dir: d }).filter((r) => r.op === 'make' && r.name === loc.name).pop()
+      if (!hit) continue
+      loc = {
+        ...loc,
+        dir: hit.dir || '',
+        path: hit.dir ? join(hit.dir, loc.name) : '',
+        via: 'ledger',
+        ledgerDir: d,
+        note: '磁盘上没有它，但盒子自己的账本记着（`tempFile` 只给路径，未必被创建）',
+      }
+      break
     }
-    if (st.isDirectory()) walk(p, out)
-    else if (n.endsWith('.mjs')) out.push(p)
   }
-  return out
-}
-
-/**
- * 现役代码里同名 tag 的调用点。
- *
- * 只在账本没命中时用，它给的是**候选**不是结论：`tempDir(tag)` 这种转发点抓不到，
- * 而转发恰恰是 tag 追不到源头的常见形态。所以输出措辞是「候选」。
- * 每次只扫一次并缓存——`--all` 会对几十个名字问同一个问题。
- */
-let SOURCES = null
-function callSites(tag) {
-  if (!tag) return []
-  if (!SOURCES) SOURCES = ['tests', 'tools', 'src'].flatMap((d) => walk(join(PKG, d)))
-  const esc = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const re = new RegExp(`temp(?:Dir|File)\\(\\s*['"]${esc}['"]`)
-  const hits = []
-  for (const f of SOURCES) {
-    const lines = readFileSync(f, 'utf8').split('\n')
-    lines.forEach((ln, i) => {
-      if (/^\s*(\*|\/\/)/.test(ln)) return
-      if (re.test(ln)) hits.push(`${relative(PKG, f).replace(/\\/g, '/')}:${i + 1}  ${ln.trim().slice(0, 64)}`)
-    })
-  }
-  return hits
-}
-
-/** 进程还在不在。`kill(pid, 0)` 只探测不投递，Windows 上也有效。 */
-function alive(pid) {
-  if (!pid) return false
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
-  }
-}
-
-let gitRootCache
-function gitRoot() {
-  if (gitRootCache !== undefined) return gitRootCache
-  const r = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: PKG, encoding: 'utf8' })
-  gitRootCache = r.status === 0 ? r.stdout.trim() : ''
-  return gitRootCache
-}
-
-/**
- * 「历史旧文件」的第四种反查：现役代码已经没有这个名字了，但 git 里还有造它的那段代码。
- *
- * `-S` 找的是「增删了这个字符串的提交」，正是产生点被删/被加的那一刻。
- * 只在没有现役候选时跑——有候选就先看候选，历史是兜底不是主路。
- */
-function gitHistory(tag) {
-  const root = gitRoot()
-  if (!root || !tag) return []
-  const r = spawnSync('git', ['log', '-S', `fg-${tag}`, '--oneline', '--all'], {
-    cwd: root,
-    encoding: 'utf8',
-    timeout: 8000,
-  })
-  if (r.status !== 0 || !r.stdout.trim()) return []
-  return r.stdout.trim().split('\n').slice(0, 3)
-}
-
-function reportOne(target) {
-  const abs = resolve(target)
-  const sep = target.includes('/') || target.includes('\\')
-  const dir = sep ? dirname(abs) : ''
-  const name = sep ? basename(abs) : target
+  const { name, dir } = loc
 
   // `os.tmpdir()` 被外部指向别处时留下的目录。它不是任何一代代码造的名字，
   // 但现场最容易误判成"临时文件泄漏"，所以单列一类。
@@ -204,17 +165,30 @@ function reportOne(target) {
     return {
       name,
       dir,
+      path: loc.path,
+      via: loc.via,
       kind: 'tmpdir-alias',
       why: '这是 `os.tmpdir()` 的值被指到这里的痕迹，不是本仓造的名字——里面的条目才是产物',
       tag: '',
       record: null,
       candidates: [],
+      parent: null,
     }
   }
 
-  const e = explainTempName(name, { dir })
+  // 内层资源的账本在**盒子自己**的 `focus-guard` 里（`FG_STATE_DIR` 被指进沙箱）。
+  // 只读主账本的话，「谁造了这个文件」那条记录永远读不到——`locateTemp` 顺路把那本找出来。
+  const dirs = loc.ledgerDir && !samePath(loc.ledgerDir, stateDir()) ? [stateDir(), loc.ledgerDir] : null
+  const e = explainTempName(name, { dir, ledgerDirs: dirs })
   const retired = e.kind === 'tmp-retired' || e.kind === 'tmp-unknown'
-  const candidates = e.kind.startsWith('tmp') && !e.record ? callSites(e.tag) : []
+  // 内层资源名字里**没有 tag**（简式）——按 tag 去 grep 源码只会得到空，
+  // 而那会被输出成「产生它的代码已删除」，与事实相反。它的来源由 `父` 回答。
+  const candidates = e.kind.startsWith('tmp') && !e.record && !e.nested ? callSites(e.tag) : []
+  // 账本与现场都没有它时，别拿「外来命名」直接盖棺：被清理掉的内层文件也长这样，
+  // 而那句话会让人以为「这根本不是我们的东西」。
+  if (e.kind === 'foreign' && loc.via === 'none') {
+    e.why = `${loc.note}；名字形态也不属于本仓（\`fg-\` / \`focus-guard\` / \`fg-t-\`）`
+  }
   // 现役代码里找不到产生点 → 去 git 里找。这是「历史旧文件」那条路：
   // 产物还在，代码已经删了，唯一能回答"谁当初造的"的地方是提交记录。
   const history = retired && !candidates.length && !noHistory ? gitHistory(e.tag) : []
@@ -224,45 +198,22 @@ function reportOne(target) {
   const site = e.record && e.record.site
   const context = site ? contextOf(site, PKG) : ''
   const owner = site ? enclosingFunction(site, PKG) : ''
-  return { ...e, dir, candidates, history, context, owner, alive: alive(e.record && e.record.pid), fate: fateOf(e) }
-}
-
-/**
- * 「为什么还在 / 为什么不在了」的一句话结论。
- *
- * 按**最后一件发生的事**分派，而不是按固定的优先级——`keep`（保留现场）与
- * `reap`（一周后被 TTL 收走）会先后出现，固定优先级会把「已经被收走」说成
- * 「还在保留」。反查给出反向结论比没有结论更糟。
- */
-function fateOf(r) {
-  if (!r.record) return ''
-  // 先看释放这一支自己带的信息（dispose 行里能同时有失败与仍存在）
-  if (r.lastEvent === 'reap') return '已被 scratch 按 TTL 回收（机制正常工作；说明它当时没被 dispose 删掉）'
-  if (r.lastEvent === 'reap-fail') {
-    return `TTL 回收失败：${r.reapFailed || 'UNKNOWN'}（被占用或权限不足，重试无用，要查谁握着它）`
+  // 内层资源自己说不出「谁造的」：那写在外层那节 `fg-t-` 的账本行里。父就取那节。
+  const tree = e.nested && e.tree && basename(e.tree) !== name ? e.tree : ''
+  return {
+    ...e,
+    dir,
+    path: loc.path,
+    via: loc.via,
+    locateNote: loc.note,
+    candidates,
+    history,
+    context,
+    owner,
+    alive: alive(e.record && e.record.pid),
+    fate: fateOf(e),
+    parent: parentOf(tree),
   }
-  if (r.lastEvent === 'dispose') {
-    if (r.deleteFailed === 'SALVAGE_CAP') {
-      // 逐项删有预算：每删一项就是一条回收站记录。超了就停手，剩下的交给 TTL。
-      return '没删干净：逐项删超预算已停手（每项都会在回收站留一条记录），剩下的等 TTL 收'
-    }
-    if (r.deleteFailed === 'BULK_CONFIRM') {
-      // 宿主批量删除保护：不是权限问题，也不是句柄占用，是「一次删太多，要人确认」。
-      // 说成「等 TTL 收」会让人以为机制会自己好——它不会，得人工删或分次删。
-      return '没删掉：宿主的批量删除保护要人工确认（一次删太多），不是泄漏也不是权限问题'
-    }
-    if (r.deleteFailed) return `dispose 释放失败：${r.deleteFailed}（当时没删掉，等 TTL 收）`
-    if (r.leak) return `dispose 后仍在：${r.leak}（rm 返回了但文件没走，通常是句柄占用）`
-    return r.onDisk
-      ? '上次已释放；磁盘上这份是同名重建（后来又有一次运行造了它）'
-      : '已释放，磁盘上也没有（账本留着记录，这正是"历史旧文件"）'
-  }
-  // 没有任何释放事件
-  if (r.kept) return '作者主动保留（FG_KEEP_TMP=1）——这是排查现场，不是泄漏'
-  if (alive(r.record.pid)) return '产生它的进程仍在运行（现役产物，正常）'
-  return r.onDisk
-    ? '产生它的进程已退出且没有释放记录——被 kill -9 或崩溃，由 scratch 按 TTL 收'
-    : '账本记过，但磁盘上已不在（可能是 ledger 轮转前被清掉的；没有释放行说明不是本进程删的）'
 }
 
 /** 三个落点各扫一遍：现役产物、状态文件、旧落点。
@@ -270,6 +221,11 @@ function fateOf(r) {
  *  `scratchDir()` 恒等于 `stateDir()/tmp`（同源，见 tempPath.mjs），但仍分两条扫：
  *  `stateDir()` 只看一层，不递归进 `tmp/`，两者列出来的东西不重叠。
  *  `tmpdir()` 那条只用于找历史遗留——新代码不再往那里写，但旧版撒下的还在。
+ *
+ *  **盒子内部也要扫**（2026-12-07）：两层命名下，`FG_STATE_DIR` 被指进沙箱时造的资源
+ *  落在那个盒子自己的 `focus-guard/tmp` 里，不在上面任何一个落点里。不追进去的话，
+ *  `--all` 只看得见盒子、看不见盒子里真正被造的东西——而「没扫到」在报告里与
+ *  「不存在」长得一模一样。
  */
 function scanAllZones() {
   const zones = [
@@ -277,6 +233,11 @@ function scanAllZones() {
     { dir: stateDir(), label: 'stateDir()' },
     { dir: resolve(tmpdir()), label: 'tmpdir()' },
   ]
+  // 先扫落点、顺路收集盒子；再对每个盒子追一层嵌套落点。用新数组接，
+  // 不在遍历中往 `zones` 里 push——那样本轮的 `for...of` 会连新加的一起扫，
+  // 嵌套里再套嵌套时会一路追下去（预算就形同虚设）。
+  const nested = []
+  const seen = new Set(zones.map((z) => resolve(z.dir).toLowerCase()))
   const rows = []
   for (const z of zones) {
     let names
@@ -293,6 +254,31 @@ function scanAllZones() {
       if (!insideOurs && !/^(fg-|focus-guard)/.test(n)) continue
       const e = explainTempName(n, { dir: z.dir })
       // 下落一并在扫描阶段算好：`--all` 的第 3 列要回答"它为什么还在这"
+      rows.push({ ...e, zone: z.label, dir: z.dir, alive: alive(e.record && e.record.pid), fate: fateOf(e) })
+      // 盒子不一定叫 `fg-t-`：落点自己就在树里时，嵌进来的盒子只剩 `<label>-<随机>`
+      // （`home/tmp/outer-boxAWw`）。只认前缀会把这类盒子里的内层整批漏掉。
+      if (!insideOurs && !n.startsWith(SCRATCH_TMP_PREFIX)) continue
+      for (const d of nestedScratchOf(join(z.dir, n), 800)) {
+        const key = resolve(d).toLowerCase()
+        if (seen.has(key)) continue
+        seen.add(key)
+        nested.push({ dir: d, label: `${z.label}/${n}/…` })
+      }
+    }
+  }
+  for (const z of nested) {
+    let names
+    try {
+      names = readdirSync(z.dir)
+    } catch {
+      continue
+    }
+    // 每个嵌套落点读一次账本（主账本 + 它自己的那本），不逐项读——
+    // `--all` 一次几十项，逐项读会把一次扫描变成几十次文件读。
+    const zoneRows = readLedger({ dirs: [stateDir(), dirname(z.dir)] })
+    for (const n of names) {
+      // 这一层全是内层资源（简式名），按落点进，不按名字筛。
+      const e = explainTempName(n, { dir: z.dir, rows: zoneRows })
       rows.push({ ...e, zone: z.label, dir: z.dir, alive: alive(e.record && e.record.pid), fate: fateOf(e) })
     }
   }
@@ -382,7 +368,9 @@ if (showRuns) {
     printAll(rows)
   }
 } else {
-  const reports = targets.map(reportOne)
+  // 账本只读一次：多个目标共用同一份，`locateTemp` 每个目标都要在里面倒着找。
+  const rows = readLedger()
+  const reports = targets.map((t) => reportOne(t, rows))
   if (asJson) {
     console.log(JSON.stringify(reports, null, 2))
   } else {

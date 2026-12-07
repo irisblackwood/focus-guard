@@ -36,6 +36,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { stateDir, scratchDir } from './tempPath.mjs'
 import { SCRATCH_TMP_PREFIX, tagOf } from './tempName.mjs'
+import { boxRootOf, isUnderTempTree, samePath } from './tempLocate.mjs'
 
 // 命名契约（前缀 + tag 解析）住在 `tempName.mjs`：产生端与反查端都 import 它，
 // 这里只转出，免得调用方要认识两个模块。
@@ -103,9 +104,24 @@ export function appendLedger(row, { dir = null } = {}) {
   }
 }
 
-/** 读账本。解析失败的行跳过——坏一行不该让整份记录不可用。 */
-export function readLedger({ dir = null, limit = 0 } = {}) {
-  const file = join(dir || stateDir(), LEDGER_NAME)
+/**
+ * 读账本。解析失败的行跳过——坏一行不该让整份记录不可用。
+ *
+ * `dirs` 是 2026-12-07 补的：账本跟着 `stateDir()` 走，而内层资源（两层命名）的
+ * `stateDir()` 在盒子里面，于是「谁造了它」那条记录**不在**主账本里。查内层时要两本
+ * 一起读，缺一本就只能靠路径猜。多本时按 `at` 归并——`lifecycleOf` 靠行序取「最后一条」，
+ * 顺序错了会把旧结论当现状。
+ */
+export function readLedger({ dir = null, dirs = null, limit = 0 } = {}) {
+  const list = Array.isArray(dirs) && dirs.length ? dirs : [dir || stateDir()]
+  const out = []
+  for (const d of list) out.push(...readLedgerFile(join(d, LEDGER_NAME)))
+  if (list.length > 1) out.sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')))
+  return limit > 0 ? out.slice(-limit) : out
+}
+
+/** 单本账本。 */
+function readLedgerFile(file) {
   let text
   try {
     text = readFileSync(file, 'utf8')
@@ -122,7 +138,7 @@ export function readLedger({ dir = null, limit = 0 } = {}) {
       if (r && (r.name || r.op)) out.push(r.op ? r : { ...r, op: 'make' })
     } catch {}
   }
-  return limit > 0 ? out.slice(-limit) : out
+  return out
 }
 
 /**
@@ -149,12 +165,6 @@ const RETIRED_TMP_PREFIXES = [
 
 /** 状态文件/状态目录不是临时资源——它们归 `scratch` 的 `state` 区，别混进"垃圾"里数。 */
 const STATE_NAME_RE = /^(?:focus-guard|focus-guard-.*(?:\.json|-AUDIT\.log|\.tmp))$/
-
-/** Windows 下路径比较忽略大小写；POSIX 保持敏感。 */
-function samePath(a, b) {
-  const norm = (p) => (process.platform === 'win32' ? resolve(p).toLowerCase() : resolve(p))
-  return norm(a) === norm(b)
-}
 
 /** 命中的退役代次说明。两条正则互斥（`^fg-(?!t-)` 与 `^fg-t-`），不会同时命中。 */
 function retiredNote(leaf) {
@@ -211,9 +221,12 @@ export function classifyTempName(name, { dir = '' } = {}) {
   }
   // 两层命名里的**内层**（2026-12-07）：外层那条 `fg-t-` 已经写明「谁、什么时候」，
   // 内层只留 label，所以它名字里没有前缀是设计，不是外来物。判据只能看**它在哪**——
-  // 路径上有没有 `fg-t-` 段。认领与清理都以父为准：`scratch.mjs` 不递归扫，
-  // 父被 TTL 收走时它一起走，没必要（也不该）单列一条规则。
-  if (underTempTree(dir) || underTempTree(ancestorOf(name))) {
+  // 落点是不是 `<盒子>/…/focus-guard/tmp`（`boxRootOf`）。认领与清理都以父为准：
+  // `scratch.mjs` 不递归扫，父被 TTL 收走时它一起走，没必要（也不该）单列一条规则。
+  //
+  // 不用「路径里有没有 `fg-t-` 段」：整台机器的沙箱也是一棵临时树，那个判据会把
+  // 所有东西都说成内层（测试里实测过）。
+  if (boxRootOf(dir) || isUnderTempTree(dirOf(name))) {
     return {
       kind: 'tmp-current',
       nested: true,
@@ -223,16 +236,9 @@ export function classifyTempName(name, { dir = '' } = {}) {
   return { kind: 'foreign', why: '不在本仓命名空间内（`fg-` / `focus-guard` / `fg-t-`）' }
 }
 
-/** 这段路径里有没有一层是我们自己的临时树（`fg-t-` 开头的段）。 */
-function underTempTree(p) {
-  return String(p || '')
-    .split(/[\\/]/)
-    .filter(Boolean)
-    .some((s) => s.startsWith(SCRATCH_TMP_PREFIX))
-}
-
-/** 去掉末段的路径部分。裸名字返回空串（裸名字没有祖先可查）。 */
-function ancestorOf(p) {
+/** 名字的目录部分。调用方直接传了全路径时（`classifyTempName('/x/y/z')`），
+ *  祖先就写在名字里——`leaf` 被剥掉了，所以这里按原始入参取。裸名字返回空串。 */
+function dirOf(p) {
   const parts = String(p || '').split(/[\\/]/).filter(Boolean)
   return parts.length > 1 ? parts.slice(0, -1).join('/') : ''
 }
@@ -323,11 +329,17 @@ function lifecycleOf(rows, leaf) {
  * 为什么要整段：同一个名字会重复出现（每次跑测试都再造一个同名 tag），
  * 只取最后一条就无法回答「上一次是哪个文件造的」「这一次删掉了吗」。
  */
-export function explainTempName(name, { dir = '', ledgerDir = null } = {}) {
+export function explainTempName(name, { dir = '', ledgerDir = null, ledgerDirs = null, rows = null } = {}) {
   const leaf = String(name || '').split(/[\\/]/).filter(Boolean).pop() || ''
-  const rows = readLedger({ dir: ledgerDir })
-  const lc = lifecycleOf(rows, leaf)
+  // `rows` 让调用方把「主账本 + 这棵树里的账本」合并后直接给进来，省一次重复读。
+  const all = Array.isArray(rows) ? rows : readLedger({ dir: ledgerDir, dirs: ledgerDirs })
+  const lc = lifecycleOf(all, leaf)
   const last = lc.last
+  // 账本从 2026-12-07 起记落点（`dir`）。**裸名字也能算出真实路径**就靠这一列：
+  // 内层资源只叫 `<label>-<随机>`，名字里没有任何能反推位置的东西，账本不记就永远只能猜。
+  // 旧账本没有这一列，回落到调用方给的 `dir`——两条路都不通时才用现役落点兜底。
+  const at = dir || (last && last.dir) || ''
+  const where = at || join(stateDir(), 'tmp')
   const base =
     last && last.op === 'make'
       ? {
@@ -350,7 +362,7 @@ export function explainTempName(name, { dir = '', ledgerDir = null } = {}) {
           // 最后一次生效的事件类型：让 `fateOf` 不必自己再排一遍优先顺序
           lastEvent: lc.lastEvent ? lc.lastEvent.op : '',
           // 「账本说有」和「磁盘上有」是两件事：删成功之后同名又被造一次，两者会打架。
-          onDisk: existsAt(join(dir || join(stateDir(), 'tmp'), leaf)),
+          onDisk: existsAt(join(where, leaf)),
         }
       : {
           name: leaf,
@@ -370,6 +382,12 @@ export function explainTempName(name, { dir = '', ledgerDir = null } = {}) {
         }
   return {
     ...base,
+    // 落点、完整路径、以及「它是不是内层、外层那节在哪」——反查要能指路，
+    // 只说「账本命中过」不够：用户手里往往只有一个名字（回收站、`ls`、报错行）。
+    dir: at,
+    path: at ? join(at, leaf) : '',
+    nested: Boolean(boxRootOf(at)),
+    tree: boxRootOf(at),
     chain: (last && last.chain) || [],
     // 带函数名的调用链（2026-12-05）。旧账本没有这一列，空数组由输出层降级处理。
     frames: (last && last.frames) || [],
