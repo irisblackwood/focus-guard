@@ -20,7 +20,7 @@
 | [`docs/MODULES.md`](../docs/MODULES.md) | 权威 | 3.5.6 | 2026-12-19 | 0 | 0 |
 | [`docs/README.md`](../docs/README.md) | 权威 | 3.5.5 | 2026-12-07 | 12 | 0 |
 | [`INSTALL.md`](../INSTALL.md) | 权威 | 3.5.5 | 2026-12-07 | 12 | 0 |
-| [`packages/core/docs/ARCH-MAP.md`](../packages/core/docs/ARCH-MAP.md) | 权威 | 3.5.4 | 2026-12-07 | 12 | 0 |
+| [`packages/core/docs/ARCH-MAP.md`](../packages/core/docs/ARCH-MAP.md) | 权威 | 3.5.4 | 2026-12-19 | 0 | 0 |
 | [`packages/core/docs/BENCH.md`](../packages/core/docs/BENCH.md) | 权威 | 3.5.3 | 2026-12-07 | 12 | 0 |
 | [`packages/core/docs/MEMORY-HYBRID.md`](../packages/core/docs/MEMORY-HYBRID.md) | 权威 | 3.5.3 | 2026-11-30 | 19 | 0 |
 | [`packages/core/docs/PROFILE-TUNING.md`](../packages/core/docs/PROFILE-TUNING.md) | 权威 | 3.5.4 | 2026-11-30 | 19 | 0 |
@@ -62,7 +62,7 @@ docs/INDEX.md|权威|3.5.5|2026-12-07
 docs/MODULES.md|权威|3.5.6|2026-12-19
 docs/README.md|权威|3.5.5|2026-12-07
 INSTALL.md|权威|3.5.5|2026-12-07
-packages/core/docs/ARCH-MAP.md|权威|3.5.4|2026-12-07
+packages/core/docs/ARCH-MAP.md|权威|3.5.4|2026-12-19
 packages/core/docs/BENCH.md|权威|3.5.3|2026-12-07
 packages/core/docs/MEMORY-HYBRID.md|权威|3.5.3|2026-11-30
 packages/core/docs/PROFILE-TUNING.md|权威|3.5.4|2026-11-30
