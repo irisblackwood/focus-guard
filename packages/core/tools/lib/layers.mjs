@@ -37,7 +37,7 @@ export const COVERED = ['packages/core/src/', 'packages/core/hooks/', 'packages/
 const KERNEL_CORE = new Set([
   'approval', 'approvals', 'audit', 'audit-writer', 'auditActions', 'checkEligibility',
   'constants', 'decisionEngine', 'env', 'grants', 'kpi', 'patterns', 'profileLoader',
-  'redlines', 'risk', 'session', 'stageGraph', 'state', 'stopPolicy',
+  'redlines', 'risk', 'session', 'stageGraph', 'state', 'stopPolicy', 'verificationDiscipline',
 ])
 
 /** 母版里只支撑、只记录、只搬运的（BOUNDARY 四·R1/R2/R3 + 临时资源家族）。 */

@@ -18,6 +18,7 @@ import { appendCostRow } from '../cost-ledger.mjs'
 import { projDirOf } from '../sessionScope.mjs'
 import { isPeakAt, isSaveStreamEnabled } from '../../peak-cost.mjs'
 import { recordToolResult } from '../guard/retryGuard.mjs'
+import { noteVerificationProgress } from '../../core/verificationDiscipline.mjs'
 import { modelIdOf } from '../guard/tooling.mjs'
 import { fmtTime } from '../../core/state.mjs'
 
@@ -158,6 +159,11 @@ export function postExecuteListener({ warn }) {
       recordToolResult(exec, result)
     } catch {
       /* 重复命令闸记录失败不影响成本核算 */
+    }
+    try {
+      noteVerificationProgress(exec, result)
+    } catch {
+      /* 改动后清验证计数失败不阻断 */
     }
     try {
       const usage =

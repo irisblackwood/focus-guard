@@ -42,6 +42,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { grantsFor } from '../adapters/dsh/eligibility-gate.mjs'
 import { sameCommandFailed } from './guard/retryGuard.mjs'
+import { verificationGuard } from '../core/verificationDiscipline.mjs'
 
 // 各缝原有导出原样转发（引用面：index.js / tests / tools/selftest.mjs）。
 export { ABSOLUTE_REDLINES } from '../core/redlines.mjs'
@@ -155,6 +156,28 @@ async function handleAppeal({ exec, next, warn, note }) {
  * 抽成独立函数（2026-12-03）：加路径钩子后监听器涨到 106 行，越过 80 行阈值。
  * 抬高预算等于把棘轮变松，所以拆函数而不是改阈值。
  */
+/**
+ * 验证纪律闸（2026-12-15）：同一会话对同一目标的验证反复到阈值即拒一次，
+ * 要求先给出判断（这次验证会改变什么决定），不再用重复执行弥补没想清楚。
+ * 返回 deny 或 null，由调用方决定短路。单独成函数是为了不让 preExecuteListener
+ * 越过 80 行阈值——拆代码，不抬棘轮。闸自身异常只记一笔，不影响主流程。
+ */
+function runVerifyGuard({ exec, warn, note }) {
+  try {
+    const vg = verificationGuard(exec)
+    if (vg) {
+      auditDeny(exec, vg.reason, { trigger: 'verification-repeat', level: 2 })
+      note({ id: 'verifyGuard', verdict: 'deny', offGraph: true })
+      warn('验证纪律闸拦截：', vg.reason)
+      return vg
+    }
+    note({ id: 'verifyGuard', verdict: 'pass', offGraph: true })
+  } catch {
+    note({ id: 'verifyGuard', verdict: 'error', offGraph: true, why: '闸自身异常不影响主流程' })
+  }
+  return null
+}
+
 async function runStages(stages, ctx, lite, note) {
   for (const stage of stages) {
     if (lite && LITE_SKIP_STAGES.has(stage.id)) {
@@ -219,6 +242,8 @@ export function preExecuteListener({
       note({ id: 'retryGuard', verdict: 'error', offGraph: true, why: '闸自身异常不影响主流程' })
       /* 闸自身异常不影响主流程 */
     }
+    const vg = runVerifyGuard({ exec, warn, note })
+    if (vg) return vg
 
     // 2026-11-21（ARCH-MAP #12）：把"该工具已被 fg_apply 授权"这一事实带进 ctx，
     // riskStage 据此跳过第 2 层 ask——否则 L6 放行、L2 仍问，授权闭环断开。

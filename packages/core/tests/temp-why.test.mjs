@@ -287,7 +287,7 @@ test('没扫到 ≠ 没删掉：readdir 失败不能判成「TTL 回收失败」
 
 /**
  * 造一棵真实的两层树：外层盒子在 `home/tmp`，`FG_STATE_DIR` 指进它内部，
- * 于是内层资源落在 `home/tmp/fg-t-outer-…/focus-guard/tmp/` 里。
+ * 于是内层资源落在 `home/tmp/fg-t-outer-…/.focus-guard/tmp/` 里（**带点**，与 `stateDir()` 一致）。
  *
  * 必须用子进程：本进程的 `FG_STATE_DIR` 已经是沙箱内层，造出来的东西全在同一层，
  * 测不到「账本分散在两个地方」这件事——而它正是内层查不到的原因。
@@ -297,7 +297,7 @@ function nestTree(home) {
     home,
     `const { join } = await import('node:path')
 const outer = T.tempDir('outer')
-process.env.FG_STATE_DIR = join(outer, 'focus-guard')
+process.env.FG_STATE_DIR = join(outer, '.focus-guard')
 const inner = T.tempDir('inner')
 const f = T.tempFile('state', 'json')
 process.stdout.write(JSON.stringify({ outer, inner, f }))`,
@@ -390,9 +390,9 @@ test('CLI --all 能看见盒子里的内层，而不只是盒子', () => {
   assert.equal(inner.nested, true)
 })
 
-/** 盒子里那条临时落点：`<外层>/focus-guard/tmp`。 */
+/** 盒子里那条临时落点：`<外层>/.focus-guard/tmp`（**带点**，与 `stateDir()` 一致）。 */
 function BOX_OF(outer) {
-  return join(outer, 'focus-guard', 'tmp')
+  return join(outer, '.focus-guard', 'tmp')
 }
 
 test('多轴查询：tag / kind / run / pid / site / argv / cwd / 时间，每一列都能过滤', () => {

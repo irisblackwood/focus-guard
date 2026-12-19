@@ -94,10 +94,15 @@ const LAST = ['gate:slow']
 const STAMP = { name: 'stamp', cmd: process.execPath, args: ['packages/core/tools/client-pack.mjs', '--stamp'] }
 
 function run(stage) {
-  const { name, cmd = WIN ? 'npm.cmd' : 'npm', args = ['run', stage] } = typeof stage === 'string' ? { name: stage } : stage
+  const named = typeof stage === 'string'
+  const { name, cmd = WIN ? 'npm.cmd' : 'npm', args = ['run', stage] } = named ? { name: stage } : stage
+  // `shell` 只对 `npm.cmd` 这类**要靠 shell 解析**的入口开。直接 spawn node 时开 shell，
+  // cmd.exe 会按空格把 `C:\Program Files\nodejs\node.exe` 切成 `C:\Program`，
+  // 报「'C:\Program' 不是内部或外部命令」——stamp 段就这么静默红过（2026-12-08）。
+  const shell = named && WIN
   return new Promise((done) => {
     const t0 = Date.now()
-    const p = spawn(cmd, args, { cwd: ROOT, shell: WIN, env: process.env })
+    const p = spawn(cmd, args, { cwd: ROOT, shell, env: process.env })
     let out = ''
     p.stdout.setEncoding('utf8')
     p.stderr.setEncoding('utf8')

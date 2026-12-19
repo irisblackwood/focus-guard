@@ -3,9 +3,25 @@
 // 高危命令特征库与判定：六类破坏性命令，完全访问下仍须人类实时审批。
 import { createHash } from "node:crypto";
 
-export const MUTATOR_HEAD_RE = /^(?:rm|rmdir|rd|mv|del|cp|copy|xcopy|robocopy|install|rsync|chmod|chown|kill|taskkill|truncate|mkfs|mkdir|touch|tee|patch|git\s+(?:add|commit|push|pull|merge|rebase|reset|checkout|clean|restore|apply|stash|mv|rm)|npm\s+(?:i|install|ci|uninstall|remove|rm|update|publish)|pnpm\s+(?:add|install|remove|rm|update|publish)|yarn\s+(?:add|install|remove|publish|global)|pip3?\s+(?:install|uninstall)|(?:Set|Add|Remove|New|Copy|Move|Clear)-Content|New-Item|Copy-Item|Move-Item|Remove-Item|Set-ItemProperty|New-ItemProperty|Out-File|sed\s+[^&|;]*-i)\b/i;
+// 3.0.8（2026-12-11）：补 unlink / dd / shred。三者都能不可逆覆写或丢弃文件，
+// 但旧表只收了 truncate/mkfs，于是 `unlink /tmp/x`、`dd of=/tmp/x`、`shred -u /tmp/x`
+// 既不进红线也不触发审批（exp14 实测，见 tests/redline-closure.test.mjs）。
+export const MUTATOR_HEAD_RE = /^(?:rm|rmdir|rd|mv|del|cp|copy|xcopy|robocopy|install|rsync|chmod|chown|kill|taskkill|truncate|mkfs|unlink|dd|shred|mkdir|touch|tee|patch|git\s+(?:add|commit|push|pull|merge|rebase|reset|checkout|clean|restore|apply|stash|mv|rm)|npm\s+(?:i|install|ci|uninstall|remove|rm|update|publish)|pnpm\s+(?:add|install|remove|rm|update|publish)|yarn\s+(?:add|install|remove|publish|global)|pip3?\s+(?:install|uninstall)|(?:Set|Add|Remove|New|Copy|Move|Clear)-Content|New-Item|Copy-Item|Move-Item|Remove-Item|Set-ItemProperty|New-ItemProperty|Out-File|sed\s+[^&|;]*-i)\b/i;
 export const CMD_PREFIX_RE = /^(?:sudo|doas|time|nohup|nice|env|xargs|start|call|command|builtin)\s+(?:-[^\s]+\s+|[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*/i;
+
+// 3.0.8（2026-12-11）：find 的执行型参数。
+// `find /tmp -exec rm {} \;` 会被真正执行，但 find 本身不是变更类命令头，
+// MUTATOR_HEAD_RE 认不出，于是既不进红线也不触发审批——两层全漏（exp14）。
+// 只认变更类子命令：`-exec ls {} \;` 是只读列举，不能误伤。
+const FIND_EXEC_MUTATOR_RE =
+  /\bfind\b[^&|;]*\s-(?:exec|execdir|ok|okdir)\s+(?:sudo\s+)?(?:rm|rmdir|mv|cp|dd|truncate|shred|unlink|chmod|chown|tee|install)\b/i;
+
+export function findExecMutating(cmd) {
+  return FIND_EXEC_MUTATOR_RE.test(String(cmd || ""));
+}
+
 export function isMutatingBashCmd(cmd) {
+  if (findExecMutating(cmd)) return true;
   for (const seg of String(cmd || "").split(/[;&|]+/)) {
     let s = seg.trim();
     for (let i = 0; i < 3; i++) {
@@ -62,6 +78,10 @@ export const DANGEROUS_PATTERNS = new RegExp([
   "\\bdd\\s+[^&|;]*of=/dev/",
   "\\bshutdown\\b",
   "\\bfind\\b[^&|;]*-delete\\b",
+  // 3.0.8（2026-12-11）：-exec/-execdir 走的是同一条路。
+  // 旧表只认 -delete，于是 `find /tmp -exec rm {} \;` 一路放行（exp14 实测）。
+  // 限定子命令为变更类，`-exec ls {} \;` 不受影响。
+  "\\bfind\\b[^&|;]*\\s-(?:exec|execdir|ok|okdir)\\s+(?:sudo\\s+)?(?:rm|rmdir|mv|dd|truncate|shred|unlink)\\b",
   "\\brimraf\\b",
 ].join("|"), "i");
 export const SQL_NOWHERE_RE = /\bdelete\s+from\s+[\w`."]+|\bupdate\s+[\w`."]+\s+set\b/i; // 2.4.0：无 where 的 DELETE FROM / UPDATE...SET

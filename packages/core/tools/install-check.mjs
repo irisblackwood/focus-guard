@@ -24,6 +24,10 @@
  *   B `patch-exists`    `dsh.bundle.patch` 指向的文件必须在包内
  *   C `entry-shape`     入口必须导出 `name` 与 `apply`（cordis 插件形态）
  *   D `engines-dsh`     兼容声明必须写在 `engines.dsh`（dsh 只认这个位置，见下）
+ *   F `pack-closure`    包内每个 js 的相对 import，解析后必须仍在包内
+ *   G `entry-not-packed` `main` / `bin` 指向的文件必须在包里
+ *                       ——F/G 是 2026-12-08 补的：`files` 漏一条不会让任何测试变红，
+ *                       但用户装到的包里就是没有它，本地全绿、客户 MODULE_NOT_FOUND
  *
  * 安装（`--install`，需要 dsh）：
  *   E `bundles-registered`  把**本地 tarball**装进一次性 profile，断言
@@ -38,7 +42,7 @@
  * 必须能分开（本仓为此栽过：判据缺失静默返回空）。
  *
  * 用法：
- *   node tools/install-check.mjs              # 静态五项
+ *   node tools/install-check.mjs              # 静态七项
  *   node tools/install-check.mjs --install    # 再加一次真装
  *   node tools/install-check.mjs --strict     # 有任何 finding 即 exit 1
  */
@@ -49,6 +53,7 @@ import { stateDir } from '../src/core/tempPath.mjs'
 import { tempDir } from '../src/core/temp.mjs'
 import { remove } from '../src/core/delete.mjs'
 import { auditDeliverySurface } from './lib/delivery-surface.mjs'
+import { checkPackClosure, parsePackFiles } from './lib/pack-surface.mjs'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
@@ -189,6 +194,29 @@ function checkEnginesDsh(pkg) {
   }
 }
 
+/**
+ * 取打包清单（F/G 的输入）。用 `npm pack --dry-run --json`——npm 自己的规则，
+ * 不自己按 `files` 推算（细节太多，自己算等于第二份实现）。
+ * 取不到时记 skip 并明说：**「没查」与「查过没问题」必须能分开**。
+ */
+function readPackFiles() {
+  const r = spawnSync(BIN('npm'), ['pack', '--dry-run', '--json'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    shell: process.platform === 'win32',
+  })
+  if (r.status !== 0) {
+    notes.push('skip 打包面：`npm pack --dry-run` 失败，本次没查入口与 import 闭包')
+    return null
+  }
+  try {
+    return parsePackFiles(r.stdout)
+  } catch (e) {
+    notes.push(`skip 打包面：读不懂 npm pack 的输出（${e.message}）`)
+    return null
+  }
+}
+
 /** profile 目录可能落在 DSH_HOME（指向 .dsh 本身或它的父目录）或默认 ~/.dsh。 */
 function findProfile(name) {
   const homes = [process.env.DSH_HOME, join(homedir(), '.dsh')].filter(Boolean)
@@ -279,6 +307,10 @@ checkEnginesDsh(pkg)
 /* E：交付面（白名单展开后的那份）——机器路径与包内死链。两项都只在装出来的包上成立：
    仓库里 `E:\venvs\hf-cache` 跑得通，`VERSION-PLAN.md` 也点得开，所以本地全绿、客户踩雷。 */
 for (const f of auditDeliverySurface(ROOT, pkg)) findings.push(f)
+/* F/G：打包面——入口与 import 闭包必须都在包里。`files` 漏一条不会让任何测试变红，
+   但用户装到的包里就是没有它；本地全绿、客户 MODULE_NOT_FOUND（2026-12-08）。 */
+const packFiles = readPackFiles()
+if (packFiles) for (const f of checkPackClosure(ROOT, pkg, packFiles)) findings.push(f)
 if (WITH_INSTALL) {
   // 拿不到锁时 acquireLock 已把冲突双方写进 notes，这里不重复记。
   if (acquireLock()) {
@@ -290,7 +322,7 @@ if (WITH_INSTALL) {
   }
 }
 
-const head = `安装自检：${WITH_INSTALL ? '静态 5 项 + 安装档' : '静态 5 项'}`
+const head = `安装自检：${WITH_INSTALL ? '静态 7 项 + 安装档' : '静态 7 项'}`
 if (!findings.length) {
   process.stdout.write(`[install-check] ${head}，问题 0 条${notes.length ? `；${notes.join('；')}` : ''}\n`)
 } else {

@@ -41,6 +41,9 @@ export const ENGINE_MODULES = [
       'packages/core/src/dsh/guard/writing-gate.mjs',
       'packages/core/src/dsh/guard/retryGuard.mjs',
       'packages/core/src/dsh/guard/value-gate.mjs',
+      // 验证纪律闸（2026-12-15）：同一会话重复验证到阈值即拒，与 retryGuard 同类——
+      // 都决定「这次调用放不放行」，挂在流水线判定段之前。
+      'packages/core/src/core/verificationDiscipline.mjs',
     ],
   },
   {

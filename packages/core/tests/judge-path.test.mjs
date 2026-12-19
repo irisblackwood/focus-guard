@@ -55,13 +55,13 @@ describe('判定路径钩子', () => {
     const { rec, kind } = await trace('Glob', 'packages/core/src/*.mjs')
     assert.equal(kind, 'allow', '样例命令应放行，否则这条用例测的不是全路径')
     assert.deepEqual(inGraph(rec), PRE_STAGE_ORDER, '实际顺序与声明顺序必须逐位相同')
-    assert.equal(rec.filter((r) => r.verdict === 'pass').length, PRE_STAGE_ORDER.length + 2)
+    assert.equal(rec.filter((r) => r.verdict === 'pass').length, PRE_STAGE_ORDER.length + 3)
   })
 
   test('图外三步被记录，且排在红线之前（C1 的真实顺序）', async () => {
     const { rec } = await trace('Glob', 'packages/core/src/*.mjs')
     const off = rec.filter((r) => r.offGraph).map((r) => r.id)
-    assert.deepEqual(off, ['retryGuard', 'evidence'], '图外步骤应在每次调用都留下记录')
+    assert.deepEqual(off, ['retryGuard', 'verifyGuard', 'evidence'], '图外步骤应在每次调用都留下记录')
     const ids = rec.map((r) => r.id)
     assert.ok(ids.indexOf('retryGuard') < ids.indexOf('redline'))
     assert.ok(ids.indexOf('evidence') < ids.indexOf('redline'))
@@ -71,7 +71,7 @@ describe('判定路径钩子', () => {
     const { rec, kind } = await trace('Bash', 'rm -rf /')
     assert.equal(kind, 'deny')
     assert.deepEqual(inGraph(rec), ['redline'], '红线之后不能有任何段被执行')
-    assert.equal(rec.length, 3, 'retryGuard + evidence + redline')
+    assert.equal(rec.length, 4, 'retryGuard + verifyGuard + evidence + redline')
   })
 
   test('申辩路径只跑图外那一步，九段全不执行', async () => {

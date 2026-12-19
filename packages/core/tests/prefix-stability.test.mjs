@@ -94,9 +94,10 @@ const GOLDEN = {
   // 2026-12-03：rules 段 520 → 544 B。原句「细则见 docs/RULES.md」在用户项目里指向
   // 一个不存在的路径（包里那份在 node_modules/focus-guard/docs/）——多 24 字节，
   // 换掉一个必然落空的指引。按 `CLIENT-INSTALL` P0-2 改。
-  hash: "98484addbf2c",
-  bytes: 985,
-  parts: { "focus-guard-rules": 544, "focus-guard-workspace": 224, "focus-guard-fuse": 217 },
+  // 2026-12-15：新增验证纪律硬线 ⑥，rules 段 544 → 658 B。
+  hash: "ac9bed7b97ad",
+  bytes: 1099,
+  parts: { "focus-guard-rules": 658, "focus-guard-workspace": 224, "focus-guard-fuse": 217 },
 };
 
 test("黄金指纹：固定输入下 FG 段指纹不得漂移", async () => {

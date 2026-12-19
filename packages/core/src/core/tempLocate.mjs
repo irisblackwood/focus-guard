@@ -44,14 +44,14 @@ export function hasSeparator(p) {
  * 沙箱**也是一棵临时树。测试里 `FG_STATE_DIR` 在沙箱内，于是连「外层盒子」的落点都
  * 含 `fg-t-`，按那个判据所有东西都是「内层」——分不出「谁套着谁」。
  *
- * 落点形状是固定的：`stateDir()/tmp`，而 `stateDir()` 就是 `focus-guard`。所以
- * 「dir 的末两节是 `focus-guard/tmp`」才说明它是**在某个盒子里面**造出来的。
+ * 落点形状是固定的：`stateDir()/tmp`，而 `stateDir()` 就是 `.focus-guard`（带点，2026-12-08 修）。
+ * 所以「dir 的末两节是 `.focus-guard/tmp`」才说明它是**在某个盒子里面**造出来的。
  * 这与名字、与环境嵌套都无关，是结构事实。
  */
 export function boxRootOf(dir) {
   const p = String(dir || '').replace(/[\\/]+$/, '')
   if (!p) return ''
-  if (basename(p) !== 'tmp' || basename(dirname(p)) !== 'focus-guard') return ''
+  if (basename(p) !== 'tmp' || !GUARD_DIR_NAMES.has(basename(dirname(p)))) return ''
   return dirname(dirname(p))
 }
 
@@ -97,6 +97,18 @@ function childExists(dir, name) {
 /** 扫描时跳过的目录：依赖与构建产物里的 `focus-guard` 不可能是我们的落点。 */
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'coverage'])
 
+/**
+ * 状态目录名（2026-12-08 修）。
+ *
+ * `stateDir()` 返回 `<项目>/.focus-guard`（**带点**，见 `tempPath.mjs` 与 `resolveDataDir`），
+ * 而这里原先只认不带点的 `focus-guard`——于是「盒子内部的账本与落点」永远找不到，
+ * 内层资源一律被判成「外来命名」。夹具当年写的是 `join(outer, 'focus-guard')`，
+ * 恰好与判据一致，所以测试一直绿——**夹具比真实多了一个能匹配的巧合**。
+ *
+ * 两种都认：带点是现役，不带点是旧结构/外部手造的盒子。
+ */
+const GUARD_DIR_NAMES = new Set(['.focus-guard', 'focus-guard'])
+
 /** 嵌在别处的临时盒子最深能到几层（`fg-t-x/work/s1/home/.focus-guard/tmp` 已是 5 层）。 */
 const NEST_DEPTH = 7
 
@@ -134,7 +146,7 @@ function findGuardDirs(root, limit, has) {
         continue
       }
       if (!st.isDirectory()) continue
-      if (n === 'focus-guard' && childExists(p, has)) out.push(p)
+      if (GUARD_DIR_NAMES.has(n) && childExists(p, has)) out.push(p)
       else stack.push([p, depth + 1])
     }
   }
@@ -249,9 +261,14 @@ function scanBoxes(roots, limit) {
     // root 自己就在临时树里时，它的子项**不一定叫 `fg-t-`**：两层命名下，嵌在树里的
     // 盒子只留 `<label>-<随机>`（测试沙箱就是这样，`home/tmp/outer-boxAWw`）。
     // 只按前缀筛会把这种盒子整批漏掉——内层套内层时，反查正好断在这一步。
+    //
+    // 不在树里的 root（真实 `%TEMP%`）也放宽到整个命名空间（2026-12-08）：测试沙箱
+    // 是 `fg-<tag>-<随机>`，**不带 `fg-t-`**。按 `fg-t-` 筛会把崩溃后残留的沙箱整批跳过，
+    // 于是它里面的内层资源给裸名就查不到——而「查不到」在报告里与「不存在」长得一样。
+    // 成本有界：`%TEMP%` 里 `fg-` 条目是十几到几十个，每个盒子一次有上限的遍历。
     const loose = isUnderTempTree(root)
     for (const n of names) {
-      if (!loose && !n.startsWith(SCRATCH_TMP_PREFIX)) continue
+      if (!loose && !/^(fg-|focus-guard)/.test(n)) continue
       // 一个盒子可能被 root 列两次（`scratchDir()` 就在某个盒子里时），按绝对路径去重。
       const box = join(root, n)
       if (seen.has(box.toLowerCase())) continue
