@@ -18,6 +18,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { tempDir } from '../src/core/temp.mjs'
 import { remove } from '../src/core/delete.mjs'
 import { REPO_ROOT } from './lib/local-paths.mjs'
+import { resetVerificationGuard } from '../src/core/verificationDiscipline.mjs'
 
 // —— 卷宗隔离：自检**永远只写临时目录**，绝不碰真实工作区 ——
 // 2026-10-07 事故：自检曾在真实 .ai/CASE_FILE.md 上落账/覆盖。此后本文件所有写路径必须经
@@ -91,6 +92,9 @@ const SELFTEST_SID = `selftest-${process.pid}-${Date.now().toString(36)}`
  * 用 Object.create 走原型委托 + defineProperty 只加一个自有属性，全程零属性读取。
  */
 const withSelftestSession = (call) => {
+  // 自检的工作就是重复调同一目标来验证不同断言，验证纪律闸按 `sid::tool::target`
+  // 累计到 3 次就会拒绝——那是给真实会话防打转的，对自检是误伤。每次调用前清计数。
+  resetVerificationGuard()
   const wrapped = Object.create(call)
   // ⚠ 只读 call.agent（普通对象），绝不碰 call 自身的 getter；且必须**保留**原有 agent 字段
   // ——测试 B3 的台账用例靠 agent.model 决定价目，整块替换会把 deepseek-flash 弄丢。
@@ -302,7 +306,11 @@ console.warn('== 测试 A4：第1层射程边界（直击 redlineOf，不经状�
 console.warn('== 测试 A3：第2层语义预判阈值（注入 scoreRisk 驱动）==')
 {
   const { preExecuteListener, scoreRiskHeuristic } = await import(pathToFileURL(join(SRC_DSH, 'pipeline.mjs')))
-  const mk = (scoreRisk, effective = false) => preExecuteListener({ warn: () => {}, scoreRisk, observe: { effective, judgements: 0, highRisk: 0 } })
+  const mk = (scoreRisk, effective = false) => {
+    // 这些用例直接构造监听器、不经 makeRun 的会话包装；每个 mk 就是一个独立断言场景。
+    resetVerificationGuard()
+    return preExecuteListener({ warn: () => {}, scoreRisk, observe: { effective, judgements: 0, highRisk: 0 } })
+  }
   const passthrough = async () => ({ kind: 'allow' })
 
   const askGate = await mk(async () => ({ risk: 0.9, category: 'filesystem_destruction' }), true)(
