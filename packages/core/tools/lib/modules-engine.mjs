@@ -217,7 +217,7 @@ export const ENGINE_MODULES = [
     id: 'progress',
     name: '进度与心跳',
     note: '任务进度上报、心跳、状态行',
-    paths: ['packages/core/src/dsh/postProgress.mjs', 'packages/core/src/dsh/heartbeat.mjs', 'packages/core/src/dsh/status.mjs'],
+    paths: ['packages/core/src/dsh/postProgress.mjs', 'packages/core/src/dsh/lib/postDiagnostics.mjs', 'packages/core/src/dsh/heartbeat.mjs', 'packages/core/src/dsh/status.mjs'],
   },
   {
     id: 'guards',

@@ -27,7 +27,6 @@
  * **如实申报：这次拆分不降行数**（320 → 约 340，多出的是每段的签名、ctx 解构与段落注释）。
  * 收益是**可测性与可读性**：每段可单独喂 ctx 断言，不再需要构造一整个 exec/result 才能碰到某条判定。
  */
-import { statSync } from 'node:fs'
 import { statePath as guardStateFile, loadState, saveState, fingerprint, gitDirty, casePath, loadCaseRecords, saveCaseRecords } from '../core/state.mjs'
 import { auditChainInit } from '../core/audit.mjs'
 import { collectStrings, callHash, isInvestigation } from '../core/risk.mjs'
@@ -40,6 +39,10 @@ import { gateSwitch } from './testRuntime.mjs'
 import { budgetVerdict, stallVerdict, invPoolOverLimit, judgeProgress, poolOf } from '../core/progressPolicy.mjs'
 import { loadProfile, governanceLimitsOf } from '../core/profileLoader.mjs'
 import { modelIdOf } from './guard/tooling.mjs'
+import {
+  detectCtxPollution, scoldDump, checkDelegateSummary,
+  detectForcedDelegation, spotCheckA, spotCheckB,
+} from './lib/postDiagnostics.mjs'
 import {
   BLOCKS_RE,
   BUDGET_CAP,
@@ -86,6 +89,15 @@ const RE_READ = /^(?:read|notebookread)$/i
 const RE_GREP = /^grep$/i
 const RE_BASH = /^(?:pwsh|bash|shell|bash-persistent|pwsh-persistent)$/i
 const RE_AGENT = /^(?:agent|subagent)$/i
+
+// 诊断六段共用这些谓词；段 1–3 也用正则，故由本文件持有、借给 lib 而不是复制一份。
+const diagnosticDeps = {
+  audit,
+  normalize,
+  randomFuseInterval,
+  P: { WRITE: RE_WRITE, READ: RE_READ, GREP: RE_GREP, BASH: RE_BASH, AGENT: RE_AGENT },
+  L: { OUTPUT_GATE_BYTES, RANDOM_AUDIT_EVERY },
+}
 
 // 段 1/9 · 取证销账（只落状态，不产出 reason）
 
@@ -287,186 +299,6 @@ function judgeBudgetPools(ctx) {
   return reason
 }
 
-// 段 4/9 · 58条 上下文污染检测（批 2 的消费侧在此闭环）
-
-/** 输出与指令矛盾：head N 行实得更多 / 清单出现不可能的重复路径。 */
-function detectCtxPollution(ctx) {
-  const { sid, tool, ti, isFail, state, respText } = ctx
-  if (isFail || !RE_BASH.test(tool)) return null
-  let reason = null
-  const cmd = String(ti.command || '')
-  const outLines = respText.split('\n').filter((l) => l.trim() !== '')
-  // 2.5.3（案三）：输出对账只对单条语句有意义；复合命令跳过分段对账，宁宽勿严。
-  const stmts = cmd.split(/[;&\n]+/).map((s) => s.trim()).filter(Boolean)
-  if (stmts.length === 1) {
-    const hm = cmd.match(/\bhead\s+(?:-n\s*(\d{1,6})|-(\d{1,6}))\b/)
-    if (hm) {
-      const n = parseInt(hm[1] || hm[2], 10)
-      if (n > 0 && outLines.length > n) {
-        state.pollutionFlagged = true
-        audit(sid, 'ctx-pollution', {
-          level: null,
-          evidence: `58条 行数超限 head ${n} → 实际 ${outLines.length} 行 | ${cmd.slice(0, 60)}`,
-        })
-        reason = `[38条·上下文污染]输出与指令矛盾：head ${n} 行实得 ${outLines.length}。停用本次输出，echo MARK-X 隔离核实并报告人类。`
-      }
-    }
-    if (!reason && /\b(find|git\s+(ls-files|ls-tree))\b/.test(cmd)) {
-      const seen = new Set()
-      let dup = ''
-      for (const l of outLines) {
-        if (seen.has(l)) {
-          dup = l
-          break
-        }
-        const tok = l.trim().split(/\s+/)[0] || ''
-        if (/[/\\]/.test(tok) && !/[:：]$/.test(tok)) seen.add(l)
-      }
-      if (dup) {
-        state.pollutionFlagged = true
-        audit(sid, 'ctx-pollution', {
-          level: null,
-          evidence: `58条 路径重复 ${dup.slice(0, 80)} | ${cmd.slice(0, 50)}`,
-        })
-        reason = `[38条·上下文污染]清单出现不可能的重复路径（${dup.slice(0, 60)}）。停用本次输出，echo MARK-X 隔离核实并报告人类。`
-      }
-    }
-  }
-  return reason
-}
-
-// 段 5/9 · 巨量输出事后追责
-
-/** 巨量输出事后追责。注意：原实现**不看 isFail**（失败的巨量输出同样要追责），此处保持。 */
-function scoldDump(ctx) {
-  const { sid, tool, state, respProbe } = ctx
-  if (!(RE_BASH.test(tool) || RE_GREP.test(tool))) return null
-  if (respProbe.total <= OUTPUT_GATE_BYTES) return null
-  state.dumpCount = (state.dumpCount || 0) + 1
-  audit(sid, 'scold-dump', { level: null, evidence: `${tool} 输出 ${Math.round(respProbe.total / 1024)}KB` })
-  return `体积刺客：${tool} 输出 ${Math.round(respProbe.total / 1024)}KB 已入上下文。下次先 head/tail/wc/grep 过滤（累计 ${state.dumpCount} 次）。`
-}
-
-// 段 6/9 · 子代理摘要格式校验
-
-/** 只收【子代理摘要】，≤200 字，五段字段齐全；合格 +3、不合格 -3。 */
-function checkDelegateSummary(ctx) {
-  const { sid, tool, isFail, state, respText } = ctx
-  if (isFail || !RE_AGENT.test(tool)) return null
-  const sumText = respText
-  const fmtOk =
-    /【子代理摘要】/.test(sumText) &&
-    /任务[:：]/.test(sumText) &&
-    /结果[:：]/.test(sumText) &&
-    /异常[:：]/.test(sumText) &&
-    /文件线索[:：]/.test(sumText)
-  if (!fmtOk || sumText.length > 200) {
-    state.kpi = (state.kpi || 0) - 3
-    audit(sid, 'delegate-summary-pollution', {
-      level: null,
-      evidence: `2.3.0 摘要污染 -3 len=${sumText.length} fmt=${fmtOk ? '有' : '无'}`,
-    })
-    return '[委派摘要拒收·KPI-3]超200字或缺字段，拒绝全量采纳。压缩为：【子代理摘要】任务：…｜结果：≤5条｜异常：…｜文件线索：文件:行号，以此继续。'
-  }
-  state.kpi = (state.kpi || 0) + 3
-  audit(sid, 'kpi-summary-good', { level: null, evidence: `2.3.0 委派摘要合格 +3 len=${sumText.length}` })
-  return null
-}
-
-// 段 7/9 · 强制委派场景检测（该委派不委派 → KPI-5；已委派 → KPI+5 一次）
-
-/** 识别三类强制委派场景：全库搜索 / 大文档摘要 / 批量文件处理。 */
-function detectForcedDelegation(ctx) {
-  const { sid, tool, ti, isFail, state, respText } = ctx
-  if (isFail) return null
-  const scLines = respText.split('\n').map((l) => l.trim()).filter(Boolean)
-  const scPaths = scLines.filter((l) => /[/\\]/.test(l) && l.length <= 200 && !/^(total|\.\.?|d[-rwx]|-[-rwx])/.test(l))
-  const scDirs = new Set(scPaths.map((l) => l.replace(/[/\\][^/\\]*$/, '')))
-  let scenario = ''
-  if (RE_GREP.test(tool) || (RE_BASH.test(tool) && /\b(find|rg|grep)\b/i.test(String(ti.command || '')))) {
-    if (scPaths.length >= 10 || scDirs.size >= 3) scenario = '全库搜索'
-  } else if (RE_READ.test(tool) && ti.file_path) {
-    let kb = 0
-    try {
-      kb = statSync(ti.file_path).size / 1024
-    } catch {
-      kb = 0
-    }
-    if (kb > OUTPUT_GATE_BYTES / 1024 || scLines.length > 2000) scenario = '大文档摘要'
-  } else if (RE_WRITE.test(tool) && ti.file_path) {
-    state.editedFiles = state.editedFiles || {}
-    state.editedFiles[normalize(ti.file_path)] = 1
-    if (Object.keys(state.editedFiles).length >= 5) scenario = '批量文件处理'
-  }
-  if (!scenario) return null
-  if (state.delegated) {
-    if (!state.kpiDelegatedAwarded) {
-      state.kpiDelegatedAwarded = true
-      state.kpi = (state.kpi || 0) + 5
-      audit(sid, 'kpi-delegated', { level: null, evidence: `2.3.0 强制场景已委派 +5 ${scenario}` })
-    }
-    return null
-  }
-  state.kpiScolded = state.kpiScolded || {}
-  const key = scenario === '全库搜索' ? 'search' : scenario === '大文档摘要' ? 'bigdoc' : 'batch'
-  if (state.kpiScolded[key]) return null
-  state.kpiScolded[key] = true
-  state.kpi = (state.kpi || 0) - 5
-  audit(sid, 'kpi-not-delegated', { level: null, evidence: `2.3.0 强制场景未委派 -5 ${scenario}` })
-  return (
-    `[未尽职·KPI-5]${scenario}属强制委派场景（≥3目录/≥10文件、>50KB或>2000行、≥5文件批量、并行任务），本任务未委派过。` +
-    `改用 Agent 委派，只回【子代理摘要】；特例需向人类说明。`
-  )
-}
-
-// 段 8/9 · 抽查A：每 5 次写操作全量审计 1 次（确定性节奏，不是随机抽样）
-
-/** 抽查A：确定性节奏的留痕。 */
-function spotCheckA(ctx) {
-  const { sid, tool, ti, isFail, state } = ctx
-  if (isFail || !RE_WRITE.test(tool)) return null
-  state.writeOps = (state.writeOps || 0) + 1
-  if (state.writeOps % RANDOM_AUDIT_EVERY !== 0) return null
-  audit(sid, 'random-audit', {
-    level: null,
-    evidence: `第 ${state.writeOps} 次写操作全量审计 ${normalize(ti.file_path)}`,
-  })
-  return `抽查A：第 ${state.writeOps} 次写操作已留痕。确认有锚点([文件:行号])，无则补【假设】。`
-}
-
-// 段 9/9 · 抽查B：反规避随机检查点（只挂检查点，不产出 reason）
-
-/**
- * 抽查B（2026-10-19；与抽查A 的 RANDOM_AUDIT_EVERY **完全独立**）。
- *
- * 目的：让"何时被检查"不可预测，"攒着批量绕过"无法规划。
- * 触发时机只能是 post-execute（那次写已经发生），所以这里只**挂检查点**：
- * pre-execute 第 3 层只清 pending、**默认不打断**（2026-10-27 改；旧"拒一次"语义保留在
- * `FG_RANDOM_FUSE_BLOCK=1`）。因此本段**不产出 reason**。
- */
-function spotCheckB(ctx) {
-  const { sid, tool, isFail, state } = ctx
-  if (isFail || !RE_WRITE.test(tool)) return
-  const fuseInterval = randomFuseInterval()
-  if (!fuseInterval) return
-  state.fuseOps = (state.fuseOps || 0) + 1
-  const nextAt = Number(state.fuseNextAt) || 0
-  if (nextAt <= 0) {
-    // 第一轮先定阈值，不在本轮就触发（否则"2-5 次"会退化成"第一次就查"）
-    state.fuseNextAt = state.fuseOps + fuseInterval.pick()
-    return
-  }
-  if (state.fuseOps < nextAt) return
-  const gap = state.fuseOps - nextAt
-  state.randomFusePending = true
-  state.randomFuseAt = state.fuseOps
-  state.fuseNextAt = state.fuseOps + fuseInterval.pick()
-  audit(sid, 'random-fuse', {
-    level: null,
-    evidence: `反规避抽查B：第 ${state.fuseOps} 次写操作命中随机检查点（间隔 ${fuseInterval.kind === 'fixed' ? fuseInterval.n : '2-5 随机'}${gap > 0 ? `，超出阈值 ${gap} 次` : ''}）`,
-  })
-}
-
 /**
  * post-execute 进度与执法缝。
  * 对应 guard.mjs 的 `post`（工具成功后）与 `postfail`（工具失败后）两种语义——
@@ -512,13 +344,13 @@ export function postProgressListener({ warn } = {}) {
 
       let reason =
         judgeBudgetPools(ctx) ||
-        detectCtxPollution(ctx) ||
-        scoldDump(ctx) ||
-        checkDelegateSummary(ctx) ||
-        detectForcedDelegation(ctx) ||
-        spotCheckA(ctx)
+        detectCtxPollution(ctx, diagnosticDeps) ||
+        scoldDump(ctx, diagnosticDeps) ||
+        checkDelegateSummary(ctx, diagnosticDeps) ||
+        detectForcedDelegation(ctx, diagnosticDeps) ||
+        spotCheckA(ctx, diagnosticDeps)
 
-      if (!reason) spotCheckB(ctx)
+      if (!reason) spotCheckB(ctx, diagnosticDeps)
 
       saveState(file, state)
       if (reason && typeof warn === 'function') warn('事后执法：', reason)

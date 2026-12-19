@@ -1,6 +1,6 @@
 # 文档状态总表（自动生成）
 
-> **状态**：权威 · 适用版本 3.5.5 · 最后核对 2026-12-19
+> **状态**：权威 · 适用版本 3.5.6 · 最后核对 2026-12-19
 
 > 由 `npm run docs:status` 从各文档自己的状态头生成，**不要手改**——手改会被 `docs:lint` 判 `status-table-stale`。
 > 真值只有一个：每份文档开头那行 `> **状态**：…`。本表只是把它们拼成一页。
@@ -12,12 +12,12 @@
 
 | 文档 | 状态 | 适用版本 | 最后核对 | 距今天数 | 落后 |
 |---|---|---|---|---|---|
-| [`CHANGELOG.md`](../CHANGELOG.md) | 权威 | 3.5.5 | 2026-12-07 | 12 | 0 |
-| [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) | 权威 | 3.5.5 | 2026-12-07 | 12 | 0 |
+| [`CHANGELOG.md`](../CHANGELOG.md) | 权威 | 3.5.5 | 2026-12-19 | 0 | 0 |
+| [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) | 权威 | 3.5.5 | 2026-12-19 | 0 | 0 |
 | [`docs/BOUNDARY.md`](../docs/BOUNDARY.md) | 权威 | 3.5.5 | 2026-12-07 | 12 | 0 |
 | [`docs/DESIGN-CONSTRAINTS.md`](../docs/DESIGN-CONSTRAINTS.md) | 权威 | 3.5.3 | 2026-11-30 | 19 | 0 |
 | [`docs/INDEX.md`](../docs/INDEX.md) | 权威 | 3.5.5 | 2026-12-07 | 12 | 0 |
-| [`docs/MODULES.md`](../docs/MODULES.md) | 权威 | 3.5.5 | 2026-12-19 | 0 | 0 |
+| [`docs/MODULES.md`](../docs/MODULES.md) | 权威 | 3.5.6 | 2026-12-19 | 0 | 0 |
 | [`docs/README.md`](../docs/README.md) | 权威 | 3.5.5 | 2026-12-07 | 12 | 0 |
 | [`INSTALL.md`](../INSTALL.md) | 权威 | 3.5.5 | 2026-12-07 | 12 | 0 |
 | [`packages/core/docs/ARCH-MAP.md`](../packages/core/docs/ARCH-MAP.md) | 权威 | 3.5.4 | 2026-12-07 | 12 | 0 |
@@ -25,7 +25,7 @@
 | [`packages/core/docs/MEMORY-HYBRID.md`](../packages/core/docs/MEMORY-HYBRID.md) | 权威 | 3.5.3 | 2026-11-30 | 19 | 0 |
 | [`packages/core/docs/PROFILE-TUNING.md`](../packages/core/docs/PROFILE-TUNING.md) | 权威 | 3.5.4 | 2026-11-30 | 19 | 0 |
 | [`packages/core/docs/RELEASE-POLICY.md`](../packages/core/docs/RELEASE-POLICY.md) | 权威 | 3.5.5 | 2026-12-07 | 12 | 0 |
-| [`packages/core/docs/RULES.md`](../packages/core/docs/RULES.md) | 权威 | 3.5.3 | 2026-12-05 | 14 | 0 |
+| [`packages/core/docs/RULES.md`](../packages/core/docs/RULES.md) | 权威 | 3.5.3 | 2026-12-19 | 0 | 0 |
 | [`packages/core/docs/THREAT-MODEL.md`](../packages/core/docs/THREAT-MODEL.md) | 权威 | 3.5.3 | 2026-11-30 | 19 | 0 |
 | [`packages/core/docs/VERSION-PLAN.md`](../packages/core/docs/VERSION-PLAN.md) | 权威 | 3.5.6 | 2026-12-07 | 12 | 0 |
 | [`packages/core/docs/WRITING-STYLE.md`](../packages/core/docs/WRITING-STYLE.md) | 权威 | 3.5.3 | 2026-11-30 | 19 | 0 |
@@ -54,12 +54,12 @@
 | [`docs/vault-notes/README.md`](../docs/vault-notes/README.md) | 归档 | — | 2026-12-05 | 14 | — |
 
 <!-- status-key（判据用，勿改）
-CHANGELOG.md|权威|3.5.5|2026-12-07
-docs/ARCHITECTURE.md|权威|3.5.5|2026-12-07
+CHANGELOG.md|权威|3.5.5|2026-12-19
+docs/ARCHITECTURE.md|权威|3.5.5|2026-12-19
 docs/BOUNDARY.md|权威|3.5.5|2026-12-07
 docs/DESIGN-CONSTRAINTS.md|权威|3.5.3|2026-11-30
 docs/INDEX.md|权威|3.5.5|2026-12-07
-docs/MODULES.md|权威|3.5.5|2026-12-19
+docs/MODULES.md|权威|3.5.6|2026-12-19
 docs/README.md|权威|3.5.5|2026-12-07
 INSTALL.md|权威|3.5.5|2026-12-07
 packages/core/docs/ARCH-MAP.md|权威|3.5.4|2026-12-07
@@ -67,7 +67,7 @@ packages/core/docs/BENCH.md|权威|3.5.3|2026-12-07
 packages/core/docs/MEMORY-HYBRID.md|权威|3.5.3|2026-11-30
 packages/core/docs/PROFILE-TUNING.md|权威|3.5.4|2026-11-30
 packages/core/docs/RELEASE-POLICY.md|权威|3.5.5|2026-12-07
-packages/core/docs/RULES.md|权威|3.5.3|2026-12-05
+packages/core/docs/RULES.md|权威|3.5.3|2026-12-19
 packages/core/docs/THREAT-MODEL.md|权威|3.5.3|2026-11-30
 packages/core/docs/VERSION-PLAN.md|权威|3.5.6|2026-12-07
 packages/core/docs/WRITING-STYLE.md|权威|3.5.3|2026-11-30

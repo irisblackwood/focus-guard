@@ -171,7 +171,7 @@ L6 处置结果与伪 RLHF 反馈闭环
 - 反规避 · 不可预测检查点 — 已 **默认开**
   - **抽查A**：`RANDOM_AUDIT_EVERY`，确定性每 5 次全量审计（`postProgress.mjs:362`）。
   - **抽查B**（2026-10-19 参数化）：`FG_RANDOM_FUSE=1`（间隔 `[2,5]` 随机，`core/constants.mjs` 的 `RANDOM_FUSE_MIN/MAX`）或 `FG_RANDOM_FUSE_EVERY=N`（固定）。与抽查A 完全独立。
-  - **落点**：post-execute 只挂检查点（`postProgress.mjs:374`）。
+  - **落点**：post-execute 只挂检查点（`lib/postDiagnostics.mjs:173`）。
   - **2026-10-27 改默认只留痕、不打断**：pre-execute 第 3 层只清 `randomFusePending`，不再 deny。
   - **理由**：拒一次必然多一次工具往返，而它不核对任何内容（原文"重试即放行"）；实测 20 天 61 次全在 1 个长会话。
   - **旧语义**：保留在 `FG_RANDOM_FUSE_BLOCK=1`（`guard/evidence.mjs` 的 `layer3Check`）。

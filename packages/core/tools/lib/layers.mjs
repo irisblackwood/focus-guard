@@ -49,7 +49,7 @@ const PERIPH_CORE = new Set([
 
 /** 宿主缝里承担判定的（BOUNDARY 三·K1 的 `src/dsh/` 九件）。 */
 const KERNEL_DSH = new Set([
-  'audit', 'pipeline', 'postProgress', 'preGuard', 'sessionScope',
+  'audit', 'pipeline', 'postDiagnostics', 'postProgress', 'preGuard', 'sessionScope',
   'stopGuard', 'testRuntime', 'tools', 'traceMeta',
 ])
 
@@ -80,7 +80,8 @@ export function layerOf(rel) {
   if (/^packages\/core\/src\/dsh\/compactionWatch\/[^/]+\.mjs$/.test(p)) return { role: '外围', place: '宿主缝' }
   if (/^packages\/core\/src\/dsh\/seams\/[^/]+\.mjs$/.test(p)) return { role: '外围', place: '宿主缝' }
 
-  m = /^packages\/core\/src\/dsh\/([^/]+)\.(?:mjs|js)$/.exec(p)
+  // lib/ 下是从主文件拆出的判定件（如 postDiagnostics），归属随主文件，不另立一层。
+  m = /^packages\/core\/src\/dsh\/(?:lib\/)?([^/]+)\.(?:mjs|js)$/.exec(p)
   if (m) {
     if (KERNEL_DSH.has(m[1])) return { role: '内核', place: '宿主缝' }
     if (PERIPH_DSH.has(m[1])) return { role: '外围', place: '宿主缝' }
